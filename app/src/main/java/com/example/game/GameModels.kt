@@ -8,6 +8,9 @@ enum class ScreenRoute {
     CHAR_SELECT,
     ARENA_SELECT,
     STORY_SELECT,
+    UPGRADE,
+    SKIN_COLLECTION,
+    TOURNAMENT,
     BATTLE,
     GACHA
 }
@@ -15,6 +18,7 @@ enum class ScreenRoute {
 enum class GameMode {
     VS_BOT,
     STORY,
+    TOURNAMENT,
     TWO_PLAYER
 }
 
@@ -30,7 +34,6 @@ enum class CharacterId(val displayName: String, val isMonster: Boolean = false) 
     SINTA("Sinta"),
     BIMO("Bimo"),
     DEWI("Dewi"),
-    // Monster & Boss Mode Cerita
     KECOA_RAKSASA("Kecoa Raksasa", true),
     TIKUS_GOT("Tikus Got", true),
     GOLEM_BATU("Golem Batu", true),
@@ -70,10 +73,37 @@ enum class ItemType(val label: String, val colorHex: Long) {
 }
 
 enum class SkinRarity(val label: String, val badgeColor: Long, val duplicateRefund: Int) {
-    COMMON("Biasa", 0xFF9C88C2, 30),
-    RARE("Langka", 0xFF1CA8FF, 80),
-    ULTRA_RARE("Legenda", 0xFFD04BFF, 500)
+    COMMON("Asli", 0xFF9C88C2, 150),
+    RARE("Langka", 0xFF1CA8FF, 150),
+    EPIC("Epik", 0xFFC74BFF, 150),
+    ELITE("Elite", 0xFFFFC93C, 150)
 }
+
+data class StatUpgrade(
+    val damageLv: Int = 1,
+    val hpLv: Int = 1,
+    val speedLv: Int = 1,
+    val energyLv: Int = 1
+) {
+    val totalLevelsAboveBase: Int
+        get() = (damageLv - 1) + (hpLv - 1) + (speedLv - 1) + (energyLv - 1)
+
+    // Aura visibly grows bigger & brighter every 5 upgrade levels!
+    val auraTier: Int
+        get() = (totalLevelsAboveBase / 5).coerceAtMost(8)
+
+    val damageMult: Float get() = 1f + (damageLv - 1) * 0.06f
+    val bonusHp: Float get() = (hpLv - 1) * 6f
+    val speedMult: Float get() = 1f + (speedLv - 1) * 0.025f
+    val energyGainMult: Float get() = 1f + (energyLv - 1) * 0.04f
+}
+
+data class SkillDef(
+    val slot: Int, // 1, 2, 3
+    val name: String,
+    val cooldown: Float,
+    val shortDesc: String
+)
 
 data class CharacterDef(
     val id: CharacterId,
@@ -82,6 +112,7 @@ data class CharacterDef(
     val roleSummary: String,
     val ultimateName: String,
     val ultimateDesc: String,
+    val skills: List<SkillDef>,
     val maxHp: Int,
     val damageMultiplier: Float,
     val speedMultiplier: Float,
@@ -113,6 +144,7 @@ data class SkinDef(
     val auraColor: Color,
     val scarfColor: Color,
     val eyeColor: Color,
+    val accentColor: Color = auraColor,
     val isDefault: Boolean = false
 )
 
@@ -125,34 +157,90 @@ data class ArenaDef(
     @DrawableRes val backdropRes: Int
 )
 
+enum class ProjectileKind {
+    BOOK,
+    SPIRIT_ORB,
+    WATER_ARROW,
+    SHARP_LEAF,
+    LIGHTNING_ORB
+}
+
+data class ArenaProjectile(
+    val id: Int,
+    val kind: ProjectileKind,
+    val ownerSlot: Int,
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float = 0f,
+    val damage: Float,
+    val color: Color,
+    val radius: Float = 16f,
+    val life: Float = 3.5f,
+    val orbitTimer: Float = 0f, // > 0 orbits caster before firing!
+    val orbitAngle: Float = 0f,
+    val phase: Float = 0f
+)
+
+data class BeamEffect(
+    val x1: Float,
+    val y1: Float,
+    val x2: Float,
+    val y2: Float,
+    val color: Color,
+    val width: Float,
+    val life: Float,
+    val maxLife: Float
+)
+
+data class WhirlpoolEffect(
+    val x: Float,
+    val color: Color,
+    val ownerSlot: Int,
+    val life: Float,
+    val maxLife: Float,
+    val tickAcc: Float = 0f
+)
+
 data class FighterState(
-    val slot: Int, // 0 = P1, 1 = P2 / Bot / Boss
+    val slot: Int,
     val characterId: CharacterId,
     val skinId: String,
+    val skinRarity: SkinRarity = SkinRarity.COMMON,
+    val auraTier: Int = 0, // grows bigger & brighter every 5 stat upgrade levels
     val auraColor: Color,
     val scarfColor: Color,
     val eyeColor: Color,
-    val x: Float, // normalized world 0..1000
-    val y: Float, // 0 = ground, positive = up
+    val x: Float,
+    val y: Float,
     val vx: Float = 0f,
     val vy: Float = 0f,
-    val facing: Int = 1, // 1 = right, -1 = left
+    val facing: Int = 1,
     val hp: Float = 100f,
     val maxHp: Float = 100f,
-    val energy: Float = 0f, // 0..100
+    val energy: Float = 0f,
+    val energyGainMult: Float = 1f,
+    val damageBonusMult: Float = 1f,
+    val speedBonusMult: Float = 1f,
     val action: FighterAction = FighterAction.IDLE,
     val actionTimer: Float = 0f,
     val actionDuration: Float = 0f,
     val attackHitApplied: Boolean = false,
     val attackCooldown: Float = 0f,
+    val skill1Cooldown: Float = 0f,
+    val skill2Cooldown: Float = 0f,
+    val skill3Cooldown: Float = 0f,
     val dashCooldown: Float = 0f,
     val dashTimer: Float = 0f,
     val hitstunTimer: Float = 0f,
-    val stunTimer: Float = 0f, // Eza BERLUTUT 2s stun
-    val burnTimer: Float = 0f, // Raka NAGA MEMBARA 3s burn DOT
+    val stunTimer: Float = 0f,
+    val burnTimer: Float = 0f,
     val burnTickAcc: Float = 0f,
-    val rootTimer: Float = 0f, // Bimo HUTAN HIDUP 2.5s root (can't walk)
-    val ezaBuffTimer: Float = 0f, // Eza 2x damage while target stunned by BERLUTUT
+    val rootTimer: Float = 0f,
+    val fireShieldTimer: Float = 0f,
+    val fireShieldTickAcc: Float = 0f,
+    val rainHealTimer: Float = 0f,
+    val ezaBuffTimer: Float = 0f,
     val speedBoostTimer: Float = 0f,
     val hitFlashTimer: Float = 0f,
     val comboCount: Int = 0,
@@ -165,7 +253,7 @@ data class FighterState(
     val walkPhase: Float = 0f,
     val ultCutsceneTimer: Float = 0f,
     val isKneeling: Boolean = false,
-    val bossPhase: Int = 1, // 1..3 for Kepala Sekolah Iblis
+    val bossPhase: Int = 1,
     val bossSummonedPhase2: Boolean = false,
     val ghostPositions: List<Pair<Float, Float>> = emptyList()
 )
@@ -185,29 +273,16 @@ data class MinionEntity(
     val animPhase: Float = 0f
 )
 
-data class GroundCrack(
-    val x: Float,
-    val life: Float,
-    val maxLife: Float,
-    val color: Color
-)
+data class GroundCrack(val x: Float, val life: Float, val maxLife: Float, val color: Color)
 
-data class LightningBolt(
-    val x: Float,
-    val life: Float,
-    val maxLife: Float,
-    val seed: Int
-)
+data class LightningBolt(val x: Float, val life: Float, val maxLife: Float, val seed: Int, val color: Color = Color(0xFFFFD028))
 
 data class ArenaItem(
     val id: Int,
     val type: ItemType,
     val x: Float,
     val y: Float,
-    val bobPhase: Float = 0f,
-    val isProjectile: Boolean = false,
-    val vx: Float = 0f,
-    val ownerSlot: Int = -1
+    val bobPhase: Float = 0f
 )
 
 data class Particle(
@@ -219,7 +294,8 @@ data class Particle(
     val size: Float,
     val life: Float,
     val maxLife: Float,
-    val isDebris: Boolean = false
+    val isDebris: Boolean = false,
+    val isLeaf: Boolean = false
 )
 
 data class SlashEffect(
@@ -240,27 +316,41 @@ data class FloatingText(
     val y: Float,
     val color: Color,
     val scale: Float = 1f,
-    val life: Float = 0.8f,
-    val maxLife: Float = 0.8f
+    val life: Float = 0.85f,
+    val maxLife: Float = 0.85f
 )
 
-data class CanteenDesk(
-    val id: Int,
-    val x: Float,
-    val hp: Int = 2,
-    val broken: Boolean = false
+data class CanteenDesk(val id: Int, val x: Float, val hp: Int = 2, val broken: Boolean = false)
+
+data class TournamentSlot(
+    val name: String,
+    val characterId: CharacterId,
+    val isPlayer: Boolean = false,
+    val eliminated: Boolean = false
+)
+
+data class TournamentState(
+    val round: Int = 0, // 0 = Perempat Final, 1 = Semifinal, 2 = Final, 3 = Finished
+    val qfParticipants: List<TournamentSlot> = emptyList(),
+    val sfParticipants: List<TournamentSlot> = emptyList(),
+    val finalParticipants: List<TournamentSlot> = emptyList(),
+    val championName: String? = null,
+    val playerEliminated: Boolean = false,
+    val finished: Boolean = false
 )
 
 data class PlayerProfile(
-    val coins: Int = 200,
+    val coins: Int = 600,
+    val trophies: Int = 0,
     val level: Int = 1,
     val xp: Int = 0,
     val totalWins: Int = 0,
     val bestCombo: Int = 0,
-    val highestStoryStage: Int = 1, // 1..6 unlocked
+    val highestStoryStage: Int = 1,
     val redeemedCodes: Set<String> = emptySet(),
     val unlockedSkinIds: Set<String> = emptySet(),
     val selectedSkins: Map<CharacterId, String> = emptyMap(),
+    val upgrades: Map<CharacterId, StatUpgrade> = emptyMap(),
     val selectedCharacter: CharacterId = CharacterId.EZA,
     val selectedArena: ArenaId = ArenaId.SEKOLAH,
     val difficulty: BotDifficulty = BotDifficulty.MEDIUM,
@@ -291,24 +381,23 @@ data class MatchResult(
     val leveledUp: Boolean,
     val newLevel: Int,
     val newlyUnlockedArena: ArenaDef? = null,
-    val bonusSkinUnlocked: SkinDef? = null
+    val bonusSkinUnlocked: SkinDef? = null,
+    val tournamentNote: String? = null
 )
 
-enum class RoundPhase {
-    INTRO,
-    FIGHT,
-    ROUND_END,
-    MATCH_END
-}
+enum class RoundPhase { INTRO, FIGHT, ROUND_END, MATCH_END }
 
 data class BattleInput(
-    val moveX: Float = 0f, // -1..1
+    val moveX: Float = 0f,
     val jumpPressed: Boolean = false,
     val crouchHeld: Boolean = false,
-    val dashDir: Int = 0, // -1, 0, 1
+    val dashDir: Int = 0,
     val punchPressed: Boolean = false,
     val kickPressed: Boolean = false,
     val blockHeld: Boolean = false,
+    val skill1Pressed: Boolean = false,
+    val skill2Pressed: Boolean = false,
+    val skill3Pressed: Boolean = false,
     val ultimatePressed: Boolean = false
 )
 
@@ -324,18 +413,23 @@ data class BattleSnapshot(
     val roundPhase: RoundPhase = RoundPhase.INTRO,
     val phaseTimer: Float = 1.4f,
     val bannerText: String = "RONDE 1",
-    // Unique ultimate cinematic tracking
     val ultimateOverlayTimer: Float = 0f,
     val ultimateOverlayDuration: Float = 1.2f,
     val ultimateCasterSlot: Int = -1,
     val ultimateCasterChar: CharacterId = CharacterId.EZA,
+    val ultimateCasterSkinRarity: SkinRarity = SkinRarity.COMMON,
+    val ultimateCasterColor: Color = Color(0xFFA83BFF),
     val ultimateTitle: String = "",
-    val ultimateWaveProgress: Float = 0f, // 0..1 animation progress for hand/dragon/wave/roots/lightning
+    val ultimateWaveProgress: Float = 0f,
+    val eliteFlashTimer: Float = 0f,
     val cameraZoom: Float = 1.0f,
     val cameraFocusX: Float = 500f,
     val screenShake: Float = 0f,
     val elapsedMatchTime: Float = 0f,
     val items: List<ArenaItem> = emptyList(),
+    val projectiles: List<ArenaProjectile> = emptyList(),
+    val beams: List<BeamEffect> = emptyList(),
+    val whirlpools: List<WhirlpoolEffect> = emptyList(),
     val minions: List<MinionEntity> = emptyList(),
     val cracks: List<GroundCrack> = emptyList(),
     val bolts: List<LightningBolt> = emptyList(),

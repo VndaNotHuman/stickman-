@@ -25,6 +25,9 @@ import com.example.game.PlayerProfile
 import com.example.game.ScreenRoute
 import com.example.game.SkinDef
 import com.example.game.SoundEffectsManager
+import com.example.game.StatUpgrade
+import com.example.game.TournamentSlot
+import com.example.game.TournamentState
 import com.example.ui.screens.ArenaSelectScreen
 import com.example.ui.screens.BattleScreen
 import com.example.ui.screens.CharacterSelectScreen
@@ -33,7 +36,11 @@ import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.RedeemCodeDialog
 import com.example.ui.screens.RedeemOutcome
 import com.example.ui.screens.SettingsDialog
+import com.example.ui.screens.SkinCollectionScreen
 import com.example.ui.screens.StoryStageSelectScreen
+import com.example.ui.screens.TournamentScreen
+import com.example.ui.screens.UpgradeScreen
+import com.example.ui.screens.UpgradeStatType
 import com.example.ui.theme.StickmanRohTheme
 import kotlin.math.max
 
@@ -60,6 +67,7 @@ class MainActivity : ComponentActivity() {
                 var showSettings by remember { mutableStateOf(false) }
                 var showRedeem by remember { mutableStateOf(false) }
                 var lastGachaResult by remember { mutableStateOf<GachaResult?>(null) }
+                var tournamentState by remember { mutableStateOf(GameData.buildNewTournament(profile.selectedCharacter)) }
 
                 sfx.soundEnabled = profile.soundEnabled
                 sfx.vibrationEnabled = profile.vibrationEnabled
@@ -81,14 +89,89 @@ class MainActivity : ComponentActivity() {
                     screen = ScreenRoute.BATTLE
                 }
 
+                fun startTournamentMatch() {
+                    val t = tournamentState
+                    val opponentSlot: TournamentSlot = when (t.round) {
+                        0 -> t.qfParticipants.getOrNull(1) ?: return
+                        1 -> t.sfParticipants.getOrNull(1) ?: return
+                        2 -> t.finalParticipants.getOrNull(1) ?: return
+                        else -> return
+                    }
+                    currentMode = GameMode.TOURNAMENT
+                    p2Char = opponentSlot.characterId
+                    activeArena = when (t.round) {
+                        0 -> ArenaId.SEKOLAH
+                        1 -> ArenaId.GOR
+                        else -> ArenaId.ATAP
+                    }
+                    screen = ScreenRoute.BATTLE
+                }
+
+                fun advanceTournamentBracket(playerWon: Boolean): Pair<Int, String> {
+                    val t = tournamentState
+                    return when (t.round) {
+                        0 -> { // Perempat Final
+                            val qf = t.qfParticipants.toMutableList()
+                            if (playerWon) {
+                                qf[1] = qf[1].copy(eliminated = true)
+                                // Simulate other 3 QF matches (slot 7 Boss always advances to Final!)
+                                qf[3] = qf[3].copy(eliminated = true)
+                                qf[5] = qf[5].copy(eliminated = true)
+                                qf[6] = qf[6].copy(eliminated = true)
+                                val sf = listOf(qf[0], qf[2], qf[4], qf[7])
+                                tournamentState = t.copy(round = 1, qfParticipants = qf, sfParticipants = sf)
+                                0 to "Lolos ke Semifinal!"
+                            } else {
+                                qf[0] = qf[0].copy(eliminated = true)
+                                tournamentState = t.copy(qfParticipants = qf, playerEliminated = true, finished = true, championName = "Kepala Sekolah Iblis")
+                                500 to "Kalah Perempat Final: +500 Koin"
+                            }
+                        }
+                        1 -> { // Semifinal
+                            val sf = t.sfParticipants.toMutableList()
+                            if (playerWon) {
+                                sf[1] = sf[1].copy(eliminated = true)
+                                sf[2] = sf[2].copy(eliminated = true)
+                                val fin = listOf(sf[0], sf[3])
+                                tournamentState = t.copy(round = 2, sfParticipants = sf, finalParticipants = fin)
+                                0 to "Lolos ke FINAL vs Kepala Sekolah Iblis!"
+                            } else {
+                                sf[0] = sf[0].copy(eliminated = true)
+                                tournamentState = t.copy(sfParticipants = sf, playerEliminated = true, finished = true, championName = "Kepala Sekolah Iblis")
+                                2000 to "Kalah Semifinal: +2.000 Koin"
+                            }
+                        }
+                        else -> { // Final
+                            val fin = t.finalParticipants.toMutableList()
+                            if (playerWon) {
+                                fin[1] = fin[1].copy(eliminated = true)
+                                tournamentState = t.copy(round = 3, finalParticipants = fin, finished = true, championName = fin[0].name)
+                                15000 to "JUARA TURNAMEN! +15.000 Koin & +1 Piala!"
+                            } else {
+                                fin[0] = fin[0].copy(eliminated = true)
+                                tournamentState = t.copy(round = 3, finalParticipants = fin, playerEliminated = true, finished = true, championName = fin[1].name)
+                                5000 to "Runner-Up Final: +5.000 Koin"
+                            }
+                        }
+                    }
+                }
+
                 fun computeMatchResult(snap: BattleSnapshot): MatchResult {
-                    val needed = if (currentMode == GameMode.STORY) 1 else 2
+                    val needed = if (currentMode == GameMode.STORY || currentMode == GameMode.TOURNAMENT) 1 else 2
                     val p1Won = snap.p1.roundWins >= needed
                     val storyDef = if (currentMode == GameMode.STORY) {
                         GameData.storyStages.firstOrNull { it.stageNumber == snap.storyStageNumber }
                     } else null
 
+                    var tournamentNote: String? = null
+                    var bonusTrophy = 0
                     val coinsEarned = when {
+                        currentMode == GameMode.TOURNAMENT -> {
+                            val (prize, note) = advanceTournamentBracket(p1Won)
+                            tournamentNote = note
+                            if (prize == 15000) bonusTrophy = 1
+                            prize
+                        }
                         storyDef != null && p1Won -> storyDef.coinReward
                         currentMode == GameMode.TWO_PLAYER -> 40
                         p1Won -> when (snap.difficulty) {
@@ -98,7 +181,7 @@ class MainActivity : ComponentActivity() {
                         }
                         else -> 25
                     }
-                    val xpEarned = if (p1Won) (if (storyDef?.isBoss == true) 150 else 70) else 25
+                    val xpEarned = if (p1Won) (if (storyDef?.isBoss == true || bonusTrophy > 0) 150 else 70) else 25
                     val oldLevel = profile.level
                     var newXp = profile.xp + xpEarned
                     var newLevel = oldLevel
@@ -126,6 +209,7 @@ class MainActivity : ComponentActivity() {
                     updateProfile(
                         profile.copy(
                             coins = profile.coins + coinsEarned,
+                            trophies = profile.trophies + bonusTrophy,
                             level = newLevel,
                             xp = newXp,
                             highestStoryStage = nextHighestStory,
@@ -137,6 +221,7 @@ class MainActivity : ComponentActivity() {
                     )
 
                     val winnerLabel = when {
+                        bonusTrophy > 0 -> "JUARA TURNAMEN!"
                         currentMode == GameMode.TWO_PLAYER && p1Won -> "P1 MENANG!"
                         currentMode == GameMode.TWO_PLAYER -> "P2 MENANG!"
                         p1Won -> "MENANG!"
@@ -161,7 +246,8 @@ class MainActivity : ComponentActivity() {
                         leveledUp = newLevel > oldLevel,
                         newLevel = newLevel,
                         newlyUnlockedArena = newlyUnlockedArena,
-                        bonusSkinUnlocked = bonusSkin
+                        bonusSkinUnlocked = bonusSkin,
+                        tournamentNote = tournamentNote
                     )
                 }
 
@@ -174,6 +260,21 @@ class MainActivity : ComponentActivity() {
                                 currentMode = mode
                                 screen = ScreenRoute.CHAR_SELECT
                             },
+                            onOpenUpgrade = {
+                                sfx.playUiClick()
+                                screen = ScreenRoute.UPGRADE
+                            },
+                            onOpenTournament = {
+                                sfx.playUiClick()
+                                if (tournamentState.qfParticipants.isEmpty() || tournamentState.finished) {
+                                    tournamentState = GameData.buildNewTournament(profile.selectedCharacter)
+                                }
+                                screen = ScreenRoute.TOURNAMENT
+                            },
+                            onOpenCollection = {
+                                sfx.playUiClick()
+                                screen = ScreenRoute.SKIN_COLLECTION
+                            },
                             onOpenGacha = {
                                 sfx.playUiClick()
                                 screen = ScreenRoute.GACHA
@@ -185,6 +286,72 @@ class MainActivity : ComponentActivity() {
                             onOpenSettings = {
                                 sfx.playUiClick()
                                 showSettings = true
+                            }
+                        )
+                    }
+
+                    ScreenRoute.UPGRADE -> {
+                        UpgradeScreen(
+                            profile = profile,
+                            onUpgradeStat = { charId, statType ->
+                                val cur = profile.upgrades[charId] ?: StatUpgrade()
+                                val curLv = when (statType) {
+                                    UpgradeStatType.DAMAGE -> cur.damageLv
+                                    UpgradeStatType.HP -> cur.hpLv
+                                    UpgradeStatType.SPEED -> cur.speedLv
+                                    UpgradeStatType.ENERGY -> cur.energyLv
+                                }
+                                if (curLv >= GameData.MAX_STAT_LEVEL) return@UpgradeScreen false
+                                val cost = GameData.upgradeCost(curLv)
+                                if (profile.coins < cost) return@UpgradeScreen false
+                                val next = when (statType) {
+                                    UpgradeStatType.DAMAGE -> cur.copy(damageLv = cur.damageLv + 1)
+                                    UpgradeStatType.HP -> cur.copy(hpLv = cur.hpLv + 1)
+                                    UpgradeStatType.SPEED -> cur.copy(speedLv = cur.speedLv + 1)
+                                    UpgradeStatType.ENERGY -> cur.copy(energyLv = cur.energyLv + 1)
+                                }
+                                val nextMap = profile.upgrades.toMutableMap().apply { put(charId, next) }
+                                updateProfile(profile.copy(coins = profile.coins - cost, upgrades = nextMap))
+                                sfx.playGachaWin()
+                                true
+                            },
+                            onBack = {
+                                sfx.playUiClick()
+                                screen = ScreenRoute.MAIN_MENU
+                            }
+                        )
+                    }
+
+                    ScreenRoute.SKIN_COLLECTION -> {
+                        SkinCollectionScreen(
+                            profile = profile,
+                            onEquipSkin = { charId, skinId ->
+                                sfx.playUiClick()
+                                val nextSelected = profile.selectedSkins.toMutableMap().apply { put(charId, skinId) }
+                                updateProfile(profile.copy(selectedSkins = nextSelected))
+                            },
+                            onBack = {
+                                sfx.playUiClick()
+                                screen = ScreenRoute.MAIN_MENU
+                            }
+                        )
+                    }
+
+                    ScreenRoute.TOURNAMENT -> {
+                        TournamentScreen(
+                            profile = profile,
+                            state = tournamentState,
+                            onStartNextMatch = {
+                                sfx.playUiClick()
+                                startTournamentMatch()
+                            },
+                            onRestartTournament = {
+                                sfx.playUiClick()
+                                tournamentState = GameData.buildNewTournament(profile.selectedCharacter)
+                            },
+                            onBack = {
+                                sfx.playUiClick()
+                                screen = ScreenRoute.MAIN_MENU
                             }
                         )
                     }
@@ -263,6 +430,7 @@ class MainActivity : ComponentActivity() {
                     ScreenRoute.BATTLE -> {
                         val p1Skin = profile.selectedSkins[profile.selectedCharacter]
                             ?: GameData.getDefaultSkin(profile.selectedCharacter).id
+                        val p1Upg = profile.upgrades[profile.selectedCharacter] ?: StatUpgrade()
                         val p2Skin = GameData.getDefaultSkin(p2Char).id
                         BattleScreen(
                             mode = currentMode,
@@ -271,14 +439,19 @@ class MainActivity : ComponentActivity() {
                             difficulty = profile.difficulty,
                             p1CharId = profile.selectedCharacter,
                             p1SkinId = p1Skin,
+                            p1Upgrade = p1Upg,
                             p2CharId = p2Char,
                             p2SkinId = p2Skin,
                             sfx = sfx,
                             onMatchFinished = { snap -> computeMatchResult(snap) },
-                            onNextStoryStage = { startStoryStage(activeStoryStage + 1) },
+                            onNextStoryStage = if (currentMode == GameMode.TOURNAMENT) {
+                                { screen = ScreenRoute.TOURNAMENT }
+                            } else {
+                                { startStoryStage(activeStoryStage + 1) }
+                            },
                             onExitToMenu = {
                                 sfx.playUiClick()
-                                screen = ScreenRoute.MAIN_MENU
+                                screen = if (currentMode == GameMode.TOURNAMENT) ScreenRoute.TOURNAMENT else ScreenRoute.MAIN_MENU
                             }
                         )
                     }
@@ -305,6 +478,10 @@ class MainActivity : ComponentActivity() {
                                     lastGachaResult = res
                                     sfx.playGachaWin()
                                 }
+                            },
+                            onOpenCollection = {
+                                sfx.playUiClick()
+                                screen = ScreenRoute.SKIN_COLLECTION
                             },
                             onBack = {
                                 sfx.playUiClick()

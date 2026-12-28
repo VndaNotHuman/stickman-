@@ -174,6 +174,15 @@ fun MatchResultOverlay(
                     )
                 }
 
+                result.tournamentNote?.let { note ->
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GoldCoin,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
                 Spacer(Modifier.height(2.dp))
 
                 // Single-layer clean action buttons

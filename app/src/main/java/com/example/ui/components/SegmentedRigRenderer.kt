@@ -15,6 +15,7 @@ import com.example.game.CharacterId
 import com.example.game.FighterAction
 import com.example.game.FighterState
 import com.example.game.MinionEntity
+import com.example.game.SkinRarity
 import com.example.ui.theme.BimoGreen
 import com.example.ui.theme.BossCrimson
 import com.example.ui.theme.DewiYellow
@@ -62,43 +63,97 @@ fun DrawScope.drawSegmentedFighter(
         CharacterId.KEPALA_SEKOLAH_IBLIS -> if (f.bossPhase >= 3) 1.38f else 1.15f
     }
     val u = baseUnit * sizeMult
+    val isElite = f.skinRarity == SkinRarity.ELITE && !f.characterId.isMonster
+    val isEpic = f.skinRarity == SkinRarity.EPIC && !f.characterId.isMonster
+    val isRare = f.skinRarity == SkinRarity.RARE && !f.characterId.isMonster
+    val hoverOffset = if (isElite && f.action != FighterAction.FALL && !f.isKneeling) {
+        (13f + sin(animTime * 5.2f + f.slot) * 4.5f) * u
+    } else 0f
+    val drawFeetY = feetY - hoverOffset
 
     // Strong grounded contact shadow beneath feet
-    val shadowScale = (1f - (f.y / 300f)).coerceIn(0.35f, 1f)
+    val shadowScale = (1f - ((f.y + hoverOffset / scaleY.coerceAtLeast(0.5f)) / 300f)).coerceIn(0.32f, 1f)
     drawOval(
         color = Color.Black.copy(alpha = 0.52f * shadowScale),
         topLeft = Offset(cx - 34f * u * shadowScale, groundY - 7f + oy),
         size = Size(68f * u * shadowScale, 14f)
     )
 
-    // Draw dash afterimages
+    // Rare / Epic / Elite light trails during dash, walk, or attack
+    val trailActive = f.ghostPositions.isNotEmpty() || ((isRare || isEpic || isElite) &&
+        (f.action == FighterAction.WALK || f.action == FighterAction.PUNCH || f.action == FighterAction.KICK || f.action == FighterAction.DASH))
     for ((idx, pos) in f.ghostPositions.withIndex()) {
-        val alpha = 0.28f * (1f - idx / 6f)
+        val alpha = (if (isElite) 0.42f else if (isEpic) 0.34f else 0.28f) * (1f - idx / 6f)
         drawCircle(
             color = f.auraColor.copy(alpha = alpha),
-            radius = 22f * u,
+            radius = (if (isElite) 26f else 22f) * u,
             center = Offset(pos.first * scaleX + ox, groundY - (pos.second + 54f) * scaleY + oy)
         )
     }
-
-    // Playable fighters ALWAYS have their floating spirit behind them (grows HUGE at 100% energy!)
-    if (!f.characterId.isMonster) {
-        drawFloatingSpirit(f, cx, feetY, u, animTime)
+    if (trailActive && !f.characterId.isMonster) {
+        val tDir = -f.facing.toFloat()
+        for (i in 1..3) {
+            val tx = cx + tDir * (14f + i * 14f) * u
+            val ty = drawFeetY - (40f + sin(animTime * 14f + i) * 14f) * u
+            drawCircle(
+                color = f.auraColor.copy(alpha = 0.38f - i * 0.1f),
+                radius = (11f - i * 2f) * u,
+                center = Offset(tx, ty)
+            )
+        }
     }
 
-    // Aura flare around fighter
+    // Playable fighters ALWAYS have their floating spirit behind them (grows HUGE at 100% energy, auraTier & Elite!)
+    if (!f.characterId.isMonster) {
+        drawFloatingSpirit(f, cx, drawFeetY, u, animTime)
+    }
+
+    // Aura flare around fighter (visibly grows bigger & brighter every 5 stat upgrade levels!)
     val energyRatio = (f.energy / 100f).coerceIn(0f, 1f)
-    val auraPulse = 1f + sin(animTime * (if (energyRatio >= 1f) 14f else 7f) + f.slot) * 0.1f
-    val auraR = (58f + energyRatio * 22f) * u * auraPulse
+    val tierBoost = f.auraTier * 0.11f
+    val rarityBoost = when {
+        isElite -> 0.30f
+        isEpic -> 0.18f
+        isRare -> 0.08f
+        else -> 0f
+    }
+    val auraPulse = 1f + sin(animTime * (if (energyRatio >= 1f || isElite) 14f else 7f) + f.slot) * 0.12f
+    val auraR = (58f + energyRatio * 24f) * (1f + tierBoost + rarityBoost) * u * auraPulse
+    val auraAlpha = (0.38f + energyRatio * 0.24f + f.auraTier * 0.045f + rarityBoost * 0.4f).coerceIn(0.32f, 0.85f)
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(f.auraColor.copy(alpha = 0.42f + energyRatio * 0.25f), Color.Transparent),
-            center = Offset(cx, feetY - 52f * u),
+            colors = listOf(f.auraColor.copy(alpha = auraAlpha), Color.Transparent),
+            center = Offset(cx, drawFeetY - 52f * u),
             radius = auraR
         ),
         radius = auraR,
-        center = Offset(cx, feetY - 52f * u)
+        center = Offset(cx, drawFeetY - 52f * u)
     )
+    // Extra outer aura ring for high upgrade auraTier (>= 1)
+    if (f.auraTier >= 1 && !f.characterId.isMonster) {
+        drawCircle(
+            color = f.scarfColor.copy(alpha = (0.28f + f.auraTier * 0.06f).coerceAtMost(0.75f)),
+            radius = auraR * 0.78f,
+            center = Offset(cx, drawFeetY - 52f * u),
+            style = Stroke(width = (1.5f + f.auraTier * 0.5f) * u)
+        )
+    }
+
+    // Continuous burning aura flames for Epik & Elite skins
+    if (isEpic || isElite) {
+        val flameCount = if (isElite) 6 else 4
+        for (i in 0 until flameCount) {
+            val phase = animTime * (7f + i) + i * 1.4f
+            val fx = cx + sin(phase) * (24f + (i % 2) * 10f) * u
+            val fy = drawFeetY - ((phase * 18f) % 92f) * u
+            val r = (if (isElite) 9f else 6.5f) * u
+            drawCircle(
+                color = (if (isElite && i % 2 == 0) GoldCoin else f.auraColor).copy(alpha = 0.65f),
+                radius = r,
+                center = Offset(fx, fy)
+            )
+        }
+    }
 
     // Monster-specific rigs (completely different bodies!)
     if (f.characterId.isMonster) {
@@ -112,7 +167,40 @@ fun DrawScope.drawSegmentedFighter(
             else -> Unit
         }
     } else {
-        drawHumanSegmentedRig(cx, feetY, u, f, animTime, forcedKneelByEza)
+        drawHumanSegmentedRig(cx, drawFeetY, u, f, animTime, forcedKneelByEza)
+    }
+
+    // Fire shield ring (Raka Skill 3)
+    if (f.fireShieldTimer > 0f) {
+        val shieldR = 54f * u * auraPulse
+        drawCircle(
+            color = f.auraColor.copy(alpha = 0.72f),
+            radius = shieldR,
+            center = Offset(cx, drawFeetY - 50f * u),
+            style = Stroke(width = 4.5f * u)
+        )
+        for (i in 0..5) {
+            val a = animTime * 7.5f + i * (2f * PI.toFloat() / 6f)
+            val oxF = cx + cos(a) * shieldR
+            val oyF = (drawFeetY - 50f * u) + sin(a) * shieldR * 0.75f
+            drawCircle(GoldCoin.copy(alpha = 0.85f), radius = 6.5f * u, center = Offset(oxF, oyF))
+            drawCircle(f.auraColor, radius = 9f * u, center = Offset(oxF, oyF), style = Stroke(width = 2f * u))
+        }
+    }
+
+    // Healing rain drops (Sinta Skill 3)
+    if (f.rainHealTimer > 0f) {
+        for (i in -3..3) {
+            val dropX = cx + i * 13f * u
+            val dropY = drawFeetY - 115f * u + ((animTime * 210f + (i + 4) * 29f) % 120f) * u
+            drawLine(
+                color = SintaCyan.copy(alpha = 0.85f),
+                start = Offset(dropX, dropY),
+                end = Offset(dropX - 2f * u, dropY + 14f * u),
+                strokeWidth = 3f * u,
+                cap = StrokeCap.Round
+            )
+        }
     }
 
     // Burn flames (Raka ult / Boss Fase 3)
@@ -175,12 +263,34 @@ private fun DrawScope.drawFloatingSpirit(
 ) {
     val dir = f.facing.toFloat()
     val fullEnergy = f.energy >= 100f
-    val spiritScale = (if (fullEnergy) 1.38f else 0.94f) * (1f + sin(animTime * 4f) * 0.05f) * u
+    val isElite = f.skinRarity == SkinRarity.ELITE
+    val isEpic = f.skinRarity == SkinRarity.EPIC
+    val tierScale = 1f + f.auraTier * 0.06f
+    val rarityScale = when {
+        isElite -> 1.28f
+        isEpic -> 1.12f
+        else -> 1f
+    }
+    val spiritScale = (if (fullEnergy) 1.38f else 0.94f) * tierScale * rarityScale * (1f + sin(animTime * 4f) * 0.05f) * u
     val bob = sin(animTime * 3.5f + f.slot) * 8f * u
-    val sx = cx - dir * 56f * u
-    val sy = feetY - 94f * u + bob
+    val sx = cx - dir * (if (isElite) 66f else 56f) * u
+    val sy = feetY - (if (isElite) 108f else 94f) * u + bob
     val c = f.auraColor
-    val alpha = if (fullEnergy) 0.92f else 0.64f
+    val alpha = (if (fullEnergy || isElite) 0.95f else 0.68f + f.auraTier * 0.04f).coerceAtMost(0.98f)
+
+    // Glowing halo behind spirit for upgraded auraTier or Epic/Elite
+    if (f.auraTier >= 1 || isEpic || isElite) {
+        val haloR = (38f + f.auraTier * 4f + (if (isElite) 14f else 0f)) * spiritScale
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf((if (isElite) GoldCoin else c).copy(alpha = if (isElite) 0.55f else 0.36f), Color.Transparent),
+                center = Offset(sx, sy - 6f * spiritScale),
+                radius = haloR
+            ),
+            radius = haloR,
+            center = Offset(sx, sy - 6f * spiritScale)
+        )
+    }
 
     when (f.characterId) {
         CharacterId.EZA -> {
@@ -309,6 +419,35 @@ private fun DrawScope.drawFloatingSpirit(
         }
         else -> Unit
     }
+
+    // Elite Spirit Armor plates & golden crest!
+    if (isElite) {
+        val armorPlate = Path().apply {
+            moveTo(sx - 20f * spiritScale, sy - 8f * spiritScale)
+            lineTo(sx, sy - 20f * spiritScale)
+            lineTo(sx + 20f * spiritScale, sy - 8f * spiritScale)
+            lineTo(sx + 14f * spiritScale, sy + 6f * spiritScale)
+            lineTo(sx - 14f * spiritScale, sy + 6f * spiritScale)
+            close()
+        }
+        drawPath(armorPlate, GoldCoin.copy(alpha = 0.85f), style = Stroke(width = 3.2f * spiritScale, join = StrokeJoin.Round))
+        // Floating golden crown above armored spirit
+        val crownY = sy - 42f * spiritScale
+        val crown = Path().apply {
+            moveTo(sx - 14f * spiritScale, crownY + 8f * spiritScale)
+            lineTo(sx - 18f * spiritScale, crownY - 6f * spiritScale)
+            lineTo(sx - 6f * spiritScale, crownY + 2f * spiritScale)
+            lineTo(sx, crownY - 12f * spiritScale)
+            lineTo(sx + 6f * spiritScale, crownY + 2f * spiritScale)
+            lineTo(sx + 18f * spiritScale, crownY - 6f * spiritScale)
+            lineTo(sx + 14f * spiritScale, crownY + 8f * spiritScale)
+            close()
+        }
+        drawPath(crown, GoldCoin.copy(alpha = 0.95f))
+    } else if (isEpic) {
+        // Epik spirit horn crest
+        drawLine(f.scarfColor, Offset(sx, sy - 26f * spiritScale), Offset(sx + dir * 16f * spiritScale, sy - 44f * spiritScale), strokeWidth = 3f * spiritScale, cap = StrokeCap.Round)
+    }
 }
 
 private fun DrawScope.drawHumanSegmentedRig(
@@ -365,13 +504,37 @@ private fun DrawScope.drawHumanSegmentedRig(
     // Back accessories (hair, flowing scarf)
     when (f.characterId) {
         CharacterId.EZA -> {
-            // Long billowing syal Eza
-            val wave = sin(animTime * 10f + f.slot) * 9f * u
-            val scarf = Path().apply {
-                moveTo(shoulder.x, shoulder.y + 2f * u)
-                quadraticTo(shoulder.x - dir * 28f * u, shoulder.y + 10f * u + wave, shoulder.x - dir * 56f * u, shoulder.y + 26f * u - wave * 0.6f)
+            if (f.skinRarity == SkinRarity.ELITE) {
+                // Eza Elite: Sayap Bayangan Raksasa menggantikan syal!
+                val flap = sin(animTime * 7f + f.slot) * 14f * u
+                val wingL = Path().apply {
+                    moveTo(shoulder.x - 4f * u, shoulder.y + 4f * u)
+                    quadraticTo(shoulder.x - 42f * u, shoulder.y - 36f * u + flap, shoulder.x - 74f * u, shoulder.y - 8f * u + flap)
+                    lineTo(shoulder.x - 52f * u, shoulder.y + 20f * u + flap * 0.5f)
+                    lineTo(shoulder.x - 32f * u, shoulder.y + 12f * u)
+                    lineTo(shoulder.x - 16f * u, shoulder.y + 28f * u)
+                    close()
+                }
+                val wingR = Path().apply {
+                    moveTo(shoulder.x + 4f * u, shoulder.y + 4f * u)
+                    quadraticTo(shoulder.x + 36f * u, shoulder.y - 30f * u - flap * 0.4f, shoulder.x + 56f * u, shoulder.y - 4f * u - flap * 0.4f)
+                    lineTo(shoulder.x + 36f * u, shoulder.y + 22f * u)
+                    lineTo(shoulder.x + 12f * u, shoulder.y + 20f * u)
+                    close()
+                }
+                drawPath(wingL, Color(0xFF190638).copy(alpha = 0.94f))
+                drawPath(wingL, f.auraColor, style = Stroke(width = 3.2f * u, join = StrokeJoin.Round))
+                drawPath(wingR, Color(0xFF190638).copy(alpha = 0.85f))
+                drawPath(wingR, GoldCoin, style = Stroke(width = 2.6f * u, join = StrokeJoin.Round))
+            } else {
+                // Long billowing syal Eza
+                val wave = sin(animTime * 10f + f.slot) * 9f * u
+                val scarf = Path().apply {
+                    moveTo(shoulder.x, shoulder.y + 2f * u)
+                    quadraticTo(shoulder.x - dir * 28f * u, shoulder.y + 10f * u + wave, shoulder.x - dir * 56f * u, shoulder.y + 26f * u - wave * 0.6f)
+                }
+                drawPath(scarf, f.scarfColor, style = Stroke(width = 10f * u, cap = StrokeCap.Round))
             }
-            drawPath(scarf, f.scarfColor, style = Stroke(width = 10f * u, cap = StrokeCap.Round))
         }
         CharacterId.SINTA -> {
             // Waist-length hair Sinta flowing behind!

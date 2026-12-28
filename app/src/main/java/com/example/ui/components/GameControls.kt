@@ -25,8 +25,11 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.ElectricBolt
+import androidx.compose.material.icons.filled.Flare
 import androidx.compose.material.icons.filled.FrontHand
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,9 +53,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.game.SkillDef
 import com.example.ui.theme.EzaMagentaRift
 import com.example.ui.theme.EzaPurple
 import com.example.ui.theme.EzaPurpleBright
@@ -60,6 +65,7 @@ import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.SintaCyan
 import com.example.ui.theme.TextWhite
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.hypot
 
 data class LiveControlState(
@@ -183,6 +189,13 @@ fun AnalogJoystick(
 fun ActionCluster1P(
     energyReady: Boolean,
     ultimateColor: Color,
+    skills: List<SkillDef> = emptyList(),
+    s1Cooldown: Float = 0f,
+    s2Cooldown: Float = 0f,
+    s3Cooldown: Float = 0f,
+    onSkill1: () -> Unit = {},
+    onSkill2: () -> Unit = {},
+    onSkill3: () -> Unit = {},
     onPunch: () -> Unit,
     onKick: () -> Unit,
     onBlockChange: (Boolean) -> Unit,
@@ -197,54 +210,166 @@ fun ActionCluster1P(
         label = "ult_scale"
     )
 
-    Column(
+    Row(
         modifier = modifier,
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+        // Left arc of 3 compact circular Skill buttons (3s / 6s / 10s CD)
+        if (skills.size >= 3) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SkillCooldownButton(
+                        skill = skills[2],
+                        cooldownRemaining = s3Cooldown,
+                        icon = Icons.Default.Flare,
+                        accentColor = ultimateColor,
+                        size = 48.dp,
+                        testTag = "btn_skill_3",
+                        onClick = onSkill3
+                    )
+                    SkillCooldownButton(
+                        skill = skills[1],
+                        cooldownRemaining = s2Cooldown,
+                        icon = Icons.Default.ElectricBolt,
+                        accentColor = ultimateColor,
+                        size = 48.dp,
+                        testTag = "btn_skill_2",
+                        onClick = onSkill2
+                    )
+                }
+                SkillCooldownButton(
+                    skill = skills[0],
+                    cooldownRemaining = s1Cooldown,
+                    icon = Icons.Default.LocalFireDepartment,
+                    accentColor = ultimateColor,
+                    size = 48.dp,
+                    testTag = "btn_skill_1",
+                    onClick = onSkill1
+                )
+            }
+        }
+
+        // Right core cluster: BLOK + largest ULTI on top, PUKUL + TENDANG on bottom
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            HoldActionButton(
-                label = "BLOK",
-                icon = Icons.Default.Shield,
-                accentColor = SintaCyan,
-                size = 62.dp,
-                testTag = "btn_block",
-                onPressChange = onBlockChange
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                HoldActionButton(
+                    label = "BLOK",
+                    icon = Icons.Default.Shield,
+                    accentColor = SintaCyan,
+                    size = 56.dp,
+                    testTag = "btn_block",
+                    onPressChange = onBlockChange
+                )
+                TapActionButton(
+                    label = "ULTI",
+                    icon = Icons.Default.AutoAwesome,
+                    accentColor = if (energyReady) EzaMagentaRift else ultimateColor.copy(alpha = 0.65f),
+                    size = 74.dp,
+                    enabled = energyReady,
+                    pulseScale = ultScale,
+                    testTag = "btn_ultimate",
+                    onClick = onUltimate
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TapActionButton(
+                    label = "PUKUL",
+                    icon = Icons.Default.FrontHand,
+                    accentColor = Color(0xFFFF6E40),
+                    size = 58.dp,
+                    testTag = "btn_punch",
+                    onClick = onPunch
+                )
+                TapActionButton(
+                    label = "TENDANG",
+                    icon = Icons.Default.Bolt,
+                    accentColor = GoldCoin,
+                    size = 58.dp,
+                    testTag = "btn_kick",
+                    onClick = onKick
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkillCooldownButton(
+    skill: SkillDef,
+    cooldownRemaining: Float,
+    icon: ImageVector,
+    accentColor: Color,
+    size: Dp,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val onCd = cooldownRemaining > 0.05f
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        accentColor.copy(alpha = if (onCd) 0.18f else 0.56f),
+                        Color(0xFF140B2D).copy(alpha = 0.90f)
+                    )
+                )
             )
-            TapActionButton(
-                label = "ULTI",
-                icon = Icons.Default.AutoAwesome,
-                accentColor = if (energyReady) EzaMagentaRift else ultimateColor.copy(alpha = 0.5f),
-                size = 68.dp,
-                enabled = energyReady,
-                pulseScale = ultScale,
-                testTag = "btn_ultimate",
-                onClick = onUltimate
+            .border(2.dp, if (onCd) Color.Gray else accentColor, CircleShape)
+            .testTag(testTag)
+            .pointerInput(onCd) {
+                if (onCd) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    onClick()
+                    waitForUpOrCancellation()
+                }
+            }
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(2.dp)
+        ) {
+            Icon(icon, contentDescription = skill.name, tint = if (onCd) Color.White.copy(alpha = 0.35f) else TextWhite, modifier = Modifier.size(18.dp))
+            Text(
+                text = "S${skill.slot}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                color = if (onCd) Color.White.copy(alpha = 0.35f) else TextWhite,
+                maxLines = 1,
+                overflow = TextOverflow.Clip
             )
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TapActionButton(
-                label = "PUKUL",
-                icon = Icons.Default.FrontHand,
-                accentColor = Color(0xFFFF6E40),
-                size = 64.dp,
-                testTag = "btn_punch",
-                onClick = onPunch
-            )
-            TapActionButton(
-                label = "TENDANG",
-                icon = Icons.Default.Bolt,
-                accentColor = GoldCoin,
-                size = 64.dp,
-                testTag = "btn_kick",
-                onClick = onKick
-            )
+        if (onCd) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.66f), CircleShape)
+            ) {
+                Text(
+                    text = "${ceil(cooldownRemaining).toInt()}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                    color = TextWhite
+                )
+            }
         }
     }
 }

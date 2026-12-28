@@ -28,11 +28,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Upgrade
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +72,9 @@ import com.example.ui.theme.TextWhite
 fun MainMenuScreen(
     profile: PlayerProfile,
     onStartFlow: (GameMode) -> Unit,
+    onOpenUpgrade: () -> Unit,
+    onOpenTournament: () -> Unit,
+    onOpenCollection: () -> Unit,
     onOpenGacha: () -> Unit,
     onOpenRedeem: () -> Unit,
     onOpenSettings: () -> Unit
@@ -186,6 +192,30 @@ fun MainMenuScreen(
                             color = GoldCoin
                         )
                     }
+
+                    // Trophy badge (Turnamen!)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(ShadowSurface.copy(alpha = 0.9f))
+                            .border(1.5.dp, Color(0xFFFFD166), RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("badge_trophies")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.EmojiEvents,
+                            contentDescription = "Piala",
+                            tint = GoldCoin,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "${profile.trophies}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFFFFE599)
+                        )
+                    }
                 }
 
                 IconButton(
@@ -263,23 +293,64 @@ fun MainMenuScreen(
                         // Secondary Gacha button
                         MenuTileButton(
                             label = "GACHA",
-                            sub = "100 Koin",
+                            sub = "300 Koin",
                             icon = Icons.Default.AutoAwesome,
                             accent = GoldCoin,
                             tag = "btn_gacha",
-                            modifier = Modifier.width(136.dp).height(54.dp),
+                            modifier = Modifier.width(128.dp).height(54.dp),
                             onClick = onOpenGacha
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MenuTileButton(
+                            label = "UPGRADE",
+                            sub = "Lv.1–20",
+                            icon = Icons.Default.Upgrade,
+                            accent = Color(0xFF5EFF8A),
+                            tag = "btn_upgrade",
+                            modifier = Modifier.width(126.dp).height(48.dp),
+                            onClick = onOpenUpgrade
+                        )
+                        MenuTileButton(
+                            label = "KOLEKSI",
+                            sub = "15 Skin",
+                            icon = Icons.Default.Collections,
+                            accent = EzaPurpleBright,
+                            tag = "btn_skin_collection",
+                            modifier = Modifier.width(126.dp).height(48.dp),
+                            onClick = onOpenCollection
+                        )
+                        MenuTileButton(
+                            label = "REDEEM",
+                            sub = "Koin Gratis",
+                            icon = Icons.Default.MonetizationOn,
+                            accent = GoldCoin,
+                            tag = "btn_open_redeem",
+                            modifier = Modifier.width(126.dp).height(48.dp),
+                            onClick = onOpenRedeem
                         )
                     }
                 }
 
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(12.dp))
 
                 // Right: Mode buttons
                 Column(
                     modifier = Modifier.width(214.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
+                    MenuTileButton(
+                        label = "TURNAMEN",
+                        sub = "8 Peserta • 15.000 Koin",
+                        icon = Icons.Default.EmojiEvents,
+                        accent = GoldCoin,
+                        tag = "btn_tournament",
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        onClick = onOpenTournament
+                    )
                     MenuTileButton(
                         label = "MODE CERITA",
                         sub = "6 Level Monster & Boss",
@@ -297,15 +368,6 @@ fun MainMenuScreen(
                         tag = "btn_two_player",
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                         onClick = { onStartFlow(GameMode.TWO_PLAYER) }
-                    )
-                    MenuTileButton(
-                        label = "KODE REDEEM",
-                        sub = "Bonus Koin Gratis",
-                        icon = Icons.Default.MonetizationOn,
-                        accent = GoldCoin,
-                        tag = "btn_open_redeem",
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
-                        onClick = onOpenRedeem
                     )
                     Row(
                         modifier = Modifier

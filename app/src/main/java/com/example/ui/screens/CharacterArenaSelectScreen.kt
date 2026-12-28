@@ -107,6 +107,7 @@ fun CharacterSelectScreen(
                     Text(
                         text = when (mode) {
                             GameMode.STORY -> "MODE CERITA: PILIH KARAKTER"
+                            GameMode.TOURNAMENT -> "TURNAMEN: PILIH PETARUNG"
                             GameMode.TWO_PLAYER -> "2 PEMAIN: PILIH PETARUNG"
                             GameMode.VS_BOT -> "PILIH KARAKTER"
                         },

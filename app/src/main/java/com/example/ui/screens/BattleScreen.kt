@@ -65,6 +65,7 @@ import com.example.game.GameMode
 import com.example.game.MatchResult
 import com.example.game.RoundPhase
 import com.example.game.SoundEffectsManager
+import com.example.game.StatUpgrade
 import com.example.ui.components.ActionCluster1P
 import com.example.ui.components.AnalogJoystick
 import com.example.ui.components.ArenaCanvas
@@ -89,6 +90,7 @@ fun BattleScreen(
     difficulty: BotDifficulty,
     p1CharId: CharacterId,
     p1SkinId: String,
+    p1Upgrade: StatUpgrade = StatUpgrade(),
     p2CharId: CharacterId,
     p2SkinId: String,
     sfx: SoundEffectsManager,
@@ -96,8 +98,19 @@ fun BattleScreen(
     onNextStoryStage: (() -> Unit)? = null,
     onExitToMenu: () -> Unit
 ) {
-    val engine = remember(mode, storyStageNumber, arenaId, difficulty, p1CharId, p1SkinId, p2CharId, p2SkinId) {
-        BattleEngine(mode, arenaId, difficulty, p1CharId, p1SkinId, p2CharId, p2SkinId, storyStageNumber, sfx)
+    val engine = remember(mode, storyStageNumber, arenaId, difficulty, p1CharId, p1SkinId, p1Upgrade, p2CharId, p2SkinId) {
+        BattleEngine(
+            mode = mode,
+            arenaId = arenaId,
+            difficulty = difficulty,
+            p1CharId = p1CharId,
+            p1SkinId = p1SkinId,
+            p1Upgrade = p1Upgrade,
+            p2CharId = p2CharId,
+            p2SkinId = p2SkinId,
+            storyStageNumber = storyStageNumber,
+            sfx = sfx
+        )
     }
 
     var snapshot by remember { mutableStateOf(engine.getSnapshot()) }
@@ -112,6 +125,9 @@ fun BattleScreen(
     val p1DashQueue = remember { intArrayOf(0) }
     val p1PunchQueue = remember { booleanArrayOf(false) }
     val p1KickQueue = remember { booleanArrayOf(false) }
+    val p1Skill1Queue = remember { booleanArrayOf(false) }
+    val p1Skill2Queue = remember { booleanArrayOf(false) }
+    val p1Skill3Queue = remember { booleanArrayOf(false) }
     val p1UltQueue = remember { booleanArrayOf(false) }
 
     val p2MoveRef = remember { floatArrayOf(0f) }
@@ -155,12 +171,18 @@ fun BattleScreen(
                         punchPressed = p1PunchQueue[0],
                         kickPressed = p1KickQueue[0],
                         blockHeld = p1BlockRef[0],
+                        skill1Pressed = p1Skill1Queue[0],
+                        skill2Pressed = p1Skill2Queue[0],
+                        skill3Pressed = p1Skill3Queue[0],
                         ultimatePressed = p1UltQueue[0]
                     )
                     p1JumpQueue[0] = false
                     p1DashQueue[0] = 0
                     p1PunchQueue[0] = false
                     p1KickQueue[0] = false
+                    p1Skill1Queue[0] = false
+                    p1Skill2Queue[0] = false
+                    p1Skill3Queue[0] = false
                     p1UltQueue[0] = false
 
                     val p2In = if (mode == GameMode.TWO_PLAYER) {
@@ -229,7 +251,12 @@ fun BattleScreen(
                         )
                     }
                     Text(
-                        text = if (snapshot.p2.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS) "FASE ${snapshot.p2.bossPhase}" else if (mode == GameMode.STORY) "LV.$storyStageNumber" else "R${snapshot.roundNumber}",
+                        text = when {
+                            snapshot.p2.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS -> "FASE ${snapshot.p2.bossPhase}"
+                            mode == GameMode.TOURNAMENT -> "TURNAMEN"
+                            mode == GameMode.STORY -> "LV.$storyStageNumber"
+                            else -> "R${snapshot.roundNumber}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (snapshot.p2.bossPhase == 3) Color(0xFFFF6D3A) else TextWhite
                     )
@@ -327,16 +354,24 @@ fun BattleScreen(
                             .padding(start = 18.dp, bottom = 12.dp)
                     )
 
+                    val p1Skills = remember(p1CharId) { GameData.getCharacter(p1CharId).skills }
                     ActionCluster1P(
                         energyReady = snapshot.p1.energy >= 100f,
                         ultimateColor = snapshot.p1.auraColor,
+                        skills = p1Skills,
+                        s1Cooldown = snapshot.p1.skill1Cooldown,
+                        s2Cooldown = snapshot.p1.skill2Cooldown,
+                        s3Cooldown = snapshot.p1.skill3Cooldown,
+                        onSkill1 = { p1Skill1Queue[0] = true },
+                        onSkill2 = { p1Skill2Queue[0] = true },
+                        onSkill3 = { p1Skill3Queue[0] = true },
                         onPunch = { p1PunchQueue[0] = true },
                         onKick = { p1KickQueue[0] = true },
                         onBlockChange = { p1BlockRef[0] = it },
                         onUltimate = { p1UltQueue[0] = true },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = 18.dp, bottom = 12.dp)
+                            .padding(end = 14.dp, bottom = 10.dp)
                     )
                 }
             }
@@ -385,7 +420,7 @@ fun BattleScreen(
                     engine.restartMatch()
                     snapshot = engine.getSnapshot()
                 },
-                onNextStage = if (result.hasNextStoryStage) {
+                onNextStage = if (result.hasNextStoryStage || (mode == GameMode.TOURNAMENT && onNextStoryStage != null)) {
                     {
                         matchResult = null
                         onNextStoryStage?.invoke()

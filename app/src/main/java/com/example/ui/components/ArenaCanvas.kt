@@ -22,7 +22,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.example.game.ArenaId
 import com.example.game.ArenaItem
+import com.example.game.ArenaProjectile
 import com.example.game.BattleSnapshot
+import com.example.game.BeamEffect
 import com.example.game.CanteenDesk
 import com.example.game.CharacterId
 import com.example.game.FighterAction
@@ -30,7 +32,10 @@ import com.example.game.GameData
 import com.example.game.GroundCrack
 import com.example.game.ItemType
 import com.example.game.LightningBolt
+import com.example.game.ProjectileKind
+import com.example.game.SkinRarity
 import com.example.game.SlashEffect
+import com.example.game.WhirlpoolEffect
 import com.example.ui.theme.BimoGreen
 import com.example.ui.theme.DewiYellow
 import com.example.ui.theme.EzaMagentaRift
@@ -107,6 +112,8 @@ fun ArenaCanvas(
                 val targetX = (if (snapshot.ultimateCasterSlot == 0) snapshot.p2.x else snapshot.p1.x) * scaleX
                 drawUniqueUltimateCinematic(
                     casterChar = snapshot.ultimateCasterChar,
+                    skinRarity = snapshot.ultimateCasterSkinRarity,
+                    ultColor = snapshot.ultimateCasterColor,
                     progress = snapshot.ultimateWaveProgress,
                     intensity = intensity,
                     targetX = targetX,
@@ -120,6 +127,11 @@ fun ArenaCanvas(
             // Ground cracks (Eza / Bimo / Boss!)
             for (crack in snapshot.cracks) {
                 drawGroundCrack(crack, scaleX, groundY, shakeX, shakeY)
+            }
+
+            // Whirlpools (Sinta Skill 2)
+            for (wp in snapshot.whirlpools) {
+                drawWhirlpool(wp, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
             }
 
             // Desks
@@ -147,6 +159,16 @@ fun ArenaCanvas(
                 drawSegmentedFighter(snapshot.p1, scaleX, groundY, scaleY, animTime, shakeX, shakeY, snapshot.ultimateOverlayTimer > 0f && snapshot.ultimateCasterChar == CharacterId.EZA && snapshot.ultimateCasterSlot == 1)
             }
 
+            // Skill Beams (Raka fire breath, Dewi lightning laser & dash!)
+            for (beam in snapshot.beams) {
+                drawBeamEffect(beam, scaleX, groundY, scaleY, shakeX, shakeY)
+            }
+
+            // Active Projectiles (Books, Spirit Orbs, Water Arrows, Sharp Leaves, Lightning Orb!)
+            for (pr in snapshot.projectiles) {
+                drawProjectile(pr, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
+            }
+
             // Dewi lightning bolts
             for (bolt in snapshot.bolts) {
                 drawLightningBolt(bolt, scaleX, groundY, shakeX)
@@ -160,12 +182,26 @@ fun ArenaCanvas(
                 val alpha = (p.life / p.maxLife).coerceIn(0f, 1f)
                 val px = p.x * scaleX + shakeX
                 val py = groundY - p.y * scaleY + shakeY
-                if (p.isDebris) {
-                    rotate(degrees = (1f - alpha) * 280f, pivot = Offset(px, py)) {
-                        drawRect(p.color.copy(alpha = alpha), Offset(px - p.size * 1.2f, py - p.size * 0.5f), Size(p.size * 2.4f, p.size))
+                when {
+                    p.isLeaf -> {
+                        rotate(degrees = (1f - alpha) * 340f + px * 0.5f, pivot = Offset(px, py)) {
+                            val leaf = Path().apply {
+                                moveTo(px - p.size * 1.4f, py)
+                                quadraticTo(px, py - p.size * 0.9f, px + p.size * 1.4f, py)
+                                quadraticTo(px, py + p.size * 0.9f, px - p.size * 1.4f, py)
+                                close()
+                            }
+                            drawPath(leaf, p.color.copy(alpha = alpha))
+                        }
                     }
-                } else {
-                    drawCircle(p.color.copy(alpha = alpha), radius = p.size * (0.4f + 0.6f * alpha), center = Offset(px, py))
+                    p.isDebris -> {
+                        rotate(degrees = (1f - alpha) * 280f, pivot = Offset(px, py)) {
+                            drawRect(p.color.copy(alpha = alpha), Offset(px - p.size * 1.2f, py - p.size * 0.5f), Size(p.size * 2.4f, p.size))
+                        }
+                    }
+                    else -> {
+                        drawCircle(p.color.copy(alpha = alpha), radius = p.size * (0.4f + 0.6f * alpha), center = Offset(px, py))
+                    }
                 }
             }
 
@@ -204,6 +240,19 @@ fun ArenaCanvas(
                 drawContext.canvas.nativeCanvas.drawText(ft.text, fx, fy, paint)
             }
 
+            // Elite white-gold radial burst flash on Ultimate!
+            if (snapshot.eliteFlashTimer > 0f) {
+                val fa = (snapshot.eliteFlashTimer / 0.35f).coerceIn(0f, 1f)
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = fa * 0.85f), GoldCoin.copy(alpha = fa * 0.45f), Color.Transparent),
+                        center = Offset(w * 0.5f, h * 0.45f),
+                        radius = w * 0.72f
+                    ),
+                    size = Size(w, h)
+                )
+            }
+
             // Low HP pulsing red edge vignette
             val p1Low = (snapshot.p1.hp / snapshot.p1.maxHp) < 0.25f && snapshot.p1.hp > 0f
             val p2Low = (snapshot.p2.hp / snapshot.p2.maxHp) < 0.25f && snapshot.p2.hp > 0f
@@ -220,6 +269,8 @@ fun ArenaCanvas(
 
 private fun DrawScope.drawUniqueUltimateCinematic(
     casterChar: CharacterId,
+    skinRarity: SkinRarity,
+    ultColor: Color,
     progress: Float,
     intensity: Float,
     targetX: Float,
@@ -228,74 +279,124 @@ private fun DrawScope.drawUniqueUltimateCinematic(
     h: Float,
     animTime: Float
 ) {
+    val isElite = skinRarity == SkinRarity.ELITE
     // Dark dramatic overlay for all ultimates
-    drawRect(Color(0xFF060212).copy(alpha = (0.72f * intensity).coerceIn(0f, 0.78f)), size = Size(w, h))
+    drawRect(Color(0xFF060212).copy(alpha = ((if (isElite) 0.84f else 0.72f) * intensity).coerceIn(0f, 0.88f)), size = Size(w, h))
+
+    // Extra diagonal light streaks for Elite skin ultimates
+    if (isElite) {
+        for (i in 0..3) {
+            val sx = w * (i * 0.28f + 0.08f)
+            drawLine(
+                color = GoldCoin.copy(alpha = 0.26f * intensity),
+                start = Offset(sx, 0f),
+                end = Offset(sx - w * 0.18f, h),
+                strokeWidth = 10f * intensity
+            )
+        }
+    }
 
     when (casterChar) {
         CharacterId.EZA -> {
-            // Sky rift + GIANT SHADOW HAND pressing enemy into the ground!
+            // Sky rift + giant shadow hand (OR Armored DRAGON CLAW for Eza Elite!)
             val rift = Path().apply {
                 moveTo(w * 0.5f, 0f)
                 lineTo(w * 0.44f, h * 0.26f)
                 lineTo(w * 0.56f, h * 0.46f)
                 lineTo(targetX, groundY)
             }
-            drawPath(rift, EzaMagentaRift.copy(alpha = 0.55f * intensity), style = Stroke(width = 34f * intensity))
-            drawPath(rift, Color.White.copy(alpha = 0.85f * intensity), style = Stroke(width = 6f * intensity))
+            drawPath(rift, ultColor.copy(alpha = 0.62f * intensity), style = Stroke(width = (if (isElite) 48f else 34f) * intensity))
+            drawPath(rift, Color.White.copy(alpha = 0.88f * intensity), style = Stroke(width = 6f * intensity))
 
-            // Expanding purple shockwave ring on floor
-            val ringR = (60f + progress * w * 0.42f)
+            // Expanding shockwave ring on floor
+            val ringR = (60f + progress * w * 0.46f)
             drawOval(
-                color = EzaPurpleBright.copy(alpha = intensity * 0.85f),
+                color = ultColor.copy(alpha = intensity * 0.88f),
                 topLeft = Offset(targetX - ringR, groundY - 18f),
                 size = Size(ringR * 2f, 36f),
-                style = Stroke(width = 8f)
+                style = Stroke(width = if (isElite) 12f else 8f)
             )
-            // Giant shadow hand descending on target!
+            if (isElite) {
+                drawOval(
+                    color = GoldCoin.copy(alpha = intensity * 0.82f),
+                    topLeft = Offset(targetX - ringR * 0.72f, groundY - 12f),
+                    size = Size(ringR * 1.44f, 24f),
+                    style = Stroke(width = 6f)
+                )
+            }
             val handY = (progress * 1.4f).coerceAtMost(1f) * (groundY - 115f)
-            val palmW = 110f
-            val palmH = 90f
-            drawRoundRect(EzaPurple.copy(alpha = 0.9f), Offset(targetX - palmW * 0.5f, handY - palmH), Size(palmW, palmH), CornerRadius(24f, 24f))
-            drawRoundRect(Color(0xFF14042E), Offset(targetX - palmW * 0.45f, handY - palmH + 6f), Size(palmW * 0.9f, palmH - 12f), CornerRadius(20f, 20f))
-            for (i in -2..2) {
-                drawLine(EzaMagentaRift, Offset(targetX + i * 20f, handY), Offset(targetX + i * 22f, handY + 46f), strokeWidth = 14f, cap = StrokeCap.Round)
+            if (isElite) {
+                // Eza Elite: TANGAN NAGA RAKSASA berarmor emas & ungu!
+                val palmW = 144f
+                val palmH = 104f
+                drawRoundRect(GoldCoin.copy(alpha = 0.92f), Offset(targetX - palmW * 0.5f, handY - palmH), Size(palmW, palmH), CornerRadius(18f, 18f))
+                drawRoundRect(Color(0xFF190438), Offset(targetX - palmW * 0.44f, handY - palmH + 8f), Size(palmW * 0.88f, palmH - 16f), CornerRadius(14f, 14f))
+                // Dragon scales diamond
+                val crest = Path().apply {
+                    moveTo(targetX, handY - palmH + 18f)
+                    lineTo(targetX + 26f, handY - palmH * 0.5f)
+                    lineTo(targetX, handY - 16f)
+                    lineTo(targetX - 26f, handY - palmH * 0.5f)
+                    close()
+                }
+                drawPath(crest, ultColor.copy(alpha = 0.9f))
+                drawPath(crest, GoldCoin, style = Stroke(width = 4f))
+                // Curved sharp dragon claws
+                for (i in -2..2) {
+                    val claw = Path().apply {
+                        moveTo(targetX + i * 26f, handY)
+                        quadraticTo(targetX + i * 32f, handY + 34f, targetX + i * 18f, handY + 62f)
+                    }
+                    drawPath(claw, ultColor, style = Stroke(width = 16f, cap = StrokeCap.Round))
+                    drawPath(claw, GoldCoin, style = Stroke(width = 5f, cap = StrokeCap.Round))
+                }
+            } else {
+                val palmW = 110f
+                val palmH = 90f
+                drawRoundRect(ultColor.copy(alpha = 0.9f), Offset(targetX - palmW * 0.5f, handY - palmH), Size(palmW, palmH), CornerRadius(24f, 24f))
+                drawRoundRect(Color(0xFF14042E), Offset(targetX - palmW * 0.45f, handY - palmH + 6f), Size(palmW * 0.9f, palmH - 12f), CornerRadius(20f, 20f))
+                for (i in -2..2) {
+                    drawLine(ultColor, Offset(targetX + i * 20f, handY), Offset(targetX + i * 22f, handY + 46f), strokeWidth = 14f, cap = StrokeCap.Round)
+                }
             }
         }
         CharacterId.RAKA -> {
-            // Sweeping flame dragon beam across arena!
+            // Sweeping flame dragon beam across arena recolored by skin!
             val beamX = w * progress
+            val core = if (isElite) Color.White else GoldCoin
             drawRect(
-                brush = Brush.verticalGradient(listOf(Color.Transparent, RakaFlame.copy(alpha = 0.78f * intensity), GoldCoin.copy(alpha = 0.92f * intensity), RakaFlame.copy(alpha = 0.78f * intensity), Color.Transparent)),
-                topLeft = Offset(0f, groundY - 145f),
-                size = Size(beamX.coerceAtLeast(180f), 140f)
+                brush = Brush.verticalGradient(listOf(Color.Transparent, ultColor.copy(alpha = 0.85f * intensity), core.copy(alpha = 0.95f * intensity), ultColor.copy(alpha = 0.85f * intensity), Color.Transparent)),
+                topLeft = Offset(0f, groundY - (if (isElite) 175f else 145f)),
+                size = Size(beamX.coerceAtLeast(180f), if (isElite) 170f else 140f)
             )
-            drawCircle(GoldCoin.copy(alpha = intensity), radius = 48f, center = Offset(beamX, groundY - 78f))
+            drawCircle(core.copy(alpha = intensity), radius = if (isElite) 62f else 48f, center = Offset(beamX, groundY - 78f))
         }
         CharacterId.SINTA -> {
-            // Giant sweeping ocean wave rushing across arena!
+            // Giant sweeping ocean wave rushing across arena recolored by skin!
             val waveX = progress * (w + 260f) - 120f
+            val waveH = if (isElite) 265f else 220f
             val wavePath = Path().apply {
                 moveTo(waveX - 240f, groundY)
-                quadraticTo(waveX - 120f, groundY - 220f, waveX + 80f, groundY - 180f)
+                quadraticTo(waveX - 120f, groundY - waveH, waveX + 80f, groundY - waveH * 0.82f)
                 quadraticTo(waveX + 20f, groundY - 80f, waveX + 120f, groundY)
                 close()
             }
-            drawPath(wavePath, SintaBlue.copy(alpha = 0.82f * intensity))
-            drawPath(wavePath, SintaCyan.copy(alpha = 0.92f * intensity), style = Stroke(width = 8f))
+            drawPath(wavePath, ultColor.copy(alpha = 0.82f * intensity))
+            drawPath(wavePath, (if (isElite) GoldCoin else Color.White).copy(alpha = 0.92f * intensity), style = Stroke(width = if (isElite) 11f else 8f))
         }
         CharacterId.BIMO -> {
-            // Giant rising tree roots & glowing emerald flash!
+            // Giant rising tree roots & glowing emerald flash recolored by skin!
             for (i in -3..3) {
                 val rx = targetX + i * 26f
-                val rh = (progress * 1.6f).coerceAtMost(1f) * (140f + sin(i * 2f) * 35f)
-                drawLine(Color(0xFF2D6A4F), Offset(rx, groundY), Offset(rx + i * 8f, groundY - rh), strokeWidth = 14f, cap = StrokeCap.Round)
-                drawLine(BimoGreen, Offset(rx, groundY), Offset(rx + i * 8f, groundY - rh), strokeWidth = 5f, cap = StrokeCap.Round)
+                val rh = (progress * 1.6f).coerceAtMost(1f) * ((if (isElite) 185f else 140f) + sin(i * 2f) * 35f)
+                drawLine(Color(0xFF1B4332), Offset(rx, groundY), Offset(rx + i * 8f, groundY - rh), strokeWidth = if (isElite) 18f else 14f, cap = StrokeCap.Round)
+                drawLine(ultColor, Offset(rx, groundY), Offset(rx + i * 8f, groundY - rh), strokeWidth = 6f, cap = StrokeCap.Round)
             }
         }
         CharacterId.DEWI -> {
-            // Yellow storm sky flash!
-            val flash = if (sin(animTime * 45f) > 0.2f) 0.35f else 0.12f
-            drawRect(DewiYellow.copy(alpha = flash * intensity), size = Size(w, h))
+            // Storm sky flash recolored by skin!
+            val flash = if (sin(animTime * 45f) > 0.2f) (if (isElite) 0.45f else 0.35f) else 0.14f
+            drawRect(ultColor.copy(alpha = flash * intensity), size = Size(w, h))
         }
         else -> Unit
     }
@@ -327,7 +428,7 @@ private fun DrawScope.drawLightningBolt(bolt: LightningBolt, scaleX: Float, grou
             lineTo(bx + (r.nextFloat() - 0.5f) * 52f, cy.coerceAtMost(groundY))
         }
     }
-    drawPath(path, DewiYellow.copy(alpha = alpha * 0.8f), style = Stroke(width = 16f))
+    drawPath(path, bolt.color.copy(alpha = alpha * 0.85f), style = Stroke(width = 16f))
     drawPath(path, Color.White.copy(alpha = alpha), style = Stroke(width = 5f))
 }
 
@@ -378,7 +479,7 @@ private fun DrawScope.drawDesk(desk: CanteenDesk, scaleX: Float, groundY: Float,
 }
 
 private fun DrawScope.drawArenaItem(item: ArenaItem, scaleX: Float, groundY: Float, scaleY: Float, ox: Float, oy: Float) {
-    val bob = if (item.isProjectile) 0f else sin(item.bobPhase) * 6f
+    val bob = sin(item.bobPhase) * 6f
     val cx = item.x * scaleX + ox
     val cy = groundY - (item.y + 24f) * scaleY + bob + oy
     val c = Color(item.type.colorHex)
@@ -401,11 +502,88 @@ private fun DrawScope.drawArenaItem(item: ArenaItem, scaleX: Float, groundY: Flo
             drawPath(path, GoldCoin)
         }
         ItemType.BUKU_TEBAL -> {
-            rotate(degrees = if (item.isProjectile) item.bobPhase * 120f else -10f, pivot = Offset(cx, cy)) {
+            rotate(degrees = -10f, pivot = Offset(cx, cy)) {
                 drawRoundRect(Color(0xFFD94A27), Offset(cx - 12f, cy - 14f), Size(24f, 28f), CornerRadius(3f, 3f))
                 drawRect(Color(0xFFFFF4DC), Offset(cx - 8f, cy - 12f), Size(18f, 24f))
             }
         }
+    }
+}
+
+private fun DrawScope.drawProjectile(pr: ArenaProjectile, scaleX: Float, groundY: Float, scaleY: Float, animTime: Float, ox: Float, oy: Float) {
+    val cx = pr.x * scaleX + ox
+    val cy = groundY - pr.y * scaleY + oy
+    val r = pr.radius * scaleY.coerceIn(0.75f, 1.35f)
+    when (pr.kind) {
+        ProjectileKind.BOOK -> {
+            rotate(degrees = pr.phase * 140f, pivot = Offset(cx, cy)) {
+                drawRoundRect(Color(0xFFD94A27), Offset(cx - 12f, cy - 14f), Size(24f, 28f), CornerRadius(3f, 3f))
+                drawRect(Color(0xFFFFF4DC), Offset(cx - 8f, cy - 12f), Size(18f, 24f))
+            }
+        }
+        ProjectileKind.SPIRIT_ORB -> {
+            drawCircle(brush = Brush.radialGradient(listOf(pr.color.copy(alpha = 0.85f), Color.Transparent), center = Offset(cx, cy), radius = r * 2.1f), radius = r * 2.1f, center = Offset(cx, cy))
+            drawCircle(pr.color, radius = r, center = Offset(cx, cy))
+            drawCircle(Color.White, radius = r * 0.45f, center = Offset(cx, cy))
+        }
+        ProjectileKind.WATER_ARROW -> {
+            val dir = if (pr.vx >= 0f) 1f else -1f
+            val arrow = Path().apply {
+                moveTo(cx + dir * r * 1.8f, cy)
+                lineTo(cx - dir * r * 1.2f, cy - r * 0.55f)
+                lineTo(cx - dir * r * 0.6f, cy)
+                lineTo(cx - dir * r * 1.2f, cy + r * 0.55f)
+                close()
+            }
+            drawPath(arrow, pr.color)
+            drawPath(arrow, Color.White.copy(alpha = 0.85f), style = Stroke(width = 2f))
+        }
+        ProjectileKind.SHARP_LEAF -> {
+            rotate(degrees = animTime * 520f + pr.phase * 57f, pivot = Offset(cx, cy)) {
+                val leaf = Path().apply {
+                    moveTo(cx - r * 1.4f, cy)
+                    quadraticTo(cx, cy - r * 0.9f, cx + r * 1.4f, cy)
+                    quadraticTo(cx, cy + r * 0.9f, cx - r * 1.4f, cy)
+                    close()
+                }
+                drawPath(leaf, pr.color)
+                drawPath(leaf, Color.White.copy(alpha = 0.65f), style = Stroke(width = 2f))
+            }
+        }
+        ProjectileKind.LIGHTNING_ORB -> {
+            val pulse = 1f + sin(animTime * 28f) * 0.14f
+            drawCircle(brush = Brush.radialGradient(listOf(pr.color.copy(alpha = 0.85f), Color.Transparent), center = Offset(cx, cy), radius = r * 2.2f * pulse), radius = r * 2.2f * pulse, center = Offset(cx, cy))
+            drawCircle(pr.color, radius = r * pulse, center = Offset(cx, cy))
+            drawCircle(Color.White, radius = r * 0.55f, center = Offset(cx, cy))
+        }
+    }
+}
+
+private fun DrawScope.drawBeamEffect(beam: BeamEffect, scaleX: Float, groundY: Float, scaleY: Float, ox: Float, oy: Float) {
+    val alpha = (beam.life / beam.maxLife).coerceIn(0f, 1f)
+    val start = Offset(beam.x1 * scaleX + ox, groundY - beam.y1 * scaleY + oy)
+    val end = Offset(beam.x2 * scaleX + ox, groundY - beam.y2 * scaleY + oy)
+    drawLine(beam.color.copy(alpha = alpha * 0.85f), start, end, strokeWidth = beam.width * scaleY * (0.5f + 0.5f * alpha), cap = StrokeCap.Round)
+    drawLine(Color.White.copy(alpha = alpha * 0.95f), start, end, strokeWidth = beam.width * 0.34f * scaleY * alpha, cap = StrokeCap.Round)
+}
+
+private fun DrawScope.drawWhirlpool(wp: WhirlpoolEffect, scaleX: Float, groundY: Float, scaleY: Float, animTime: Float, ox: Float, oy: Float) {
+    val alpha = (wp.life / wp.maxLife).coerceIn(0f, 1f)
+    val cx = wp.x * scaleX + ox
+    val cy = groundY - 40f * scaleY + oy
+    for (i in 0..3) {
+        val rx = (28f + i * 18f) * scaleX
+        val ry = (12f + i * 14f) * scaleY
+        val startAngle = animTime * (260f + i * 50f) + i * 90f
+        drawArc(
+            color = wp.color.copy(alpha = alpha * (0.85f - i * 0.14f)),
+            startAngle = startAngle,
+            sweepAngle = 220f,
+            useCenter = false,
+            topLeft = Offset(cx - rx, cy - ry + (2 - i) * 14f * scaleY),
+            size = Size(rx * 2f, ry * 2f),
+            style = Stroke(width = 6f * scaleY, cap = StrokeCap.Round)
+        )
     }
 }
 
