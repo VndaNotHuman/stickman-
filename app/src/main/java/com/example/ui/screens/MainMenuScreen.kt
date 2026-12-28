@@ -70,6 +70,7 @@ fun MainMenuScreen(
     profile: PlayerProfile,
     onStartFlow: (GameMode) -> Unit,
     onOpenGacha: () -> Unit,
+    onOpenRedeem: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val pulse by rememberInfiniteTransition(label = "menu_pulse").animateFloat(
@@ -276,16 +277,16 @@ fun MainMenuScreen(
 
                 // Right: Mode buttons
                 Column(
-                    modifier = Modifier.width(210.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.width(214.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     MenuTileButton(
                         label = "MODE CERITA",
-                        sub = "Lawan Monster Bencana",
+                        sub = "6 Level Monster & Boss",
                         icon = Icons.Default.MenuBook,
                         accent = Color(0xFFFF3B6B),
                         tag = "btn_story_mode",
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
                         onClick = { onStartFlow(GameMode.STORY) }
                     )
                     MenuTileButton(
@@ -294,8 +295,17 @@ fun MainMenuScreen(
                         icon = Icons.Default.Groups,
                         accent = Color(0xFF1CA8FF),
                         tag = "btn_two_player",
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
                         onClick = { onStartFlow(GameMode.TWO_PLAYER) }
+                    )
+                    MenuTileButton(
+                        label = "KODE REDEEM",
+                        sub = "Bonus Koin Gratis",
+                        icon = Icons.Default.MonetizationOn,
+                        accent = GoldCoin,
+                        tag = "btn_open_redeem",
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        onClick = onOpenRedeem
                     )
                     Row(
                         modifier = Modifier
@@ -303,7 +313,7 @@ fun MainMenuScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color.Black.copy(alpha = 0.5f))
                             .border(1.dp, EzaPurple.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text("Menang: ${profile.totalWins}", style = MaterialTheme.typography.bodyMedium, color = TextMuted)

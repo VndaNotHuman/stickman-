@@ -249,7 +249,7 @@ fun CharacterSelectScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (mode == GameMode.STORY) "TARUNG!" else "PILIH ARENA",
+                            text = if (mode == GameMode.STORY) "PILIH LEVEL" else "PILIH ARENA",
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
                             color = TextWhite
                         )

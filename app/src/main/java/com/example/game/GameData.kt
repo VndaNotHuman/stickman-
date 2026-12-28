@@ -19,14 +19,20 @@ object GameData {
     const val GACHA_COST = 100
     const val XP_PER_LEVEL = 100
 
+    val redeemCodes: Map<String, Int> = mapOf(
+        "BERLUTUT" to 5000,
+        "ROH777" to 10000,
+        "EZAOP" to 25000
+    )
+
     val characters: List<CharacterDef> = listOf(
         CharacterDef(
             id = CharacterId.EZA,
             name = "Eza",
-            spiritName = "Roh Bayangan Ungu",
-            roleSummary = "Seimbang • Ultimate Stun 2 dtk",
+            spiritName = "Roh Serigala Bayangan",
+            roleSummary = "Kurus tinggi • Ultimate 35 DMG + Stun 2 dtk",
             ultimateName = "BERLUTUT!",
-            ultimateDesc = "Langit terbelah ungu-pink. Roh raksasa membuat musuh berlutut & stun 2 detik.",
+            ultimateDesc = "Serigala melolong, tangan raksasa menekan musuh sampai berlutut. Damage 35, stun 2 detik, pukulan Eza 2x lipat!",
             maxHp = 100,
             damageMultiplier = 1.0f,
             speedMultiplier = 1.0f,
@@ -41,10 +47,10 @@ object GameData {
         CharacterDef(
             id = CharacterId.RAKA,
             name = "Raka",
-            spiritName = "Roh Merah Api",
-            roleSummary = "Damage x1.3 • HP 80",
-            ultimateName = "NAGA BARA!",
-            ultimateDesc = "Naga api menghantam musuh dengan damage 25 tanpa stun.",
+            spiritName = "Roh Naga Api",
+            roleSummary = "Kekar • Damage x1.3 • HP 80",
+            ultimateName = "NAGA MEMBARA",
+            ultimateDesc = "Naga api terbang muter lalu menyembur api lurus. Damage 25 + bakar 3 detik!",
             maxHp = 80,
             damageMultiplier = 1.3f,
             speedMultiplier = 1.05f,
@@ -60,10 +66,10 @@ object GameData {
         CharacterDef(
             id = CharacterId.SINTA,
             name = "Sinta",
-            spiritName = "Roh Biru Air",
-            roleSummary = "Perisai Blok 1/4 Damage",
-            ultimateName = "TSUNAMI ROH!",
-            ultimateDesc = "Naga air menyapu arena, memberikan damage 25.",
+            spiritName = "Roh Phoenix Air",
+            roleSummary = "Ramping • Blok cuma 1/4 Damage",
+            ultimateName = "OMBAK PHOENIX",
+            ultimateDesc = "Phoenix mengepak sayap, ombak air gede menyapu musuh ke ujung arena. Damage 25!",
             maxHp = 100,
             damageMultiplier = 1.0f,
             speedMultiplier = 1.0f,
@@ -79,10 +85,10 @@ object GameData {
         CharacterDef(
             id = CharacterId.BIMO,
             name = "Bimo",
-            spiritName = "Roh Hijau Alam",
-            roleSummary = "Regen +1 HP / detik",
-            ultimateName = "AMUKAN RIMBA!",
-            ultimateDesc = "Naga hijau menerjang musuh, memberikan damage 25.",
+            spiritName = "Roh Rusa Hijau",
+            roleSummary = "Gemuk pendek • Regen +1 HP/dtk",
+            ultimateName = "HUTAN HIDUP",
+            ultimateDesc = "Akar pohon mengikat kaki musuh 2,5 detik, rusa menabrak dengan tanduknya. Damage 25!",
             maxHp = 100,
             damageMultiplier = 1.0f,
             speedMultiplier = 1.0f,
@@ -98,10 +104,10 @@ object GameData {
         CharacterDef(
             id = CharacterId.DEWI,
             name = "Dewi",
-            spiritName = "Roh Kuning Petir",
-            roleSummary = "Kecepatan x1.4 • Lompat Tinggi",
-            ultimateName = "PHOENIX KILAT!",
-            ultimateDesc = "Phoenix petir menyambar musuh, memberikan damage 25.",
+            spiritName = "Roh Elang Petir",
+            roleSummary = "Lincah • Kecepatan x1.4 • Lompat tinggi",
+            ultimateName = "HUJAN PETIR",
+            ultimateDesc = "Elang terbang tinggi, petir menyambar posisi musuh 5 kali berturut-turut. Damage 25!",
             maxHp = 100,
             damageMultiplier = 1.0f,
             speedMultiplier = 1.4f,
@@ -114,17 +120,108 @@ object GameData {
             portraitRes = R.drawable.char_dewi,
             spiritRes = R.drawable.spirit_dewi
         ),
+        // Monsters & Boss
         CharacterDef(
-            id = CharacterId.MONSTER_BENCANA,
-            name = "Monster Bencana",
-            spiritName = "Roh Kutukan Merah-Ungu",
-            roleSummary = "Bos Mode Cerita • HP 140",
-            ultimateName = "BENCANA!",
-            ultimateDesc = "Ledakan bayangan malapetaka yang menghancurkan arena.",
-            maxHp = 140,
+            id = CharacterId.KECOA_RAKSASA,
+            name = "Kecoa Raksasa",
+            spiritName = "Monster Selokan",
+            roleSummary = "Kecil, cepat, suka melompat",
+            ultimateName = "SERBUAN SAYAP",
+            ultimateDesc = "Menerjang sambil terbang rendah!",
+            maxHp = 50,
+            damageMultiplier = 0.75f,
+            speedMultiplier = 1.32f,
+            jumpMultiplier = 1.25f,
+            blockDamageFactor = 0.6f,
+            healPerSec = 0f,
+            isPlayable = false,
+            primaryColor = Color(0xFF7F5539),
+            glowColor = Color(0xFFB08968),
+            portraitRes = R.drawable.char_raka
+        ),
+        CharacterDef(
+            id = CharacterId.TIKUS_GOT,
+            name = "Tikus Got",
+            spiritName = "Monster Bawah Tanah",
+            roleSummary = "Serangan beruntun, kabur saat sekarat",
+            ultimateName = "GIGITAN BERUNTUN",
+            ultimateDesc = "Menyerang liar tanpa henti!",
+            maxHp = 75,
+            damageMultiplier = 0.85f,
+            speedMultiplier = 1.22f,
+            jumpMultiplier = 1.1f,
+            blockDamageFactor = 0.55f,
+            healPerSec = 0f,
+            isPlayable = false,
+            primaryColor = Color(0xFF6B705C),
+            glowColor = Color(0xFFA5A58D),
+            portraitRes = R.drawable.char_bimo
+        ),
+        CharacterDef(
+            id = CharacterId.GOLEM_BATU,
+            name = "Golem Batu",
+            spiritName = "Monster Penjaga",
+            roleSummary = "Lambat, HP tebal, pukulan sakit!",
+            ultimateName = "HANTAMAN BUMI",
+            ultimateDesc = "Menghantam lantai dengan tinju batu raksasa!",
+            maxHp = 165,
+            damageMultiplier = 1.55f,
+            speedMultiplier = 0.66f,
+            jumpMultiplier = 0.7f,
+            blockDamageFactor = 0.35f,
+            healPerSec = 0f,
+            isPlayable = false,
+            primaryColor = Color(0xFF7C8594),
+            glowColor = Color(0xFFB8C0CC),
+            portraitRes = R.drawable.char_sinta
+        ),
+        CharacterDef(
+            id = CharacterId.KUNTILANAK_SEKOLAH,
+            name = "Kuntilanak Sekolah",
+            spiritName = "Roh Koridor Malam",
+            roleSummary = "Teleport ke belakang & ketawa dulu!",
+            ultimateName = "HIHIHI... TERKAM!",
+            ultimateDesc = "Menghilang dan muncul di belakangmu!",
+            maxHp = 100,
+            damageMultiplier = 1.1f,
+            speedMultiplier = 1.1f,
+            jumpMultiplier = 1.15f,
+            blockDamageFactor = 0.5f,
+            healPerSec = 0f,
+            isPlayable = false,
+            primaryColor = Color(0xFFE0FBFC),
+            glowColor = Color(0xFF98F5E1),
+            portraitRes = R.drawable.char_sinta
+        ),
+        CharacterDef(
+            id = CharacterId.POCONG_KANTIN,
+            name = "Pocong Kantin",
+            spiritName = "Roh Lapar",
+            roleSummary = "Lompat-lompat & nabrak pakai badan!",
+            ultimateName = "TUBRUKAN KAFAN",
+            ultimateDesc = "Melompat tinggi lalu menabrak keras!",
+            maxHp = 115,
             damageMultiplier = 1.15f,
-            speedMultiplier = 0.96f,
-            jumpMultiplier = 1.0f,
+            speedMultiplier = 0.92f,
+            jumpMultiplier = 1.38f,
+            blockDamageFactor = 0.5f,
+            healPerSec = 0f,
+            isPlayable = false,
+            primaryColor = Color(0xFFD8D0C5),
+            glowColor = Color(0xFFFFD166),
+            portraitRes = R.drawable.char_dewi
+        ),
+        CharacterDef(
+            id = CharacterId.KEPALA_SEKOLAH_IBLIS,
+            name = "Kepala Sekolah Iblis",
+            spiritName = "BOSS 3 Fase",
+            roleSummary = "HP 300 • Fase 2 panggil Kecoa • Fase 3 Api!",
+            ultimateName = "SKORSING NERAKA!",
+            ultimateDesc = "Meledakkan arena dengan api iblis raksasa!",
+            maxHp = 300,
+            damageMultiplier = 1.25f,
+            speedMultiplier = 0.95f,
+            jumpMultiplier = 1.05f,
             blockDamageFactor = 0.45f,
             healPerSec = 0f,
             isPlayable = false,
@@ -134,6 +231,15 @@ object GameData {
         )
     )
 
+    val storyStages: List<StoryStageDef> = listOf(
+        StoryStageDef(1, "Level 1", "Kecoa Raksasa di Halaman", CharacterId.KECOA_RAKSASA, ArenaId.SEKOLAH, 90),
+        StoryStageDef(2, "Level 2", "Tikus Got di Kantin", CharacterId.TIKUS_GOT, ArenaId.KANTIN, 120),
+        StoryStageDef(3, "Level 3", "Golem Batu di GOR", CharacterId.GOLEM_BATU, ArenaId.GOR, 160),
+        StoryStageDef(4, "Level 4", "Kuntilanak Sekolah", CharacterId.KUNTILANAK_SEKOLAH, ArenaId.SEKOLAH, 200),
+        StoryStageDef(5, "Level 5", "Pocong Kantin", CharacterId.POCONG_KANTIN, ArenaId.KANTIN, 250),
+        StoryStageDef(6, "BOSS FINAL", "Kepala Sekolah Iblis", CharacterId.KEPALA_SEKOLAH_IBLIS, ArenaId.ATAP, 500, isBoss = true)
+    )
+
     val playableCharacters: List<CharacterDef>
         get() = characters.filter { it.isPlayable }
 
@@ -141,58 +247,28 @@ object GameData {
         characters.first { it.id == id }
 
     val arenas: List<ArenaDef> = listOf(
-        ArenaDef(
-            id = ArenaId.SEKOLAH,
-            name = "Arena Sekolah",
-            subtitle = "Halaman utama dengan tiang bendera",
-            unlockLevel = 1,
-            hasDestructibleDesks = false,
-            backdropRes = R.drawable.arena_sekolah
-        ),
-        ArenaDef(
-            id = ArenaId.KANTIN,
-            name = "Arena Kantin",
-            subtitle = "Meja & kursi bisa hancur saat tarung!",
-            unlockLevel = 1,
-            hasDestructibleDesks = true,
-            backdropRes = R.drawable.arena_kantin
-        ),
-        ArenaDef(
-            id = ArenaId.ATAP,
-            name = "Arena Atap",
-            subtitle = "Langit sore dramatis, arena final cerita",
-            unlockLevel = 2,
-            hasDestructibleDesks = false,
-            backdropRes = R.drawable.arena_atap
-        ),
-        ArenaDef(
-            id = ArenaId.GOR,
-            name = "Arena GOR",
-            subtitle = "Gelanggang olahraga & lantai kayu",
-            unlockLevel = 3,
-            hasDestructibleDesks = false,
-            backdropRes = R.drawable.arena_gor
-        ),
-        ArenaDef(
-            id = ArenaId.KOTA,
-            name = "Arena Kota",
-            subtitle = "Atap pencakar langit malam neon",
-            unlockLevel = 4,
-            hasDestructibleDesks = false,
-            backdropRes = R.drawable.arena_kota
-        )
+        ArenaDef(ArenaId.SEKOLAH, "Arena Sekolah", "Halaman utama dengan tiang bendera", 1, false, R.drawable.arena_sekolah),
+        ArenaDef(ArenaId.KANTIN, "Arena Kantin", "Meja & kursi bisa hancur saat tarung!", 1, true, R.drawable.arena_kantin),
+        ArenaDef(ArenaId.ATAP, "Arena Atap", "Langit sore dramatis, arena final boss", 2, false, R.drawable.arena_atap),
+        ArenaDef(ArenaId.GOR, "Arena GOR", "Gelanggang olahraga & lantai kayu", 3, false, R.drawable.arena_gor),
+        ArenaDef(ArenaId.KOTA, "Arena Kota", "Atap pencakar langit malam neon", 4, false, R.drawable.arena_kota)
     )
 
     fun getArena(id: ArenaId): ArenaDef = arenas.first { it.id == id }
 
     val skins: List<SkinDef> = listOf(
-        // Default unlocked skins
-        SkinDef("eza_default", CharacterId.EZA, "Eza Asli", SkinRarity.COMMON, EzaPurple, Color(0xFF7B2CBF), Color(0xFFE599FF), isDefault = true),
-        SkinDef("raka_default", CharacterId.RAKA, "Raka Asli", SkinRarity.COMMON, RakaRed, Color(0xFFB5172E), Color(0xFFFFB4A2), isDefault = true),
-        SkinDef("sinta_default", CharacterId.SINTA, "Sinta Asli", SkinRarity.COMMON, SintaBlue, Color(0xFF0077B6), Color(0xFFBDF2FF), isDefault = true),
-        SkinDef("bimo_default", CharacterId.BIMO, "Bimo Asli", SkinRarity.COMMON, BimoGreen, Color(0xFF159947), Color(0xFFCCFFDC), isDefault = true),
-        SkinDef("dewi_default", CharacterId.DEWI, "Dewi Asli", SkinRarity.COMMON, DewiYellow, Color(0xFFD99100), Color(0xFFFFF5B8), isDefault = true),
-        SkinDef("boss_default", CharacterId.MONSTER_BENCANA, "Bencana", SkinRarity.ULTRA_RARE, BossCrimson, Color(0xFF6B0F46), Color(0xFFFF5E89), isDefault = true),
+        SkinDef("eza_default", CharacterId.EZA, "Eza Asli", SkinRarity.COMMON, EzaPurple, Color(0xFF9D4EDD), Color(0xFFE599FF), isDefault = true),
+        SkinDef("raka_default", CharacterId.RAKA, "Raka Asli", SkinRarity.COMMON, RakaRed, Color(0xFFD62828), Color(0xFFFFB4A2), isDefault = true),
+        SkinDef("sinta_default", CharacterId.SINTA, "Sinta Asli", SkinRarity.COMMON, SintaBlue, Color(0xFF0096C7), Color(0xFFBDF2FF), isDefault = true),
+        SkinDef("bimo_default", CharacterId.BIMO, "Bimo Asli", SkinRarity.COMMON, BimoGreen, Color(0xFF2DC653), Color(0xFFCCFFDC), isDefault = true),
+        SkinDef("dewi_default", CharacterId.DEWI, "Dewi Asli", SkinRarity.COMMON, DewiYellow, Color(0xFFF4A261), Color(0xFFFFF5B8), isDefault = true),
+        // Monster skins
+        SkinDef("kecoa_default", CharacterId.KECOA_RAKSASA, "Kecoa", SkinRarity.COMMON, Color(0xFF9C6644), Color(0xFF582F0E), Color(0xFFFFB703), isDefault = true),
+        SkinDef("tikus_default", CharacterId.TIKUS_GOT, "Tikus", SkinRarity.COMMON, Color(0xFF8D99AE), Color(0xFF2B2D42), Color(0xFFFF4D6D), isDefault = true),
+        SkinDef("golem_default", CharacterId.GOLEM_BATU, "Golem", SkinRarity.COMMON, Color(0xFF94A3B8), Color(0xFF475569), Color(0xFFC77DFF), isDefault = true),
+        SkinDef("kunti_default", CharacterId.KUNTILANAK_SEKOLAH, "Kuntilanak", SkinRarity.COMMON, Color(0xFFA8DADC), Color(0xFFE0FBFC), Color(0xFFFF2E63), isDefault = true),
+        SkinDef("pocong_default", CharacterId.POCONG_KANTIN, "Pocong", SkinRarity.COMMON, Color(0xFFDEDBD2), Color(0xFFB0A899), Color(0xFFFFD166), isDefault = true),
+        SkinDef("boss_default", CharacterId.KEPALA_SEKOLAH_IBLIS, "Kepsek Iblis", SkinRarity.ULTRA_RARE, BossCrimson, Color(0xFF7A0026), Color(0xFFFFC300), isDefault = true),
 
         // Gacha Common Skins
         SkinDef("eza_violet", CharacterId.EZA, "Eza Kabut Malam", SkinRarity.COMMON, Color(0xFF7F5AF0), Color(0xFF5A3FC0), Color(0xFFDDD6FE)),
@@ -212,7 +288,7 @@ object GameData {
     )
 
     val gachaPool: List<SkinDef>
-        get() = skins.filter { !it.isDefault && it.characterId != CharacterId.MONSTER_BENCANA }
+        get() = skins.filter { !it.isDefault && !it.characterId.isMonster }
 
     fun getDefaultSkin(characterId: CharacterId): SkinDef =
         skins.first { it.characterId == characterId && it.isDefault }
@@ -226,8 +302,8 @@ object GameData {
     fun rollGacha(unlockedIds: Set<String>, random: Random = Random.Default): GachaResult {
         val roll = random.nextDouble(0.0, 100.0)
         val pickedRarity = when {
-            roll < 0.1 -> SkinRarity.ULTRA_RARE // 0.1% Eza Ungu Kaisar!
-            roll < 5.1 -> SkinRarity.RARE       // 5% Roh Langka!
+            roll < 0.1 -> SkinRarity.ULTRA_RARE
+            roll < 5.1 -> SkinRarity.RARE
             else -> SkinRarity.COMMON
         }
         val candidates = gachaPool.filter { it.rarity == pickedRarity }
@@ -235,5 +311,10 @@ object GameData {
         val isDuplicate = unlockedIds.contains(skin.id)
         val refund = if (isDuplicate) skin.rarity.duplicateRefund else 0
         return GachaResult(skin = skin, isDuplicate = isDuplicate, refundCoins = refund)
+    }
+
+    fun pickBossBonusSkin(unlockedIds: Set<String>, random: Random = Random.Default): SkinDef {
+        val locked = gachaPool.filter { !unlockedIds.contains(it.id) }
+        return if (locked.isNotEmpty()) locked.random(random) else gachaPool.random(random)
     }
 }

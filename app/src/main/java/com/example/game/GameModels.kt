@@ -7,6 +7,7 @@ enum class ScreenRoute {
     MAIN_MENU,
     CHAR_SELECT,
     ARENA_SELECT,
+    STORY_SELECT,
     BATTLE,
     GACHA
 }
@@ -23,13 +24,19 @@ enum class BotDifficulty(val label: String, val thinkInterval: Float, val blockC
     HARD("Susah", 0.28f, 0.42f)
 }
 
-enum class CharacterId(val displayName: String) {
+enum class CharacterId(val displayName: String, val isMonster: Boolean = false) {
     EZA("Eza"),
     RAKA("Raka"),
     SINTA("Sinta"),
     BIMO("Bimo"),
     DEWI("Dewi"),
-    MONSTER_BENCANA("Monster Bencana")
+    // Monster & Boss Mode Cerita
+    KECOA_RAKSASA("Kecoa Raksasa", true),
+    TIKUS_GOT("Tikus Got", true),
+    GOLEM_BATU("Golem Batu", true),
+    KUNTILANAK_SEKOLAH("Kuntilanak Sekolah", true),
+    POCONG_KANTIN("Pocong Kantin", true),
+    KEPALA_SEKOLAH_IBLIS("Kepala Sekolah Iblis", true)
 }
 
 enum class ArenaId(val displayName: String, val unlockLevel: Int) {
@@ -88,6 +95,16 @@ data class CharacterDef(
     @DrawableRes val spiritRes: Int? = null
 )
 
+data class StoryStageDef(
+    val stageNumber: Int,
+    val title: String,
+    val subtitle: String,
+    val enemyId: CharacterId,
+    val arenaId: ArenaId,
+    val coinReward: Int,
+    val isBoss: Boolean = false
+)
+
 data class SkinDef(
     val id: String,
     val characterId: CharacterId,
@@ -109,7 +126,7 @@ data class ArenaDef(
 )
 
 data class FighterState(
-    val slot: Int, // 0 = P1, 1 = P2 / Bot
+    val slot: Int, // 0 = P1, 1 = P2 / Bot / Boss
     val characterId: CharacterId,
     val skinId: String,
     val auraColor: Color,
@@ -131,7 +148,11 @@ data class FighterState(
     val dashCooldown: Float = 0f,
     val dashTimer: Float = 0f,
     val hitstunTimer: Float = 0f,
-    val stunTimer: Float = 0f, // for Eza BERLUTUT 2s stun
+    val stunTimer: Float = 0f, // Eza BERLUTUT 2s stun
+    val burnTimer: Float = 0f, // Raka NAGA MEMBARA 3s burn DOT
+    val burnTickAcc: Float = 0f,
+    val rootTimer: Float = 0f, // Bimo HUTAN HIDUP 2.5s root (can't walk)
+    val ezaBuffTimer: Float = 0f, // Eza 2x damage while target stunned by BERLUTUT
     val speedBoostTimer: Float = 0f,
     val hitFlashTimer: Float = 0f,
     val comboCount: Int = 0,
@@ -144,7 +165,38 @@ data class FighterState(
     val walkPhase: Float = 0f,
     val ultCutsceneTimer: Float = 0f,
     val isKneeling: Boolean = false,
+    val bossPhase: Int = 1, // 1..3 for Kepala Sekolah Iblis
+    val bossSummonedPhase2: Boolean = false,
     val ghostPositions: List<Pair<Float, Float>> = emptyList()
+)
+
+data class MinionEntity(
+    val id: Int,
+    val x: Float,
+    val y: Float,
+    val vx: Float = 0f,
+    val vy: Float = 0f,
+    val hp: Float = 26f,
+    val maxHp: Float = 26f,
+    val facing: Int = -1,
+    val attackCooldown: Float = 0.9f,
+    val jumpCooldown: Float = 1.4f,
+    val hitFlashTimer: Float = 0f,
+    val animPhase: Float = 0f
+)
+
+data class GroundCrack(
+    val x: Float,
+    val life: Float,
+    val maxLife: Float,
+    val color: Color
+)
+
+data class LightningBolt(
+    val x: Float,
+    val life: Float,
+    val maxLife: Float,
+    val seed: Int
 )
 
 data class ArenaItem(
@@ -205,6 +257,8 @@ data class PlayerProfile(
     val xp: Int = 0,
     val totalWins: Int = 0,
     val bestCombo: Int = 0,
+    val highestStoryStage: Int = 1, // 1..6 unlocked
+    val redeemedCodes: Set<String> = emptySet(),
     val unlockedSkinIds: Set<String> = emptySet(),
     val selectedSkins: Map<CharacterId, String> = emptyMap(),
     val selectedCharacter: CharacterId = CharacterId.EZA,
@@ -225,6 +279,8 @@ data class MatchResult(
     val playerWon: Boolean,
     val winnerLabel: String,
     val mode: GameMode,
+    val storyStageNumber: Int = 0,
+    val hasNextStoryStage: Boolean = false,
     val p1Character: CharacterId,
     val p2Character: CharacterId,
     val maxCombo: Int,
@@ -234,7 +290,8 @@ data class MatchResult(
     val xpEarned: Int,
     val leveledUp: Boolean,
     val newLevel: Int,
-    val newlyUnlockedArena: ArenaDef?
+    val newlyUnlockedArena: ArenaDef? = null,
+    val bonusSkinUnlocked: SkinDef? = null
 )
 
 enum class RoundPhase {
@@ -257,6 +314,7 @@ data class BattleInput(
 
 data class BattleSnapshot(
     val mode: GameMode,
+    val storyStageNumber: Int = 0,
     val arenaId: ArenaId,
     val difficulty: BotDifficulty,
     val p1: FighterState,
@@ -264,15 +322,23 @@ data class BattleSnapshot(
     val roundNumber: Int = 1,
     val roundTimer: Float = 60f,
     val roundPhase: RoundPhase = RoundPhase.INTRO,
-    val phaseTimer: Float = 1.6f,
+    val phaseTimer: Float = 1.4f,
     val bannerText: String = "RONDE 1",
+    // Unique ultimate cinematic tracking
     val ultimateOverlayTimer: Float = 0f,
+    val ultimateOverlayDuration: Float = 1.2f,
     val ultimateCasterSlot: Int = -1,
+    val ultimateCasterChar: CharacterId = CharacterId.EZA,
     val ultimateTitle: String = "",
-    val ultimateIsEza: Boolean = false,
+    val ultimateWaveProgress: Float = 0f, // 0..1 animation progress for hand/dragon/wave/roots/lightning
+    val cameraZoom: Float = 1.0f,
+    val cameraFocusX: Float = 500f,
     val screenShake: Float = 0f,
     val elapsedMatchTime: Float = 0f,
     val items: List<ArenaItem> = emptyList(),
+    val minions: List<MinionEntity> = emptyList(),
+    val cracks: List<GroundCrack> = emptyList(),
+    val bolts: List<LightningBolt> = emptyList(),
     val particles: List<Particle> = emptyList(),
     val slashes: List<SlashEffect> = emptyList(),
     val floatingTexts: List<FloatingText> = emptyList(),

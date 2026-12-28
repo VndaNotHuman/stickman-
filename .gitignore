@@ -17,3 +17,14 @@ local.properties
 .env
 debug.keystore
 .android-preview/
+
+# Keamanan Keystore & Secrets (JANGAN DI-UPLOAD KE GITHUB!)
+*.jks
+*.keystore
+*.b64
+*.base64
+rilis.jks
+my-upload-key.jks
+keystore.properties
+!debug.keystore.base64
+

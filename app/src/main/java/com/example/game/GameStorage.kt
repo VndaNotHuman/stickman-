@@ -11,6 +11,7 @@ class GameStorage(context: Context) {
         val defaultUnlocked = GameData.skins.filter { it.isDefault }.map { it.id }.toSet()
         val storedUnlocked = prefs.getStringSet(KEY_UNLOCKED_SKINS, emptySet()) ?: emptySet()
         val mergedUnlocked = defaultUnlocked + storedUnlocked
+        val redeemed = prefs.getStringSet(KEY_REDEEMED_CODES, emptySet()) ?: emptySet()
 
         val selectedSkins = mutableMapOf<CharacterId, String>()
         for (char in GameData.playableCharacters) {
@@ -37,6 +38,8 @@ class GameStorage(context: Context) {
             xp = prefs.getInt(KEY_XP, 0),
             totalWins = prefs.getInt(KEY_WINS, 0),
             bestCombo = prefs.getInt(KEY_BEST_COMBO, 0),
+            highestStoryStage = prefs.getInt(KEY_STORY_STAGE, 1).coerceIn(1, GameData.storyStages.size),
+            redeemedCodes = redeemed.toSet(),
             unlockedSkinIds = mergedUnlocked,
             selectedSkins = selectedSkins,
             selectedCharacter = selectedChar,
@@ -54,6 +57,8 @@ class GameStorage(context: Context) {
         editor.putInt(KEY_XP, profile.xp)
         editor.putInt(KEY_WINS, profile.totalWins)
         editor.putInt(KEY_BEST_COMBO, profile.bestCombo)
+        editor.putInt(KEY_STORY_STAGE, profile.highestStoryStage)
+        editor.putStringSet(KEY_REDEEMED_CODES, profile.redeemedCodes)
         editor.putStringSet(KEY_UNLOCKED_SKINS, profile.unlockedSkinIds)
         profile.selectedSkins.forEach { (charId, skinId) ->
             editor.putString("${KEY_SELECTED_SKIN_PREFIX}${charId.name}", skinId)
@@ -77,6 +82,8 @@ class GameStorage(context: Context) {
         private const val KEY_XP = "xp"
         private const val KEY_WINS = "total_wins"
         private const val KEY_BEST_COMBO = "best_combo"
+        private const val KEY_STORY_STAGE = "story_stage"
+        private const val KEY_REDEEMED_CODES = "redeemed_codes"
         private const val KEY_UNLOCKED_SKINS = "unlocked_skins"
         private const val KEY_SELECTED_SKIN_PREFIX = "selected_skin_"
         private const val KEY_SELECTED_CHAR = "selected_character"

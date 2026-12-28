@@ -84,6 +84,7 @@ import com.example.ui.theme.TextWhite
 @Composable
 fun BattleScreen(
     mode: GameMode,
+    storyStageNumber: Int = 0,
     arenaId: ArenaId,
     difficulty: BotDifficulty,
     p1CharId: CharacterId,
@@ -92,10 +93,11 @@ fun BattleScreen(
     p2SkinId: String,
     sfx: SoundEffectsManager,
     onMatchFinished: (BattleSnapshot) -> MatchResult,
+    onNextStoryStage: (() -> Unit)? = null,
     onExitToMenu: () -> Unit
 ) {
-    val engine = remember(mode, arenaId, difficulty, p1CharId, p1SkinId, p2CharId, p2SkinId) {
-        BattleEngine(mode, arenaId, difficulty, p1CharId, p1SkinId, p2CharId, p2SkinId, sfx)
+    val engine = remember(mode, storyStageNumber, arenaId, difficulty, p1CharId, p1SkinId, p2CharId, p2SkinId) {
+        BattleEngine(mode, arenaId, difficulty, p1CharId, p1SkinId, p2CharId, p2SkinId, storyStageNumber, sfx)
     }
 
     var snapshot by remember { mutableStateOf(engine.getSnapshot()) }
@@ -227,9 +229,9 @@ fun BattleScreen(
                         )
                     }
                     Text(
-                        text = "R${snapshot.roundNumber}",
+                        text = if (snapshot.p2.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS) "FASE ${snapshot.p2.bossPhase}" else if (mode == GameMode.STORY) "LV.$storyStageNumber" else "R${snapshot.roundNumber}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextWhite
+                        color = if (snapshot.p2.bossPhase == 3) Color(0xFFFF6D3A) else TextWhite
                     )
                 }
 
@@ -383,6 +385,12 @@ fun BattleScreen(
                     engine.restartMatch()
                     snapshot = engine.getSnapshot()
                 },
+                onNextStage = if (result.hasNextStoryStage) {
+                    {
+                        matchResult = null
+                        onNextStoryStage?.invoke()
+                    }
+                } else null,
                 onBackToMenu = onExitToMenu
             )
         }
