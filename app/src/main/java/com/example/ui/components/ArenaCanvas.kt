@@ -173,19 +173,26 @@ fun ArenaCanvas(
                 drawCloneEntity(clone, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
             }
 
-            // Segmented 2D Fighters
-            val p1First = snapshot.p2.action == FighterAction.PUNCH ||
-                snapshot.p2.action == FighterAction.KICK ||
-                snapshot.p2.action == FighterAction.SKILL ||
-                snapshot.p2.action == FighterAction.ULTIMATE
-            val p2Chained = snapshot.chains.isNotEmpty() && snapshot.ultimateCasterSlot == 0
-            val p1Chained = snapshot.chains.isNotEmpty() && snapshot.ultimateCasterSlot == 1
-            if (p1First) {
-                drawSegmentedFighter(snapshot.p1, scaleX, groundY, scaleY, animTime, shakeX, shakeY, p1Chained)
-                drawSegmentedFighter(snapshot.p2, scaleX, groundY, scaleY, animTime, shakeX, shakeY, p2Chained)
-            } else {
-                drawSegmentedFighter(snapshot.p2, scaleX, groundY, scaleY, animTime, shakeX, shakeY, p2Chained)
-                drawSegmentedFighter(snapshot.p1, scaleX, groundY, scaleY, animTime, shakeX, shakeY, p1Chained)
+            // Segmented 2D Fighters & 50 Monsters (including Duo 2v2 slots p3/p4!)
+            val allFighters = listOfNotNull(snapshot.p1, snapshot.p2, snapshot.p3, snapshot.p4)
+            val orderedFighters = allFighters.sortedBy {
+                if (it.action == FighterAction.PUNCH || it.action == FighterAction.KICK || it.action == FighterAction.SKILL || it.action == FighterAction.ULTIMATE) 1 else 0
+            }
+            for (fighter in orderedFighters) {
+                if (fighter.isDead) continue
+                val isChained = snapshot.chains.isNotEmpty() &&
+                    ((snapshot.ultimateCasterSlot == 0 && fighter.team == 1) || (snapshot.ultimateCasterSlot == 1 && fighter.team == 0))
+                if (fighter.monsterId != null) {
+                    drawMonsterFighter(fighter, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
+                } else {
+                    drawSegmentedFighter(fighter, scaleX, groundY, scaleY, animTime, shakeX, shakeY, isChained)
+                    drawFighterStatusOverlays(
+                        f = fighter,
+                        cx = fighter.x * scaleX + shakeX,
+                        footY = groundY - fighter.y * scaleY + shakeY,
+                        scaleY = scaleY
+                    )
+                }
             }
 
             // Rising purple spiked chains (Eza BERLUTUT!)
@@ -259,18 +266,27 @@ fun ArenaCanvas(
                 textAlign = android.graphics.Paint.Align.CENTER
                 isFakeBoldText = true
             }
-            val stunnedTarget = if (snapshot.p2.stunTimer > 0f) snapshot.p2 else if (snapshot.p1.stunTimer > 0f) snapshot.p1 else null
-            if (stunnedTarget != null) {
-                val tx = stunnedTarget.x * scaleX + shakeX
+            val statusTarget = listOfNotNull(snapshot.p1, snapshot.p2, snapshot.p3, snapshot.p4)
+                .firstOrNull { !it.isDead && (it.stunTimer > 0f || it.freezeTimer > 0f) }
+            if (statusTarget != null) {
+                val tx = statusTarget.x * scaleX + shakeX
                 val ty = groundY - 146f * scaleY + shakeY
-                val label = if (stunnedTarget.isKneeling) "BERLUTUT!" else "STUN!"
+                val label = when {
+                    statusTarget.freezeTimer > 0f -> "BEKU!"
+                    statusTarget.isKneeling -> "BERLUTUT!"
+                    else -> "STUN!"
+                }
                 paint.textSize = 42f * scaleY.coerceIn(0.8f, 1.4f)
                 paint.style = android.graphics.Paint.Style.STROKE
                 paint.strokeWidth = 9f
                 paint.color = android.graphics.Color.argb(245, 20, 4, 38)
                 drawContext.canvas.nativeCanvas.drawText(label, tx, ty, paint)
                 paint.style = android.graphics.Paint.Style.FILL
-                paint.color = if (stunnedTarget.isKneeling) android.graphics.Color.rgb(255, 70, 210) else android.graphics.Color.rgb(255, 224, 90)
+                paint.color = when {
+                    statusTarget.freezeTimer > 0f -> android.graphics.Color.rgb(125, 211, 252)
+                    statusTarget.isKneeling -> android.graphics.Color.rgb(255, 70, 210)
+                    else -> android.graphics.Color.rgb(255, 224, 90)
+                }
                 drawContext.canvas.nativeCanvas.drawText(label, tx, ty, paint)
             }
 

@@ -26,10 +26,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,8 +54,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.game.AllyCommand
 import com.example.game.ArenaId
 import com.example.game.BattleEngine
 import com.example.game.BattleInput
@@ -66,6 +71,8 @@ import com.example.game.MatchResult
 import com.example.game.RoundPhase
 import com.example.game.SoundEffectsManager
 import com.example.game.StatUpgrade
+import com.example.game.StoryDialogLine
+import com.example.game.TrainingBehavior
 import com.example.ui.components.ActionCluster1P
 import com.example.ui.components.AnalogJoystick
 import com.example.ui.components.ArenaCanvas
@@ -81,26 +88,49 @@ import com.example.ui.theme.HpRed
 import com.example.ui.theme.HpRedDark
 import com.example.ui.theme.ShadowDeep
 import com.example.ui.theme.ShadowSurface
+import com.example.ui.theme.SintaCyan
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextWhite
 
 @Composable
 fun BattleScreen(
     mode: GameMode,
     storyStageNumber: Int = 0,
+    storyTitle: String = "",
+    storyPreDialog: List<StoryDialogLine> = emptyList(),
+    storyPostDialog: List<StoryDialogLine> = emptyList(),
     arenaId: ArenaId,
     difficulty: BotDifficulty,
     p1CharId: CharacterId,
     p1SkinId: String,
     p1Upgrade: StatUpgrade = StatUpgrade(),
+    p1MonsterId: String? = null,
     p2CharId: CharacterId,
     p2SkinId: String,
     p2Upgrade: StatUpgrade = StatUpgrade(),
+    p2MonsterId: String? = null,
+    p3CharId: CharacterId? = null,
+    p3SkinId: String = "",
+    p3Upgrade: StatUpgrade = StatUpgrade(),
+    p4CharId: CharacterId? = null,
+    p4SkinId: String = "",
+    p4Upgrade: StatUpgrade = StatUpgrade(),
+    initialTrainingBehavior: TrainingBehavior = TrainingBehavior.DIAM,
     sfx: SoundEffectsManager,
-    onMatchFinished: (BattleSnapshot) -> MatchResult,
+    onMatchFinished: (BattleSnapshot, BattleEngine) -> MatchResult,
     onNextStoryStage: (() -> Unit)? = null,
+    onChangeChars: (() -> Unit)? = null,
+    onWatchReplay: (() -> Unit)? = null,
     onExitToMenu: () -> Unit
 ) {
-    val engine = remember(mode, storyStageNumber, arenaId, difficulty, p1CharId, p1SkinId, p1Upgrade, p2CharId, p2SkinId, p2Upgrade) {
+    val engine = remember(
+        mode, storyStageNumber, arenaId, difficulty,
+        p1CharId, p1SkinId, p1Upgrade, p1MonsterId,
+        p2CharId, p2SkinId, p2Upgrade, p2MonsterId,
+        p3CharId, p3SkinId, p3Upgrade,
+        p4CharId, p4SkinId, p4Upgrade,
+        initialTrainingBehavior
+    ) {
         BattleEngine(
             mode = mode,
             arenaId = arenaId,
@@ -112,13 +142,27 @@ fun BattleScreen(
             p2SkinId = p2SkinId,
             p2Upgrade = p2Upgrade,
             storyStageNumber = storyStageNumber,
-            sfx = sfx
+            sfx = sfx,
+            p1MonsterId = p1MonsterId,
+            p2MonsterId = p2MonsterId,
+            p3CharId = p3CharId,
+            p3SkinId = p3SkinId,
+            p3Upgrade = p3Upgrade,
+            p4CharId = p4CharId,
+            p4SkinId = p4SkinId,
+            p4Upgrade = p4Upgrade,
+            initialTrainingBehavior = initialTrainingBehavior
         )
     }
 
-    var snapshot by remember { mutableStateOf(engine.getSnapshot()) }
+    var snapshot by remember(engine) { mutableStateOf(engine.getSnapshot()) }
     var animTime by remember { mutableFloatStateOf(0f) }
-    var matchResult by remember { mutableStateOf<MatchResult?>(null) }
+    var matchResult by remember(engine) { mutableStateOf<MatchResult?>(null) }
+    var showPreDialog by remember(engine, storyPreDialog) { mutableStateOf(storyPreDialog.isNotEmpty()) }
+    var showPostDialog by remember(engine) { mutableStateOf(false) }
+
+    val isAiSpectateMode = mode == GameMode.AI_VS_AI || mode == GameMode.DUO_AI_VS_AI
+    val isDuoMode = mode == GameMode.DUO_2V2 || mode == GameMode.DUO_AI_VS_AI
 
     // Mutable input queues (sampled each 60Hz frame so rapid taps never get dropped)
     val p1MoveRef = remember { floatArrayOf(0f) }
@@ -141,16 +185,22 @@ fun BattleScreen(
     val p2UltQueue = remember { booleanArrayOf(false) }
 
     BackHandler {
-        if (matchResult != null) {
-            onExitToMenu()
-        } else {
-            engine.togglePause()
-            snapshot = engine.getSnapshot()
+        when {
+            showPreDialog -> showPreDialog = false
+            showPostDialog -> {
+                showPostDialog = false
+            }
+            matchResult != null -> onExitToMenu()
+            else -> {
+                engine.togglePause()
+                snapshot = engine.getSnapshot()
+            }
         }
     }
 
     // 60 FPS fixed-timestep game loop
-    LaunchedEffect(engine) {
+    LaunchedEffect(engine, showPreDialog) {
+        if (showPreDialog) return@LaunchedEffect
         var lastNanos = 0L
         var accumulator = 0f
         val fixedDt = 1f / 60f
@@ -207,7 +257,11 @@ fun BattleScreen(
                     val next = engine.step(fixedDt, p1In, p2In)
                     snapshot = next
                     if (next.roundPhase == RoundPhase.MATCH_END && matchResult == null) {
-                        matchResult = onMatchFinished(next)
+                        val res = onMatchFinished(next, engine)
+                        matchResult = res
+                        if (res.playerWon && storyPostDialog.isNotEmpty()) {
+                            showPostDialog = true
+                        }
                     }
                     accumulator -= fixedDt
                 }
@@ -223,49 +277,70 @@ fun BattleScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. Top HUD (HP, Energi, Round Wins, Timer, Pause)
+        // 2. Top HUD (HP bars, Timer, Wave/Boss badge, Pause)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FighterHudBar(fighter = snapshot.p1, alignRight = false, modifier = Modifier.weight(1f))
+                // Team Blue (Left): P1 (+ P3 in Duo)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FighterHudBar(fighter = snapshot.p1, alignRight = false, compact = isDuoMode, showRoundDots = !isDuoMode && mode != GameMode.SURVIVAL && mode != GameMode.BOSS_RUSH && mode != GameMode.TRAINING)
+                    snapshot.p3?.let { ally ->
+                        FighterHudBar(fighter = ally, alignRight = false, compact = true, showRoundDots = false)
+                    }
+                }
 
-                // Center Timer & Pause
+                // Center Timer & Mode Badge
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .background(ShadowSurface.copy(alpha = 0.92f))
-                            .border(2.dp, EzaPurpleBright, RoundedCornerShape(10.dp))
+                            .border(2.dp, if (isAiSpectateMode) SintaCyan else EzaPurpleBright, RoundedCornerShape(10.dp))
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "${snapshot.roundTimer.toInt().coerceAtLeast(0)}",
-                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 26.sp),
-                            color = if (snapshot.roundTimer <= 10f) HpRed else GoldCoin
+                            text = when (mode) {
+                                GameMode.TRAINING -> "∞"
+                                GameMode.SURVIVAL -> "G${snapshot.survivalWave}"
+                                else -> "${snapshot.roundTimer.toInt().coerceAtLeast(0)}"
+                            },
+                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 24.sp),
+                            color = if (snapshot.roundTimer <= 10f && mode != GameMode.TRAINING && mode != GameMode.SURVIVAL) HpRed else GoldCoin
                         )
                     }
                     Text(
                         text = when {
+                            mode == GameMode.SURVIVAL -> "KO ${snapshot.survivalKills}"
+                            mode == GameMode.BOSS_RUSH -> "BOS ${snapshot.bossRushIndex + 1}/${snapshot.bossRushTotal}"
+                            mode == GameMode.TRAINING -> "LATIHAN"
+                            isAiSpectateMode -> "AI VS AI"
                             snapshot.p2.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS -> "FASE ${snapshot.p2.bossPhase}"
                             mode == GameMode.TOURNAMENT -> "TURNAMEN"
-                            mode == GameMode.STORY -> "LV.$storyStageNumber"
+                            mode == GameMode.STORY -> "BAB $storyStageNumber"
+                            mode == GameMode.DUO_2V2 -> "DUO 2v2"
                             else -> "R${snapshot.roundNumber}"
                         },
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = if (snapshot.p2.bossPhase == 3) Color(0xFFFF6D3A) else TextWhite
                     )
                 }
 
-                FighterHudBar(fighter = snapshot.p2, alignRight = true, modifier = Modifier.weight(1f))
+                // Team Red (Right): P2 (+ P4 in Duo)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FighterHudBar(fighter = snapshot.p2, alignRight = true, compact = isDuoMode, showRoundDots = !isDuoMode && mode != GameMode.SURVIVAL && mode != GameMode.BOSS_RUSH && mode != GameMode.TRAINING)
+                    snapshot.p4?.let { enemy2 ->
+                        FighterHudBar(fighter = enemy2, alignRight = true, compact = true, showRoundDots = false)
+                    }
+                }
 
                 IconButton(
                     onClick = {
@@ -273,8 +348,9 @@ fun BattleScreen(
                         snapshot = engine.getSnapshot()
                     },
                     modifier = Modifier
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(ShadowSurface.copy(alpha = 0.82f))
+                        .background(ShadowSurface.copy(alpha = 0.85f))
                         .border(1.5.dp, EzaPurpleBright.copy(alpha = 0.7f), CircleShape)
                         .testTag("btn_pause")
                 ) {
@@ -282,25 +358,72 @@ fun BattleScreen(
                 }
             }
 
-            // Combo counters
+            // Combo counters + Training live DPS readout
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, start = 12.dp, end = 52.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, start = 10.dp, end = 52.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (snapshot.p1.comboCount >= 2) {
                     ComboBadge(combo = snapshot.p1.comboCount, color = snapshot.p1.auraColor)
                 } else {
                     Spacer(Modifier.width(1.dp))
                 }
+
+                if (mode == GameMode.TRAINING) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.Black.copy(alpha = 0.65f))
+                            .border(1.dp, SintaCyan.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        TrainingMetric("Pukulan", "${snapshot.trainingLastHitDmg}", GoldCoin)
+                        TrainingMetric("Kombo", "${snapshot.p1.totalDamageDealt}", EzaPurpleBright)
+                        TrainingMetric("DPS", "${snapshot.trainingDps}", SintaCyan)
+                    }
+                }
+
                 if (snapshot.p2.comboCount >= 2) {
                     ComboBadge(combo = snapshot.p2.comboCount, color = snapshot.p2.auraColor)
+                } else {
+                    Spacer(Modifier.width(1.dp))
+                }
+            }
+
+            // Quick Training Control Buttons (top-left under combo)
+            if (mode == GameMode.TRAINING && !snapshot.isPaused && !showPreDialog && matchResult == null) {
+                Row(
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MiniHudPill("Reset", Icons.Default.Refresh, SintaCyan, "btn_train_reset") {
+                        engine.trainingResetPositions()
+                        snapshot = engine.getSnapshot()
+                    }
+                    MiniHudPill("Ulti Penuh", Icons.Default.Bolt, GoldCoin, "btn_train_ult") {
+                        engine.trainingFillUlt()
+                        snapshot = engine.getSnapshot()
+                    }
+                    MiniHudPill("AI: ${snapshot.trainingBehavior.label}", null, EzaPurpleBright, "btn_train_behavior") {
+                        val values = TrainingBehavior.entries
+                        val next = values[(values.indexOf(snapshot.trainingBehavior) + 1) % values.size]
+                        engine.setTrainingBehavior(next)
+                        snapshot = engine.getSnapshot()
+                    }
+                    if (onChangeChars != null) {
+                        MiniHudPill("Ganti Musuh", Icons.Default.SwapHoriz, Color(0xFF4ADE80), "btn_train_swap") {
+                            onChangeChars()
+                        }
+                    }
                 }
             }
         }
 
-        // 3. Dramatic Announcer Banner (RONDE 1, MULAI!, KO!, BERLUTUT!)
+        // 3. Dramatic Announcer Banner
         AnimatedVisibility(
-            visible = snapshot.bannerText.isNotEmpty() && matchResult == null,
+            visible = snapshot.bannerText.isNotEmpty() && matchResult == null && !showPreDialog && !showPostDialog,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center)
@@ -309,8 +432,8 @@ fun BattleScreen(
             Text(
                 text = snapshot.bannerText,
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = if (isBerlutut) 68.sp else 54.sp,
-                    letterSpacing = 2.5.sp
+                    fontSize = if (isBerlutut) 66.sp else 50.sp,
+                    letterSpacing = 2.sp
                 ),
                 color = if (isBerlutut) EzaMagentaRift else if (snapshot.bannerText == "KO!") GoldCoin else TextWhite,
                 modifier = Modifier
@@ -320,14 +443,112 @@ fun BattleScreen(
             )
         }
 
-        // 4. Touch Controls (Bottom layer)
-        if (!snapshot.isPaused && matchResult == null) {
+        // 4. Touch Controls OR AI vs AI / Spectate Control Bar
+        if (!snapshot.isPaused && !showPreDialog && !showPostDialog && matchResult == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
-                if (mode == GameMode.TWO_PLAYER) {
+                if (isAiSpectateMode || snapshot.isSpectating) {
+                    // Spectating / AI vs AI Control Bar (no joystick or skills!)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 14.dp)
+                    ) {
+                        if (snapshot.isSpectating && !isAiSpectateMode) {
+                            Text(
+                                "KAMU GUGUR • MENONTON REKAN AI",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = GoldCoin,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.Black.copy(alpha = 0.72f))
+                                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(ShadowSurface.copy(alpha = 0.92f))
+                                .border(1.5.dp, SintaCyan.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            listOf(1f, 2f, 4f).forEach { spd ->
+                                val active = snapshot.speedMultiplier == spd
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (active) SintaCyan else Color.Black.copy(alpha = 0.4f))
+                                        .border(1.dp, SintaCyan, RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            engine.setSpeedMultiplier(spd)
+                                            snapshot = engine.getSnapshot()
+                                        }
+                                        .padding(horizontal = 14.dp)
+                                        .testTag("btn_speed_${spd.toInt()}x")
+                                ) {
+                                    Text("${spd.toInt()}x", fontWeight = FontWeight.Black, color = if (active) ShadowDeep else TextWhite)
+                                }
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(EzaPurple.copy(alpha = 0.8f))
+                                    .clickable {
+                                        engine.togglePause()
+                                        snapshot = engine.getSnapshot()
+                                    }
+                                    .padding(horizontal = 12.dp)
+                                    .testTag("btn_ai_pause")
+                            ) {
+                                Text(if (snapshot.isPaused) "Lanjut" else "Jeda", fontWeight = FontWeight.Bold, color = TextWhite)
+                            }
+                            if (isAiSpectateMode) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(GoldCoin.copy(alpha = 0.9f))
+                                        .clickable {
+                                            engine.skipAiMatch()
+                                            snapshot = engine.getSnapshot()
+                                        }
+                                        .padding(horizontal = 12.dp)
+                                        .testTag("btn_ai_skip")
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.FastForward, contentDescription = "Lewati", tint = ShadowDeep, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Lewati", fontWeight = FontWeight.Black, color = ShadowDeep)
+                                    }
+                                }
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(HpRed.copy(alpha = 0.85f))
+                                    .clickable(onClick = onExitToMenu)
+                                    .padding(horizontal = 12.dp)
+                                    .testTag("btn_ai_exit")
+                            ) {
+                                Text("Keluar", fontWeight = FontWeight.Bold, color = TextWhite)
+                            }
+                        }
+                    }
+                } else if (mode == GameMode.TWO_PLAYER) {
                     SplitControls2P(
                         p1EnergyReady = snapshot.p1.energy >= 100f,
                         p2EnergyReady = snapshot.p2.energy >= 100f,
@@ -357,6 +578,46 @@ fun BattleScreen(
                             .padding(start = 18.dp, bottom = 12.dp)
                     )
 
+                    // Duo Ally Command buttons centered at bottom
+                    if (mode == GameMode.DUO_2V2) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 12.dp)
+                        ) {
+                            AllyCommand.entries.forEach { cmd ->
+                                val active = snapshot.allyCommand == cmd
+                                val cmdColor = when (cmd) {
+                                    AllyCommand.SERANG -> HpRed
+                                    AllyCommand.BERTAHAN -> SintaCyan
+                                    AllyCommand.BEBAS -> Color(0xFF4ADE80)
+                                }
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (active) cmdColor else ShadowSurface.copy(alpha = 0.85f))
+                                        .border(1.5.dp, cmdColor, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            sfx.playUiClick()
+                                            engine.setAllyCommand(cmd)
+                                            snapshot = engine.getSnapshot()
+                                        }
+                                        .padding(horizontal = 10.dp)
+                                        .testTag("btn_duo_${cmd.name.lowercase()}")
+                                ) {
+                                    Text(
+                                        text = cmd.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp),
+                                        color = if (active) ShadowDeep else TextWhite
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     val p1Skills = remember(p1CharId) { GameData.getCharacter(p1CharId).skills }
                     ActionCluster1P(
                         energyReady = snapshot.p1.energy >= 100f,
@@ -380,8 +641,23 @@ fun BattleScreen(
             }
         }
 
-        // 5. Pause Overlay
-        if (snapshot.isPaused && matchResult == null) {
+        // 5. Story Pre-Dialog & Post-Dialog Overlays
+        if (showPreDialog) {
+            StoryDialogOverlay(
+                chapterTitle = storyTitle.ifEmpty { "Bab $storyStageNumber" },
+                lines = storyPreDialog,
+                onFinish = { showPreDialog = false }
+            )
+        } else if (showPostDialog) {
+            StoryDialogOverlay(
+                chapterTitle = storyTitle.ifEmpty { "Bab $storyStageNumber" },
+                lines = storyPostDialog,
+                onFinish = { showPostDialog = false }
+            )
+        }
+
+        // 6. Pause Overlay
+        if (snapshot.isPaused && matchResult == null && !showPreDialog) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -414,24 +690,65 @@ fun BattleScreen(
             }
         }
 
-        // 6. Match Result Overlay (MENANG / KALAH)
-        matchResult?.let { result ->
-            MatchResultOverlay(
-                result = result,
-                onPlayAgain = {
-                    matchResult = null
-                    engine.restartMatch()
-                    snapshot = engine.getSnapshot()
-                },
-                onNextStage = if (result.hasNextStoryStage || (mode == GameMode.TOURNAMENT && onNextStoryStage != null)) {
-                    {
+        // 7. Match Result Overlay (hidden while post-dialog is playing)
+        if (!showPostDialog) {
+            matchResult?.let { result ->
+                MatchResultOverlay(
+                    result = result,
+                    onPlayAgain = {
                         matchResult = null
-                        onNextStoryStage?.invoke()
-                    }
-                } else null,
-                onBackToMenu = onExitToMenu
-            )
+                        showPreDialog = false
+                        showPostDialog = false
+                        engine.restartMatch()
+                        snapshot = engine.getSnapshot()
+                    },
+                    onNextStage = if (result.hasNextStoryStage || (mode == GameMode.TOURNAMENT && onNextStoryStage != null)) {
+                        {
+                            matchResult = null
+                            onNextStoryStage?.invoke()
+                        }
+                    } else null,
+                    onChangeChars = onChangeChars,
+                    onWatchReplay = onWatchReplay,
+                    onBackToMenu = onExitToMenu
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun TrainingMetric(label: String, value: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = TextMuted)
+        Text(value, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Black), color = color)
+    }
+}
+
+@Composable
+private fun MiniHudPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    accent: Color,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(ShadowSurface.copy(alpha = 0.88f))
+            .border(1.5.dp, accent, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp)
+            .testTag(tag)
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = TextWhite)
     }
 }
 
@@ -439,19 +756,24 @@ fun BattleScreen(
 private fun FighterHudBar(
     fighter: FighterState,
     alignRight: Boolean,
+    compact: Boolean = false,
+    showRoundDots: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val def = GameData.getCharacter(fighter.characterId)
+    val displayName = fighter.displayNameOverride ?: def.name
     val hpRatio = (fighter.hp / fighter.maxHp).coerceIn(0f, 1f)
     val energyRatio = (fighter.energy / 100f).coerceIn(0f, 1f)
+    val avatarSize = if (compact) 30.dp else 40.dp
+    val barHeight = if (compact) 13.dp else 17.dp
 
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         if (!alignRight) {
-            AvatarDot(fighter.characterId, def.isPlayable, def.portraitRes, fighter.auraColor)
+            AvatarDot(fighter.characterId, def.isPlayable && fighter.monsterId == null, def.portraitRes, fighter.auraColor, avatarSize)
         }
         Column(
             modifier = Modifier.weight(1f),
@@ -459,22 +781,33 @@ private fun FighterHudBar(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 if (!alignRight) {
-                    Text(def.name.uppercase(), style = MaterialTheme.typography.labelLarge, color = TextWhite)
-                    RoundDots(wins = fighter.roundWins, accent = fighter.auraColor)
+                    Text(
+                        displayName.uppercase(),
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 10.sp else 12.sp),
+                        color = TextWhite,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (showRoundDots) RoundDots(wins = fighter.roundWins, accent = fighter.auraColor)
                 } else {
-                    RoundDots(wins = fighter.roundWins, accent = fighter.auraColor)
-                    Text(def.name.uppercase(), style = MaterialTheme.typography.labelLarge, color = TextWhite)
+                    if (showRoundDots) RoundDots(wins = fighter.roundWins, accent = fighter.auraColor)
+                    Text(
+                        displayName.uppercase(),
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 10.sp else 12.sp),
+                        color = TextWhite,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
-            Spacer(Modifier.height(2.dp))
-            // HP Bar with exact remaining HP numbers (e.g., 850/1000)
+            Spacer(Modifier.height(1.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(18.dp)
+                    .height(barHeight)
                     .clip(RoundedCornerShape(6.dp))
                     .background(Color.Black.copy(alpha = 0.78f))
                     .border(1.5.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
@@ -488,48 +821,55 @@ private fun FighterHudBar(
                 )
                 Text(
                     text = "${fighter.hp.toInt().coerceAtLeast(0)}/${fighter.maxHp.toInt()}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 8.sp else 10.sp, fontWeight = FontWeight.Bold),
                     color = TextWhite,
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
-            Spacer(Modifier.height(3.dp))
-            // Energy Bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.84f)
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.72f))
-                    .border(1.dp, if (energyRatio >= 1f) EzaMagentaRift else EnergyCyan.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
-            ) {
+            if (!compact) {
+                Spacer(Modifier.height(2.dp))
                 Box(
                     modifier = Modifier
-                        .align(if (alignRight) Alignment.CenterEnd else Alignment.CenterStart)
-                        .fillMaxHeight()
-                        .fillMaxWidth(energyRatio)
-                        .background(
-                            Brush.horizontalGradient(
-                                if (energyRatio >= 1f) listOf(EzaPurple, EzaMagentaRift) else listOf(EnergyCyan, EnergyCyanBright)
+                        .fillMaxWidth(0.84f)
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .border(1.dp, if (energyRatio >= 1f) EzaMagentaRift else EnergyCyan.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(if (alignRight) Alignment.CenterEnd else Alignment.CenterStart)
+                            .fillMaxHeight()
+                            .fillMaxWidth(energyRatio)
+                            .background(
+                                Brush.horizontalGradient(
+                                    if (energyRatio >= 1f) listOf(EzaPurple, EzaMagentaRift) else listOf(EnergyCyan, EnergyCyanBright)
+                                )
                             )
-                        )
-                )
+                    )
+                }
             }
         }
         if (alignRight) {
-            AvatarDot(fighter.characterId, def.isPlayable, def.portraitRes, fighter.auraColor)
+            AvatarDot(fighter.characterId, def.isPlayable && fighter.monsterId == null, def.portraitRes, fighter.auraColor, avatarSize)
         }
     }
 }
 
 @Composable
-private fun AvatarDot(characterId: CharacterId, isPlayable: Boolean, resId: Int, borderColor: Color) {
+private fun AvatarDot(
+    characterId: CharacterId,
+    isPlayable: Boolean,
+    resId: Int,
+    borderColor: Color,
+    size: androidx.compose.ui.unit.Dp
+) {
     if (isPlayable) {
         CharacterPortraitBadge(
             characterId = characterId,
             borderColor = borderColor,
             auraColor = borderColor,
-            modifier = Modifier.size(42.dp)
+            modifier = Modifier.size(size)
         )
     } else {
         Image(
@@ -537,7 +877,7 @@ private fun AvatarDot(characterId: CharacterId, isPlayable: Boolean, resId: Int,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(42.dp)
+                .size(size)
                 .clip(CircleShape)
                 .border(2.dp, borderColor, CircleShape)
         )
@@ -563,7 +903,7 @@ private fun RoundDots(wins: Int, accent: Color) {
 private fun ComboBadge(combo: Int, color: Color) {
     Text(
         text = "${combo}x COMBO!" + if (combo >= 5) " 🔥" else "",
-        style = MaterialTheme.typography.headlineLarge.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+        style = MaterialTheme.typography.headlineLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
         color = if (combo >= 5) GoldCoin else color
     )
 }

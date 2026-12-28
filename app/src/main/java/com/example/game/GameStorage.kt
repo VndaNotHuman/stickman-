@@ -2,6 +2,8 @@ package com.example.game
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
 
 class GameStorage(context: Context) {
     private val prefs: SharedPreferences =
@@ -12,6 +14,11 @@ class GameStorage(context: Context) {
         val storedUnlocked = prefs.getStringSet(KEY_UNLOCKED_SKINS, emptySet()) ?: emptySet()
         val mergedUnlocked = defaultUnlocked + storedUnlocked
         val redeemed = prefs.getStringSet(KEY_REDEEMED_CODES, emptySet()) ?: emptySet()
+        val usedCheats = prefs.getStringSet(KEY_USED_CHEATS, emptySet()) ?: emptySet()
+        val discoveredMonsters = prefs.getStringSet(KEY_DISCOVERED_MONSTERS, emptySet()) ?: emptySet()
+        val unlockedSecrets = (prefs.getStringSet(KEY_SECRET_CHARS, emptySet()) ?: emptySet())
+            .mapNotNull { runCatching { CharacterId.valueOf(it) }.getOrNull() }
+            .toSet()
 
         val selectedSkins = mutableMapOf<CharacterId, String>()
         val upgrades = mutableMapOf<CharacterId, StatUpgrade>()
@@ -29,8 +36,10 @@ class GameStorage(context: Context) {
         }
 
         val charName = prefs.getString(KEY_SELECTED_CHAR, CharacterId.EZA.name)
-        val selectedChar = runCatching { CharacterId.valueOf(charName ?: "") }.getOrDefault(CharacterId.EZA)
-            .let { if (GameData.getCharacter(it).isPlayable) it else CharacterId.EZA }
+        val parsedChar = runCatching { CharacterId.valueOf(charName ?: "") }.getOrDefault(CharacterId.EZA)
+        val selectedChar = if (GameData.getCharacter(parsedChar).isPlayable &&
+            (!GameData.getCharacter(parsedChar).isSecret || unlockedSecrets.contains(parsedChar))
+        ) parsedChar else CharacterId.EZA
 
         val level = prefs.getInt(KEY_LEVEL, 1).coerceAtLeast(1)
         val arenaName = prefs.getString(KEY_SELECTED_ARENA, ArenaId.SEKOLAH.name)
@@ -40,6 +49,51 @@ class GameStorage(context: Context) {
         val diffName = prefs.getString(KEY_DIFFICULTY, BotDifficulty.MEDIUM.name)
         val difficulty = runCatching { BotDifficulty.valueOf(diffName ?: "") }.getOrDefault(BotDifficulty.MEDIUM)
 
+        // Story stars
+        val stars = mutableMapOf<Int, Int>()
+        for (i in 1..GameData.storyStages.size) {
+            val s = prefs.getInt("${KEY_STORY_STARS_PREFIX}$i", 0)
+            if (s > 0) stars[i] = s
+        }
+
+        // Daily missions (auto reset at midnight!)
+        val today = GameData.todayKey()
+        val storedDate = prefs.getString(KEY_DAILY_DATE, "") ?: ""
+        val dailyTypes: List<MissionType>
+        val dailyProg = mutableMapOf<MissionType, Int>()
+        val dailyClaimed = mutableSetOf<MissionType>()
+        if (storedDate == today) {
+            dailyTypes = (prefs.getString(KEY_DAILY_TYPES, "") ?: "")
+                .split(",").filter { it.isNotBlank() }
+                .mapNotNull { runCatching { MissionType.valueOf(it) }.getOrNull() }
+                .ifEmpty { GameData.pickDailyMissions(today) }
+            dailyTypes.forEach { m ->
+                dailyProg[m] = prefs.getInt("${KEY_DAILY_PROG_PREFIX}${m.name}", 0)
+                if (prefs.getBoolean("${KEY_DAILY_CLAIM_PREFIX}${m.name}", false)) dailyClaimed.add(m)
+            }
+        } else {
+            dailyTypes = GameData.pickDailyMissions(today)
+        }
+
+        // Weekly mission
+        val wk = GameData.weekKey()
+        val storedWk = prefs.getString(KEY_WEEKLY_KEY, "") ?: ""
+        val wkProg = if (storedWk == wk) prefs.getInt(KEY_WEEKLY_PROG, 0) else 0
+        val wkClaimed = if (storedWk == wk) prefs.getBoolean(KEY_WEEKLY_CLAIM, false) else false
+
+        val lb = LeaderboardStats(
+            fastestBossSec = prefs.getInt(KEY_LB_BOSS_SEC, 0),
+            fastestBossDate = prefs.getString(KEY_LB_BOSS_DATE, "-") ?: "-",
+            highestSurvivalWave = prefs.getInt(KEY_LB_SURV_WAVE, 0),
+            highestSurvivalDate = prefs.getString(KEY_LB_SURV_DATE, "-") ?: "-",
+            fastestBossRushSec = prefs.getInt(KEY_LB_BR_SEC, 0),
+            fastestBossRushDate = prefs.getString(KEY_LB_BR_DATE, "-") ?: "-",
+            totalWins = prefs.getInt(KEY_WINS, 0),
+            totalMonstersDefeated = prefs.getInt(KEY_MONSTERS_KILLED, 0),
+            bestCombo = prefs.getInt(KEY_BEST_COMBO, 0),
+            bestComboDate = prefs.getString(KEY_LB_COMBO_DATE, "-") ?: "-"
+        )
+
         return PlayerProfile(
             coins = prefs.getInt(KEY_COINS, 600),
             trophies = prefs.getInt(KEY_TROPHIES, 0),
@@ -48,15 +102,31 @@ class GameStorage(context: Context) {
             totalWins = prefs.getInt(KEY_WINS, 0),
             bestCombo = prefs.getInt(KEY_BEST_COMBO, 0),
             highestStoryStage = prefs.getInt(KEY_STORY_STAGE, 1).coerceIn(1, GameData.storyStages.size),
+            storyStars = stars,
             redeemedCodes = redeemed.toSet(),
+            usedCheatCodes = usedCheats.toSet(),
             unlockedSkinIds = mergedUnlocked,
+            unlockedSecretChars = unlockedSecrets,
+            discoveredMonsterIds = discoveredMonsters.toSet(),
             selectedSkins = selectedSkins,
             upgrades = upgrades,
             selectedCharacter = selectedChar,
             selectedArena = selectedArena,
             difficulty = difficulty,
             soundEnabled = prefs.getBoolean(KEY_SOUND, true),
-            vibrationEnabled = prefs.getBoolean(KEY_VIBRATION, true)
+            vibrationEnabled = prefs.getBoolean(KEY_VIBRATION, true),
+            musicVolume = prefs.getFloat(KEY_MUSIC_VOL, 0.55f).coerceIn(0f, 1f),
+            sfxVolume = prefs.getFloat(KEY_SFX_VOL, 0.85f).coerceIn(0f, 1f),
+            isMuted = prefs.getBoolean(KEY_MUTED, false),
+            dailyDateKey = today,
+            dailyMissionTypes = dailyTypes,
+            dailyProgress = dailyProg,
+            dailyClaimed = dailyClaimed,
+            weeklyKey = wk,
+            weeklyProgress = wkProg,
+            weeklyClaimed = wkClaimed,
+            leaderboard = lb,
+            totalMonstersDefeated = prefs.getInt(KEY_MONSTERS_KILLED, 0)
         )
     }
 
@@ -70,7 +140,13 @@ class GameStorage(context: Context) {
         editor.putInt(KEY_BEST_COMBO, profile.bestCombo)
         editor.putInt(KEY_STORY_STAGE, profile.highestStoryStage)
         editor.putStringSet(KEY_REDEEMED_CODES, profile.redeemedCodes)
+        editor.putStringSet(KEY_USED_CHEATS, profile.usedCheatCodes)
         editor.putStringSet(KEY_UNLOCKED_SKINS, profile.unlockedSkinIds)
+        editor.putStringSet(KEY_SECRET_CHARS, profile.unlockedSecretChars.map { it.name }.toSet())
+        editor.putStringSet(KEY_DISCOVERED_MONSTERS, profile.discoveredMonsterIds)
+        profile.storyStars.forEach { (stage, stars) ->
+            editor.putInt("${KEY_STORY_STARS_PREFIX}$stage", stars)
+        }
         profile.selectedSkins.forEach { (charId, skinId) ->
             editor.putString("${KEY_SELECTED_SKIN_PREFIX}${charId.name}", skinId)
         }
@@ -85,8 +161,125 @@ class GameStorage(context: Context) {
         editor.putString(KEY_DIFFICULTY, profile.difficulty.name)
         editor.putBoolean(KEY_SOUND, profile.soundEnabled)
         editor.putBoolean(KEY_VIBRATION, profile.vibrationEnabled)
+        editor.putFloat(KEY_MUSIC_VOL, profile.musicVolume)
+        editor.putFloat(KEY_SFX_VOL, profile.sfxVolume)
+        editor.putBoolean(KEY_MUTED, profile.isMuted)
+
+        editor.putString(KEY_DAILY_DATE, profile.dailyDateKey)
+        editor.putString(KEY_DAILY_TYPES, profile.dailyMissionTypes.joinToString(",") { it.name })
+        profile.dailyMissionTypes.forEach { m ->
+            editor.putInt("${KEY_DAILY_PROG_PREFIX}${m.name}", profile.dailyProgress[m] ?: 0)
+            editor.putBoolean("${KEY_DAILY_CLAIM_PREFIX}${m.name}", profile.dailyClaimed.contains(m))
+        }
+        editor.putString(KEY_WEEKLY_KEY, profile.weeklyKey)
+        editor.putInt(KEY_WEEKLY_PROG, profile.weeklyProgress)
+        editor.putBoolean(KEY_WEEKLY_CLAIM, profile.weeklyClaimed)
+
+        editor.putInt(KEY_LB_BOSS_SEC, profile.leaderboard.fastestBossSec)
+        editor.putString(KEY_LB_BOSS_DATE, profile.leaderboard.fastestBossDate)
+        editor.putInt(KEY_LB_SURV_WAVE, profile.leaderboard.highestSurvivalWave)
+        editor.putString(KEY_LB_SURV_DATE, profile.leaderboard.highestSurvivalDate)
+        editor.putInt(KEY_LB_BR_SEC, profile.leaderboard.fastestBossRushSec)
+        editor.putString(KEY_LB_BR_DATE, profile.leaderboard.fastestBossRushDate)
+        editor.putString(KEY_LB_COMBO_DATE, profile.leaderboard.bestComboDate)
+        editor.putInt(KEY_MONSTERS_KILLED, profile.totalMonstersDefeated)
         editor.apply()
     }
+
+    fun loadReplays(): List<ReplayRecord> {
+        val raw = prefs.getString(KEY_REPLAYS_JSON, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val framesArr = o.getJSONArray("frames")
+                    val frames = buildList {
+                        for (j in 0 until framesArr.length()) {
+                            val f = framesArr.getJSONObject(j)
+                            add(
+                                ReplayFrame(
+                                    t = f.getDouble("t").toFloat(),
+                                    p1 = decodeFighterFrame(f.getJSONObject("p1")),
+                                    p2 = decodeFighterFrame(f.getJSONObject("p2")),
+                                    isUltMoment = f.optBoolean("ult", false),
+                                    banner = f.optString("b", "")
+                                )
+                            )
+                        }
+                    }
+                    add(
+                        ReplayRecord(
+                            id = o.getString("id"),
+                            title = o.getString("title"),
+                            date = o.getString("date"),
+                            arenaId = runCatching { ArenaId.valueOf(o.getString("arena")) }.getOrDefault(ArenaId.SEKOLAH),
+                            p1Char = runCatching { CharacterId.valueOf(o.getString("p1Char")) }.getOrDefault(CharacterId.EZA),
+                            p2Char = runCatching { CharacterId.valueOf(o.getString("p2Char")) }.getOrDefault(CharacterId.RAKA),
+                            p1MonsterId = o.optString("p1M").ifBlank { null },
+                            p2MonsterId = o.optString("p2M").ifBlank { null },
+                            winnerName = o.getString("winner"),
+                            durationSec = o.getInt("dur"),
+                            frames = frames
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveReplays(replays: List<ReplayRecord>) {
+        runCatching {
+            val capped = replays.take(5)
+            val arr = JSONArray()
+            capped.forEach { r ->
+                val o = JSONObject()
+                o.put("id", r.id)
+                o.put("title", r.title)
+                o.put("date", r.date)
+                o.put("arena", r.arenaId.name)
+                o.put("p1Char", r.p1Char.name)
+                o.put("p2Char", r.p2Char.name)
+                o.put("p1M", r.p1MonsterId ?: "")
+                o.put("p2M", r.p2MonsterId ?: "")
+                o.put("winner", r.winnerName)
+                o.put("dur", r.durationSec)
+                val framesArr = JSONArray()
+                r.frames.forEach { f ->
+                    val fo = JSONObject()
+                    fo.put("t", f.t.toDouble())
+                    fo.put("p1", encodeFighterFrame(f.p1))
+                    fo.put("p2", encodeFighterFrame(f.p2))
+                    if (f.isUltMoment) fo.put("ult", true)
+                    if (f.banner.isNotEmpty()) fo.put("b", f.banner)
+                    framesArr.put(fo)
+                }
+                o.put("frames", framesArr)
+                arr.put(o)
+            }
+            prefs.edit().putString(KEY_REPLAYS_JSON, arr.toString()).apply()
+        }
+    }
+
+    private fun encodeFighterFrame(ff: ReplayFighterFrame): JSONObject = JSONObject().apply {
+        put("x", ff.x.toDouble())
+        put("y", ff.y.toDouble())
+        put("hp", ff.hp.toDouble())
+        put("mhp", ff.maxHp.toDouble())
+        put("en", ff.energy.toDouble())
+        put("fc", ff.facing)
+        put("ac", ff.action.name)
+    }
+
+    private fun decodeFighterFrame(o: JSONObject): ReplayFighterFrame = ReplayFighterFrame(
+        x = o.getDouble("x").toFloat(),
+        y = o.getDouble("y").toFloat(),
+        hp = o.getDouble("hp").toFloat(),
+        maxHp = o.getDouble("mhp").toFloat(),
+        energy = o.getDouble("en").toFloat(),
+        facing = o.getInt("fc"),
+        action = runCatching { FighterAction.valueOf(o.getString("ac")) }.getOrDefault(FighterAction.IDLE)
+    )
 
     fun resetProgress(): PlayerProfile {
         prefs.edit().clear().apply()
@@ -101,8 +294,12 @@ class GameStorage(context: Context) {
         private const val KEY_WINS = "total_wins"
         private const val KEY_BEST_COMBO = "best_combo"
         private const val KEY_STORY_STAGE = "story_stage"
+        private const val KEY_STORY_STARS_PREFIX = "story_star_"
         private const val KEY_REDEEMED_CODES = "redeemed_codes"
+        private const val KEY_USED_CHEATS = "used_cheats"
         private const val KEY_UNLOCKED_SKINS = "unlocked_skins"
+        private const val KEY_SECRET_CHARS = "secret_chars"
+        private const val KEY_DISCOVERED_MONSTERS = "discovered_monsters"
         private const val KEY_SELECTED_SKIN_PREFIX = "selected_skin_"
         private const val KEY_UPG_PREFIX = "upg_"
         private const val KEY_SELECTED_CHAR = "selected_character"
@@ -110,5 +307,24 @@ class GameStorage(context: Context) {
         private const val KEY_DIFFICULTY = "difficulty"
         private const val KEY_SOUND = "sound_enabled"
         private const val KEY_VIBRATION = "vibration_enabled"
+        private const val KEY_MUSIC_VOL = "music_volume"
+        private const val KEY_SFX_VOL = "sfx_volume"
+        private const val KEY_MUTED = "is_muted"
+        private const val KEY_DAILY_DATE = "daily_date"
+        private const val KEY_DAILY_TYPES = "daily_types"
+        private const val KEY_DAILY_PROG_PREFIX = "daily_prog_"
+        private const val KEY_DAILY_CLAIM_PREFIX = "daily_claim_"
+        private const val KEY_WEEKLY_KEY = "weekly_key"
+        private const val KEY_WEEKLY_PROG = "weekly_prog"
+        private const val KEY_WEEKLY_CLAIM = "weekly_claim"
+        private const val KEY_LB_BOSS_SEC = "lb_boss_sec"
+        private const val KEY_LB_BOSS_DATE = "lb_boss_date"
+        private const val KEY_LB_SURV_WAVE = "lb_surv_wave"
+        private const val KEY_LB_SURV_DATE = "lb_surv_date"
+        private const val KEY_LB_BR_SEC = "lb_br_sec"
+        private const val KEY_LB_BR_DATE = "lb_br_date"
+        private const val KEY_LB_COMBO_DATE = "lb_combo_date"
+        private const val KEY_MONSTERS_KILLED = "monsters_killed"
+        private const val KEY_REPLAYS_JSON = "replays_json"
     }
 }

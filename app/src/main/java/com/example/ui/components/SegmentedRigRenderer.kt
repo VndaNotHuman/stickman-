@@ -52,7 +52,7 @@ fun DrawScope.drawSegmentedFighter(
     val baseUnit = 1.32f * scaleY.coerceIn(0.68f, 1.38f)
 
     val sizeMult = when (f.characterId) {
-        CharacterId.EZA -> 1.04f
+        CharacterId.EZA, CharacterId.BAYANGAN_EZA -> 1.04f
         CharacterId.RAKA -> 1.06f
         CharacterId.SINTA -> 0.98f
         CharacterId.BIMO -> 0.92f
@@ -311,7 +311,7 @@ private fun DrawScope.drawFloatingSpirit(
     }
 
     when (f.characterId) {
-        CharacterId.EZA -> {
+        CharacterId.EZA, CharacterId.BAYANGAN_EZA -> {
             // Roh Serigala Bayangan Ungu
             val tailWave = sin(animTime * 6f) * 10f * spiritScale
             val tail = Path().apply {
@@ -568,12 +568,12 @@ private fun DrawScope.drawHumanSegmentedRig(
         else -> 16f * u
     }
     val torsoHeight = when (f.characterId) {
-        CharacterId.EZA, CharacterId.FAJAR -> 33f * u
+        CharacterId.EZA, CharacterId.BAYANGAN_EZA, CharacterId.FAJAR -> 33f * u
         CharacterId.BIMO, CharacterId.DEWI, CharacterId.NARUTO, CharacterId.SAKURA -> 25f * u
         else -> 30f * u
     }
     val legLength = when (f.characterId) {
-        CharacterId.EZA -> 39f * u
+        CharacterId.EZA, CharacterId.BAYANGAN_EZA -> 39f * u
         CharacterId.BIMO -> 26f * u
         CharacterId.DEWI, CharacterId.NARUTO, CharacterId.SAKURA -> 29f * u
         else -> 34f * u
@@ -622,7 +622,7 @@ private fun DrawScope.drawHumanSegmentedRig(
 
         // Back accessories (scarf, wings, long hair, twin tails)
         when (f.characterId) {
-            CharacterId.EZA -> {
+            CharacterId.EZA, CharacterId.BAYANGAN_EZA -> {
                 if (f.skinRarity == SkinRarity.ELITE) {
                     val flap = sin(animTime * 7f + f.slot) * 14f * u
                     val wingL = Path().apply {
@@ -735,7 +735,7 @@ private fun DrawScope.drawHumanSegmentedRig(
 
         // Hairstyles & headgear
         when (f.characterId) {
-            CharacterId.EZA, CharacterId.GILANG -> {
+            CharacterId.EZA, CharacterId.BAYANGAN_EZA, CharacterId.GILANG -> {
                 val spikes = Path().apply {
                     moveTo(head.x - 12f * u, head.y - 8f * u); lineTo(head.x - 16f * u, head.y - 26f * u)
                     lineTo(head.x - 4f * u, head.y - 16f * u); lineTo(head.x + 2f * u, head.y - 30f * u)
@@ -824,7 +824,7 @@ private fun DrawScope.drawFighterWeapon(
 ) {
     val c = f.auraColor
     when (f.characterId) {
-        CharacterId.EZA, CharacterId.GILANG -> {
+        CharacterId.EZA, CharacterId.BAYANGAN_EZA, CharacterId.GILANG -> {
             // Glowing shadow/wind claws attached to BOTH hands!
             for (h in listOf(frontHand, backHand)) {
                 for (i in -1..1) {

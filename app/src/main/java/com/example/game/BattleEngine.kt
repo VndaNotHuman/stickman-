@@ -26,41 +26,54 @@ class BattleEngine(
     private val p2SkinId: String,
     private val p2Upgrade: StatUpgrade = StatUpgrade(),
     private val storyStageNumber: Int = 0,
-    private val sfx: SoundEffectsManager? = null
+    private val sfx: SoundEffectsManager? = null,
+    private val p1MonsterId: String? = null,
+    private val p2MonsterId: String? = null,
+    private val p3CharId: CharacterId? = null,
+    private val p3SkinId: String = "",
+    private val p3Upgrade: StatUpgrade = StatUpgrade(),
+    private val p4CharId: CharacterId? = null,
+    private val p4SkinId: String = "",
+    private val p4Upgrade: StatUpgrade = StatUpgrade(),
+    private val initialTrainingBehavior: TrainingBehavior = TrainingBehavior.DIAM
 ) {
     private val worldMinX = 76f
     private val worldMaxX = 924f
-    private val baseSpeed = 290f
+    private val baseSpeed = 285f
     private val gravity = 1620f
     private val baseJumpVy = 670f
-    private val dashSpeed = 760f
+    private val dashSpeed = 740f
     private val dashDuration = 0.16f
-    private val dashCooldownTime = 0.95f
+    private val dashCooldownTime = 1.0f
+
+    // BAGIAN 1: Basic attack pre-mult damage 30-50
     private val punchDuration = 0.28f
-    private val punchCooldown = 0.30f
-    private val punchRange = 128f
-    private val punchDamage = 50f // 10x HP scale
+    private val punchCooldown = 0.34f
+    private val punchRange = 130f
+    private val punchDamage = 34f
     private val kickDuration = 0.40f
-    private val kickCooldown = 0.56f
+    private val kickCooldown = 0.58f
     private val kickRange = 164f
-    private val kickDamage = 100f // 10x HP scale
-    private val itemSpawnInterval = 8.0f
+    private val kickDamage = 48f
+    private val itemSpawnInterval = 9.0f
 
     private var nextId = 1
-    private var itemSpawnTimer = 4.5f
-    private var botThinkTimer = 0.32f
-    private var botInput = BattleInput()
+    private var itemSpawnTimer = 5.0f
+
+    // Per-slot AI timers & counter memory
+    private val aiThinkTimers = floatArrayOf(0.30f, 0.34f, 0.38f, 0.40f)
+    private val aiInputs = Array(4) { BattleInput() }
+    private val aiSkillCooldownTry = floatArrayOf(0.9f, 1.0f, 1.1f, 1.2f)
+    private val eliteBigMoveUsed = booleanArrayOf(false, false, false, false)
     private var monsterSpecialTimer = 3.2f
     private var kuntiLaughTimer = 0f
 
-    // Smart Counter AI state
     private var lastPlayerSkillSlot = -1
     private var playerSkillSpamCount = 0
     private var aiCounterTimer = 0f
-    private var aiSkillCooldownTry = 0.9f
     private var p1PunchComboStep = 0
 
-    // Pending multi-hit queues
+    // Pending multi-hit queues (strictly capped totals!)
     private var pendingLightningStrikes = 0
     private var pendingLightningTimer = 0f
     private var pendingLightningCasterSlot = -1
@@ -77,40 +90,152 @@ class BattleEngine(
     private var pendingStonePunches = 0
     private var pendingStonePunchTimer = 0f
     private var pendingStonePunchCasterSlot = -1
-    private var pendingStonePunchDmg = 28f
+    private var pendingStonePunchDmg = 18f
 
     private var pendingShurikens = 0
     private var pendingShurikenTimer = 0f
     private var pendingShurikenCasterSlot = -1
 
+    private var pendingNarutoFlurry = 0
+    private var pendingNarutoFlurryTimer = 0f
+    private var pendingNarutoFlurryCasterSlot = -1
+
+    // Training DPS tracking
+    private val trainingHitLog = mutableListOf<Pair<Float, Int>>()
+    private var totalUltimatesByPlayer = 0
+    private var duoCommandCount = 0
+    private var monstersDefeatedThisMatch = 0
+    private val defeatedMonsterIds = mutableSetOf<String>()
+
+    // Boss rush & survival tracking
+    private val bossRushLineup = MonsterCatalog.getBossRushLineup()
+    private var bossRushIdx = 0
+    private var survivalWaveNum = 1
+    private var survivalKills = 0
+    private var currentP2MonsterId: String? = if (mode == GameMode.BOSS_RUSH) bossRushLineup.firstOrNull()?.id else if (mode == GameMode.SURVIVAL) MonsterCatalog.pickForSurvivalWave(1).id else p2MonsterId
+
+    // Replay frame buffer (Bagian 11)
+    private val replayFrames = mutableListOf<ReplayFrame>()
+    private var replayAccum = 0f
+
     private var snapshot: BattleSnapshot
-    private val roundsNeededToWin: Int = if (mode == GameMode.STORY || mode == GameMode.TOURNAMENT) 1 else 2
+    private val isDuoMode = mode == GameMode.DUO_2V2 || mode == GameMode.DUO_AI_VS_AI
+    private val roundsNeededToWin: Int = when (mode) {
+        GameMode.STORY, GameMode.TOURNAMENT, GameMode.SURVIVAL, GameMode.BOSS_RUSH, GameMode.TRAINING,
+        GameMode.AI_VS_AI, GameMode.DUO_2V2, GameMode.DUO_AI_VS_AI -> 1
+        else -> 2
+    }
 
     init {
         snapshot = createInitialSnapshot(1, 0, 0, 0f, 0, 0)
+        // Track initial monster encounter for Monsterpedia
+        currentP2MonsterId?.let { defeatedMonsterIds.add(it) }
     }
 
     fun getSnapshot(): BattleSnapshot = snapshot
+    fun getPlayerUltimatesUsed(): Int = totalUltimatesByPlayer
+    fun getDuoCommandCount(): Int = duoCommandCount
+    fun getMonstersDefeatedCount(): Int = monstersDefeatedThisMatch
+    fun getEncounteredMonsterIds(): Set<String> = defeatedMonsterIds.toSet()
 
     fun togglePause() {
         if (snapshot.roundPhase != RoundPhase.MATCH_END) snapshot = snapshot.copy(isPaused = !snapshot.isPaused)
     }
 
-    fun setPaused(paused: Boolean) {
-        snapshot = snapshot.copy(isPaused = paused)
+    fun setPaused(paused: Boolean) { snapshot = snapshot.copy(isPaused = paused) }
+
+    fun setSpeedMultiplier(mult: Float) {
+        snapshot = snapshot.copy(speedMultiplier = mult.coerceIn(0.5f, 4f))
+    }
+
+    fun setAllyCommand(cmd: AllyCommand) {
+        duoCommandCount++
+        snapshot = snapshot.copy(allyCommand = cmd)
+    }
+
+    fun setTrainingBehavior(behavior: TrainingBehavior) {
+        snapshot = snapshot.copy(trainingBehavior = behavior)
+    }
+
+    fun trainingResetPositions() {
+        if (mode != GameMode.TRAINING) return
+        val p1 = snapshot.p1.copy(x = 280f, y = 0f, vx = 0f, vy = 0f, hp = snapshot.p1.maxHp, freezeTimer = 0f, rootTimer = 0f, stunTimer = 0f)
+        val p2 = snapshot.p2.copy(x = 700f, y = 0f, vx = 0f, vy = 0f, hp = snapshot.p2.maxHp, freezeTimer = 0f, rootTimer = 0f, stunTimer = 0f)
+        trainingHitLog.clear()
+        snapshot = snapshot.copy(p1 = p1, p2 = p2, trainingDps = 0, trainingLastHitDmg = 0)
+    }
+
+    fun trainingFillUlt() {
+        if (mode != GameMode.TRAINING) return
+        snapshot = snapshot.copy(p1 = snapshot.p1.copy(energy = 100f))
+    }
+
+    fun skipAiMatch() {
+        if (mode != GameMode.AI_VS_AI && mode != GameMode.DUO_AI_VS_AI) return
+        var safety = 0
+        while (snapshot.roundPhase != RoundPhase.MATCH_END && safety < 2400) {
+            stepSingle(0.08f, BattleInput(), null)
+            safety++
+        }
+        if (snapshot.roundPhase != RoundPhase.MATCH_END) {
+            val t0Hp = snapshot.p1.hp + (snapshot.p3?.hp ?: 0f)
+            val t1Hp = snapshot.p2.hp + (snapshot.p4?.hp ?: 0f)
+            snapshot = snapshot.copy(
+                roundPhase = RoundPhase.MATCH_END,
+                bannerText = if (t0Hp >= t1Hp) "TIM 1 MENANG!" else "TIM 2 MENANG!"
+            )
+        }
+    }
+
+    fun getRecordedReplay(winnerName: String): ReplayRecord {
+        val m1 = MonsterCatalog.getById(p1MonsterId)
+        val m2 = MonsterCatalog.getById(currentP2MonsterId)
+        val p1Label = m1?.name ?: GameData.getCharacter(p1CharId).name
+        val p2Label = m2?.name ?: GameData.getCharacter(p2CharId).name
+        return ReplayRecord(
+            id = "rep_${System.currentTimeMillis()}",
+            title = "$p1Label vs $p2Label",
+            date = GameData.todayKey(),
+            arenaId = arenaId,
+            p1Char = p1CharId,
+            p2Char = p2CharId,
+            p1MonsterId = p1MonsterId,
+            p2MonsterId = currentP2MonsterId,
+            winnerName = winnerName,
+            durationSec = snapshot.elapsedMatchTime.toInt().coerceAtLeast(1),
+            frames = replayFrames.toList()
+        )
     }
 
     fun restartMatch() {
         clearQueues()
-        itemSpawnTimer = 4.5f
-        botThinkTimer = 0.32f
+        itemSpawnTimer = 5.0f
         monsterSpecialTimer = 3.2f
         kuntiLaughTimer = 0f
         lastPlayerSkillSlot = -1
         playerSkillSpamCount = 0
         aiCounterTimer = 0f
         p1PunchComboStep = 0
-        botInput = BattleInput()
+        totalUltimatesByPlayer = 0
+        duoCommandCount = 0
+        monstersDefeatedThisMatch = 0
+        survivalWaveNum = 1
+        survivalKills = 0
+        bossRushIdx = 0
+        replayFrames.clear()
+        replayAccum = 0f
+        trainingHitLog.clear()
+        for (i in 0..3) {
+            aiThinkTimers[i] = 0.30f + i * 0.04f
+            aiInputs[i] = BattleInput()
+            aiSkillCooldownTry[i] = 0.9f
+            eliteBigMoveUsed[i] = false
+        }
+        currentP2MonsterId = when (mode) {
+            GameMode.BOSS_RUSH -> bossRushLineup.firstOrNull()?.id
+            GameMode.SURVIVAL -> MonsterCatalog.pickForSurvivalWave(1).id
+            else -> p2MonsterId
+        }
         snapshot = createInitialSnapshot(1, 0, 0, 0f, 0, 0)
     }
 
@@ -120,25 +245,64 @@ class BattleEngine(
         pendingTenSlashes = 0
         pendingStonePunches = 0
         pendingShurikens = 0
+        pendingNarutoFlurry = 0
     }
 
     private fun createFighter(
         slot: Int,
+        team: Int,
         charId: CharacterId,
+        monsterId: String?,
         skinId: String,
         upg: StatUpgrade,
         x: Float,
         facing: Int,
         wins: Int,
         maxCombo: Int,
-        totalDmg: Int
+        totalDmg: Int,
+        isBossEncounter: Boolean = false
     ): FighterState {
+        val monsterDef = MonsterCatalog.getById(monsterId)
+        if (monsterDef != null) {
+            val baseHp = if (monsterDef.tier == MonsterTier.BOS) 3000f else monsterDef.maxHp.toFloat()
+            val mappedDef = GameData.getCharacter(monsterDef.mappedCharacterId)
+            return FighterState(
+                slot = slot,
+                team = team,
+                characterId = monsterDef.mappedCharacterId,
+                monsterId = monsterDef.id,
+                displayNameOverride = monsterDef.name,
+                skinId = GameData.getDefaultSkin(monsterDef.mappedCharacterId).id,
+                skinRarity = if (monsterDef.tier == MonsterTier.BOS || monsterDef.tier == MonsterTier.ELITE) SkinRarity.ELITE else SkinRarity.COMMON,
+                auraTier = 0,
+                auraColor = monsterDef.glowColor,
+                scarfColor = monsterDef.primaryColor,
+                eyeColor = monsterDef.glowColor,
+                x = x,
+                y = 0f,
+                facing = facing,
+                hp = baseHp,
+                maxHp = baseHp,
+                energy = 0f,
+                energyGainMult = 1f,
+                damageBonusMult = (monsterDef.damage / 42f).coerceIn(0.6f, 2.2f),
+                speedBonusMult = monsterDef.speedMult / mappedDef.speedMultiplier.coerceAtLeast(0.5f),
+                roundWins = wins,
+                maxCombo = maxCombo,
+                totalDamageDealt = totalDmg,
+                bossPhase = 1
+            )
+        }
         val def = GameData.getCharacter(charId)
         val skin = GameData.getSkin(skinId, charId)
-        val maxHp = def.maxHp.toFloat() + upg.bonusHp
+        // Boss encounter as Kepsek Iblis = 3000 HP; playable secret = 1200 HP!
+        val rawBaseHp = if (isBossEncounter && charId == CharacterId.KEPALA_SEKOLAH_IBLIS) 3000f else def.maxHp.toFloat()
+        val maxHp = (rawBaseHp * (1f + upg.hpBonusRatio)).toInt().toFloat()
         return FighterState(
             slot = slot,
+            team = team,
             characterId = charId,
+            monsterId = null,
             skinId = skin.id,
             skinRarity = skin.rarity,
             auraTier = upg.auraTier,
@@ -175,8 +339,32 @@ class BattleEngine(
         p1MaxCombo: Int,
         p1TotalDmg: Int
     ): BattleSnapshot {
-        val p1 = createFighter(0, p1CharId, p1SkinId, p1Upgrade, 260f, 1, p1Wins, p1MaxCombo, p1TotalDmg)
-        val p2 = createFighter(1, p2CharId, p2SkinId, p2Upgrade, 740f, -1, p2Wins, 0, 0)
+        val bossFlag = (mode == GameMode.STORY && storyStageNumber == 10) ||
+            (mode == GameMode.TOURNAMENT && p2CharId == CharacterId.KEPALA_SEKOLAH_IBLIS) ||
+            (mode == GameMode.BOSS_RUSH && currentP2MonsterId == "kepsek_iblis_boss")
+
+        val p1 = createFighter(0, 0, p1CharId, p1MonsterId, p1SkinId, p1Upgrade, if (isDuoMode) 220f else 260f, 1, p1Wins, p1MaxCombo, p1TotalDmg)
+        val p2 = createFighter(1, 1, p2CharId, currentP2MonsterId, p2SkinId, p2Upgrade, if (isDuoMode) 700f else 740f, -1, p2Wins, 0, 0, isBossEncounter = bossFlag)
+        val p3 = if (isDuoMode) {
+            val id = p3CharId ?: CharacterId.RAKA
+            createFighter(2, 0, id, null, p3SkinId.ifBlank { GameData.getDefaultSkin(id).id }, p3Upgrade, 320f, 1, 0, 0, 0)
+        } else null
+        val p4 = if (isDuoMode) {
+            val id = p4CharId ?: CharacterId.NADIA
+            createFighter(3, 1, id, null, p4SkinId.ifBlank { GameData.getDefaultSkin(id).id }, p4Upgrade, 810f, -1, 0, 0, 0)
+        } else null
+
+        val banner = when (mode) {
+            GameMode.TOURNAMENT -> if (p2CharId == CharacterId.KEPALA_SEKOLAH_IBLIS) "FINAL!" else "TURNAMEN"
+            GameMode.STORY -> "BAB $storyStageNumber"
+            GameMode.SURVIVAL -> "GELOMBANG $survivalWaveNum"
+            GameMode.BOSS_RUSH -> "BOS ${bossRushIdx + 1}/8"
+            GameMode.TRAINING -> "LATIHAN"
+            GameMode.DUO_2V2, GameMode.DUO_AI_VS_AI -> "2 LAWAN 2!"
+            GameMode.AI_VS_AI -> "AI VS AI"
+            else -> "RONDE $roundNumber"
+        }
+
         return BattleSnapshot(
             mode = mode,
             storyStageNumber = storyStageNumber,
@@ -184,22 +372,33 @@ class BattleEngine(
             difficulty = difficulty,
             p1 = p1,
             p2 = p2,
+            p3 = p3,
+            p4 = p4,
+            allyCommand = snapshotOrDefaultAllyCommand(),
+            speedMultiplier = if (mode == GameMode.AI_VS_AI || mode == GameMode.DUO_AI_VS_AI) 1f else 1f,
+            survivalWave = survivalWaveNum,
+            survivalKills = survivalKills,
+            bossRushIndex = bossRushIdx,
+            bossRushTotal = bossRushLineup.size,
+            trainingBehavior = initialTrainingBehavior,
             roundNumber = roundNumber,
-            roundTimer = if (p2CharId == CharacterId.KEPALA_SEKOLAH_IBLIS) 120f else 60f,
-            roundPhase = RoundPhase.INTRO,
-            phaseTimer = 1.35f,
-            bannerText = when {
-                mode == GameMode.TOURNAMENT -> if (p2CharId == CharacterId.KEPALA_SEKOLAH_IBLIS) "FINAL!" else "TURNAMEN"
-                mode == GameMode.STORY -> "LEVEL $storyStageNumber"
-                else -> "RONDE $roundNumber"
+            roundTimer = when {
+                mode == GameMode.TRAINING -> 999f
+                bossFlag || mode == GameMode.BOSS_RUSH -> 120f
+                else -> 90f
             },
+            roundPhase = if (mode == GameMode.TRAINING) RoundPhase.FIGHT else RoundPhase.INTRO,
+            phaseTimer = if (mode == GameMode.TRAINING) 0f else 1.25f,
+            bannerText = banner,
             elapsedMatchTime = elapsed,
             desks = createInitialDesks()
         )
     }
 
+    private fun snapshotOrDefaultAllyCommand(): AllyCommand = AllyCommand.BEBAS
+
     private fun slashStyleFor(charId: CharacterId): String = when (charId) {
-        CharacterId.EZA, CharacterId.GILANG -> "CLAW"
+        CharacterId.EZA, CharacterId.BAYANGAN_EZA, CharacterId.GILANG -> "CLAW"
         CharacterId.TANIA -> "WHIP"
         CharacterId.NADIA -> "FAN"
         CharacterId.FAJAR, CharacterId.SASUKE -> "SWORD"
@@ -209,9 +408,25 @@ class BattleEngine(
 
     fun step(dt: Float, rawP1Input: BattleInput, rawP2Input: BattleInput?): BattleSnapshot {
         if (snapshot.isPaused || snapshot.roundPhase == RoundPhase.MATCH_END) return snapshot
+        val scaled = dt * snapshot.speedMultiplier
+        // Sub-step cleanly when playing at 2x or 4x speed so physics/hitboxes never tunnel!
+        val steps = if (snapshot.speedMultiplier >= 3f) 4 else if (snapshot.speedMultiplier >= 1.8f) 2 else 1
+        val subDt = (scaled / steps).coerceAtMost(0.05f)
+        repeat(steps) {
+            if (snapshot.roundPhase != RoundPhase.MATCH_END) {
+                stepSingle(subDt, rawP1Input, rawP2Input)
+            }
+        }
+        return snapshot
+    }
 
-        var p1 = snapshot.p1
-        var p2 = snapshot.p2
+    private fun stepSingle(dt: Float, rawP1Input: BattleInput, rawP2Input: BattleInput?) {
+        val fighters = arrayOfNulls<FighterState>(4)
+        fighters[0] = snapshot.p1
+        fighters[1] = snapshot.p2
+        fighters[2] = snapshot.p3
+        fighters[3] = snapshot.p4
+
         var roundTimer = snapshot.roundTimer
         var phase = snapshot.roundPhase
         var phaseTimer = snapshot.phaseTimer
@@ -223,10 +438,11 @@ class BattleEngine(
         var ultCasterRarity = snapshot.ultimateCasterSkinRarity
         var ultCasterColor = snapshot.ultimateCasterColor
         var ultTitle = snapshot.ultimateTitle
-        var ultWaveProgress = if (ultOverlayTimer > 0f) (1f - ultOverlayTimer / ultDuration).coerceIn(0f, 1f) else 0f
-        val eliteFlash = max(0f, snapshot.eliteFlashTimer - dt)
+        val ultWaveProgress = if (ultOverlayTimer > 0f) (1f - ultOverlayTimer / ultDuration).coerceIn(0f, 1f) else 0f
+        var nextEliteFlash = max(0f, snapshot.eliteFlashTimer - dt)
         var shake = max(0f, snapshot.screenShake - dt * 28f)
         var elapsed = snapshot.elapsedMatchTime
+        var isSpectating = snapshot.isSpectating
 
         val items = snapshot.items.toMutableList()
         val projectiles = snapshot.projectiles.toMutableList()
@@ -248,24 +464,15 @@ class BattleEngine(
 
         updateFx(dt, particles, slashes, texts, cracks, bolts, beams, chains, spikes)
 
-        val targetZoom = if (ultOverlayTimer > 0.25f) 1.18f else 1.0f
-        val targetFocusX = when {
-            ultOverlayTimer > 0.25f && ultCasterSlot == 0 -> p1.x
-            ultOverlayTimer > 0.25f && ultCasterSlot == 1 -> p2.x
-            else -> 500f
-        }
+        val focusFighter = if (ultCasterSlot in 0..3) fighters[ultCasterSlot] else null
+        val targetZoom = if (ultOverlayTimer > 0.25f) 1.16f else 1.0f
+        val targetFocusX = if (ultOverlayTimer > 0.25f && focusFighter != null) focusFighter.x else 500f
         val camZoom = snapshot.cameraZoom + (targetZoom - snapshot.cameraZoom) * (dt * 8f).coerceAtMost(1f)
         val camFocusX = snapshot.cameraFocusX + (targetFocusX - snapshot.cameraFocusX) * (dt * 6f).coerceAtMost(1f)
 
         if (phase == RoundPhase.INTRO) {
             phaseTimer -= dt
-            bannerText = if (phaseTimer > 0.45f) {
-                when {
-                    mode == GameMode.TOURNAMENT -> if (p2.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS) "FINAL BOSS!" else "TURNAMEN"
-                    mode == GameMode.STORY -> if (p2.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS) "BOSS FINAL!" else "LEVEL $storyStageNumber"
-                    else -> "RONDE ${snapshot.roundNumber}"
-                }
-            } else "MULAI!"
+            if (phaseTimer <= 0.45f) bannerText = "MULAI!"
             if (phaseTimer <= 0f) {
                 phase = RoundPhase.FIGHT
                 bannerText = ""
@@ -277,201 +484,105 @@ class BattleEngine(
                 cracks = cracks, bolts = bolts, beams = beams, chains = chains, spikes = spikes,
                 cameraZoom = camZoom, cameraFocusX = camFocusX
             )
-            return snapshot
+            return
         }
 
         if (phase == RoundPhase.ROUND_END) {
             phaseTimer -= dt
-            p1 = applyPassiveTimersAndGravity(p1, dt)
-            p2 = applyPassiveTimersAndGravity(p2, dt)
+            for (s in 0..3) fighters[s] = fighters[s]?.let { applyPassiveTimersAndGravity(it, dt) }
             if (phaseTimer <= 0f) {
+                val p1 = fighters[0]!!
+                val p2 = fighters[1]!!
                 if (p1.roundWins >= roundsNeededToWin || p2.roundWins >= roundsNeededToWin) {
                     phase = RoundPhase.MATCH_END
-                    bannerText = if (p1.roundWins >= roundsNeededToWin) "MENANG!" else "KALAH"
+                    bannerText = when {
+                        mode == GameMode.AI_VS_AI || mode == GameMode.DUO_AI_VS_AI ->
+                            if (p1.roundWins >= roundsNeededToWin) "TIM 1 MENANG!" else "TIM 2 MENANG!"
+                        p1.roundWins >= roundsNeededToWin -> "MENANG!"
+                        else -> "KALAH"
+                    }
                 } else {
                     clearQueues()
-                    itemSpawnTimer = 4.5f
+                    itemSpawnTimer = 5.0f
                     snapshot = createInitialSnapshot(snapshot.roundNumber + 1, p1.roundWins, p2.roundWins, elapsed, p1.maxCombo, p1.totalDamageDealt)
-                    return snapshot
+                    return
                 }
             }
             snapshot = snapshot.copy(
-                p1 = p1, p2 = p2, roundPhase = phase, phaseTimer = phaseTimer, bannerText = bannerText,
+                p1 = fighters[0]!!, p2 = fighters[1]!!, p3 = fighters[2], p4 = fighters[3],
+                roundPhase = phase, phaseTimer = phaseTimer, bannerText = bannerText,
                 ultimateOverlayTimer = ultOverlayTimer, ultimateWaveProgress = ultWaveProgress,
-                eliteFlashTimer = eliteFlash, cameraZoom = camZoom, cameraFocusX = camFocusX,
+                eliteFlashTimer = nextEliteFlash, cameraZoom = camZoom, cameraFocusX = camFocusX,
                 screenShake = shake, particles = particles, slashes = slashes, floatingTexts = texts,
                 cracks = cracks, bolts = bolts, beams = beams, whirlpools = whirlpools,
                 poisonPools = poisonPools, tornadoes = tornadoes, iceWalls = iceWalls,
                 clones = clones, chains = chains, spikes = spikes, minions = minions, projectiles = projectiles
             )
-            return snapshot
+            return
         }
 
         // === FIGHT PHASE ===
         elapsed += dt
-        roundTimer = max(0f, roundTimer - dt)
+        if (mode != GameMode.TRAINING) roundTimer = max(0f, roundTimer - dt)
 
-        // Boss 3-phase logic
-        if (p2.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS) {
-            val hpRatio = p2.hp / p2.maxHp
-            if (p2.bossPhase == 1 && hpRatio <= 0.67f && !p2.bossSummonedPhase2) {
-                p2 = p2.copy(bossPhase = 2, bossSummonedPhase2 = true)
-                minions.add(MinionEntity(nextId++, (p2.x - 130f).coerceIn(worldMinX, worldMaxX), 90f, vy = 120f))
-                minions.add(MinionEntity(nextId++, (p2.x + 110f).coerceIn(worldMinX, worldMaxX), 120f, vy = 120f))
-                texts.add(FloatingText(nextId++, "FASE 2: PANGGIL KECOA!", p2.x, 165f, BossCrimson, 1.35f, 1.5f, 1.5f))
-                spawnBurst(particles, p2.x, 60f, Color(0xFFFF7B29), 28)
-                shake = 14f
-                sfx?.playUltimate(false)
-            } else if (p2.bossPhase < 3 && hpRatio <= 0.34f) {
-                p2 = p2.copy(bossPhase = 3, auraColor = Color(0xFFFF3D00))
-                texts.add(FloatingText(nextId++, "FASE 3: AMUKAN IBLIS!", p2.x, 180f, Color(0xFFFF4D00), 1.45f, 1.6f, 1.6f))
-                spawnBurst(particles, p2.x, 80f, BossCrimson, 36)
-                cracks.add(GroundCrack(p2.x, 3.0f, 3.0f, BossCrimson))
-                shake = 18f
-                sfx?.playUltimate(true)
-            }
-        }
-
-        // === PENDING MULTI-HIT QUEUES ===
-        if (pendingLightningStrikes > 0) {
-            pendingLightningTimer -= dt
-            if (pendingLightningTimer <= 0f) {
-                pendingLightningTimer = 0.21f
-                pendingLightningStrikes--
-                val casterIsP1 = pendingLightningCasterSlot == 0
-                val caster = if (casterIsP1) p1 else p2
-                val target = if (casterIsP1) p2 else p1
-                val dmg = 50f * caster.damageBonusMult
-                bolts.add(LightningBolt(target.x + (Random.nextFloat() - 0.5f) * 26f, 0.34f, 0.34f, Random.nextInt(), pendingLightningColor))
-                val res = applyDamage(target, dmg, target.facing * -1, true, particles, texts, "⚡ -${dmg.toInt()}", isUltimate = true)
-                if (casterIsP1) {
-                    p2 = res
-                    p1 = addComboAndDamage(p1, dmg.toInt(), texts)
-                } else {
-                    p1 = res
-                    p2 = addComboAndDamage(p2, dmg.toInt(), texts)
-                }
-                spawnBurst(particles, target.x, target.y + 40f, pendingLightningColor, 16)
-                sfx?.playKick()
-                shake = max(shake, 9f)
-            }
-        }
-
-        if (pendingClaws > 0) {
-            pendingClawTimer -= dt
-            if (pendingClawTimer <= 0f) {
-                pendingClawTimer = 0.14f
-                pendingClaws--
-                val caster = if (pendingClawCasterSlot == 0) p1 else p2
-                val target = if (pendingClawCasterSlot == 0) p2 else p1
-                slashes.add(SlashEffect(caster.x + caster.facing * 76f, caster.y + 62f + (pendingClaws - 1) * 14f, caster.facing, caster.auraColor, true, false, 0.28f, 0.28f, style = "CLAW", scale = 1.15f))
-                if (abs(target.x - caster.x) < 200f) {
-                    val dmg = 60f * caster.damageBonusMult
-                    val res = applyDamage(target, dmg, caster.facing, false, particles, texts, "-${dmg.toInt()}", customColor = caster.auraColor)
-                    if (pendingClawCasterSlot == 0) {
-                        p2 = res
-                        p1 = addComboAndDamage(p1, dmg.toInt(), texts)
-                    } else {
-                        p1 = res
-                        p2 = addComboAndDamage(p2, dmg.toInt(), texts)
-                    }
-                    spawnBurst(particles, target.x, target.y + 52f, caster.auraColor, 14)
-                    shake = max(shake, 6.5f)
-                    sfx?.playPunch()
+        // Boss 3-phase logic (bagian 1: Fase 2 & 3 add HP boost!)
+        fighters[1]?.let { boss ->
+            if (!boss.isDead && (boss.monsterId == "kepsek_iblis_boss" || (boss.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS && boss.maxHp >= 2500f))) {
+                val hpRatio = boss.hp / boss.maxHp
+                if (boss.bossPhase == 1 && hpRatio <= 0.67f && !boss.bossBoostedPhase2) {
+                    val boostedHp = (boss.hp + 250f).coerceAtMost(boss.maxHp)
+                    fighters[1] = boss.copy(bossPhase = 2, bossSummonedPhase2 = true, bossBoostedPhase2 = true, hp = boostedHp)
+                    minions.add(MinionEntity(nextId++, (boss.x - 130f).coerceIn(worldMinX, worldMaxX), 90f, vy = 120f))
+                    minions.add(MinionEntity(nextId++, (boss.x + 110f).coerceIn(worldMinX, worldMaxX), 120f, vy = 120f))
+                    texts.add(FloatingText(nextId++, "FASE 2: +250 HP & KECOA!", boss.x, 175f, BossCrimson, 1.3f, 1.5f, 1.5f))
+                    spawnBurst(particles, boss.x, 60f, Color(0xFFFF7B29), 28)
+                    shake = 14f; sfx?.playElementUlt("FIRE")
+                } else if (boss.bossPhase < 3 && hpRatio <= 0.34f && !boss.bossBoostedPhase3) {
+                    val boostedHp = (boss.hp + 250f).coerceAtMost(boss.maxHp)
+                    fighters[1] = boss.copy(bossPhase = 3, bossBoostedPhase3 = true, hp = boostedHp, auraColor = Color(0xFFFF3D00))
+                    texts.add(FloatingText(nextId++, "FASE 3: AMUKAN IBLIS! +250 HP", boss.x, 185f, Color(0xFFFF4D00), 1.4f, 1.6f, 1.6f))
+                    spawnBurst(particles, boss.x, 80f, BossCrimson, 36)
+                    cracks.add(GroundCrack(boss.x, 3.0f, 3.0f, BossCrimson))
+                    shake = 18f; sfx?.playElementUlt("FIRE")
                 }
             }
         }
 
-        if (pendingTenSlashes > 0) {
-            pendingTenSlashTimer -= dt
-            if (pendingTenSlashTimer <= 0f) {
-                pendingTenSlashTimer = 0.08f
-                pendingTenSlashes--
-                val casterIsP1 = pendingTenSlashCasterSlot == 0
-                val caster = if (casterIsP1) p1 else p2
-                val target = if (casterIsP1) p2 else p1
-                val side = if (pendingTenSlashes % 2 == 0) 1 else -1
-                val dashX = (target.x - side * 52f).coerceIn(worldMinX, worldMaxX)
-                slashes.add(SlashEffect(target.x, target.y + 60f + (Random.nextFloat() - 0.5f) * 34f, side, caster.auraColor, true, true, 0.24f, 0.24f, style = "CROSS", scale = 0.95f))
-                val dmg = 26f * caster.damageBonusMult
-                val res = applyDamage(target, dmg, side, pendingTenSlashes == 0, particles, texts, "-${dmg.toInt()}", isUltimate = true, customColor = caster.auraColor)
-                if (casterIsP1) {
-                    p1 = addComboAndDamage(p1.copy(x = dashX, facing = side, spiritLunge = 1f), dmg.toInt(), texts)
-                    p2 = res
-                } else {
-                    p2 = addComboAndDamage(p2.copy(x = dashX, facing = side, spiritLunge = 1f), dmg.toInt(), texts)
-                    p1 = res
-                }
-                spawnBurst(particles, target.x, target.y + 56f, caster.auraColor, 10)
-                sfx?.playPunch()
-                shake = max(shake, 7f)
+        // Elite monsters big move (<30% HP, max 250 dmg!)
+        for (slot in listOf(1, 3)) {
+            val f = fighters[slot] ?: continue
+            if (f.isDead || eliteBigMoveUsed[slot]) continue
+            val m = MonsterCatalog.getById(f.monsterId)
+            if (m != null && m.tier == MonsterTier.ELITE && f.hp / f.maxHp <= 0.30f) {
+                eliteBigMoveUsed[slot] = true
+                val targetSlot = findNearestEnemySlot(slot, fighters) ?: continue
+                val target = fighters[targetSlot] ?: continue
+                val dir = if (target.x >= f.x) 1 else -1
+                val dmg = 230f // capped <= 250f for Elite big move
+                fighters[targetSlot] = applyDamage(target, dmg, dir, true, particles, texts, "${m.bigMove ?: "JURUS!"} -${dmg.toInt()}", isUltimate = true, maxCap = 250f)
+                texts.add(FloatingText(nextId++, m.bigMove ?: "JURUS ELITE!", f.x, 160f, GoldCoin, 1.35f, 1.4f, 1.4f))
+                cracks.add(GroundCrack(target.x, 2.5f, 2.5f, m.glowColor))
+                spawnBurst(particles, target.x, 55f, m.glowColor, 34)
+                shake = 16f; sfx?.playElementUlt("SHADOW")
             }
         }
 
-        if (pendingStonePunches > 0) {
-            pendingStonePunchTimer -= dt
-            if (pendingStonePunchTimer <= 0f) {
-                pendingStonePunchTimer = if (pendingStonePunches > 8) 0.06f else 0.09f
-                pendingStonePunches--
-                val casterIsP1 = pendingStonePunchCasterSlot == 0
-                val caster = if (casterIsP1) p1 else p2
-                val target = if (casterIsP1) p2 else p1
-                slashes.add(SlashEffect(caster.x + caster.facing * 72f, caster.y + 58f + (Random.nextFloat() - 0.5f) * 36f, caster.facing, caster.auraColor, false, false, 0.22f, 0.22f, style = "FIST", scale = 0.85f))
-                if (abs(target.x - caster.x) < 210f) {
-                    val dmg = pendingStonePunchDmg * caster.damageBonusMult
-                    val isLast = pendingStonePunches == 0
-                    val res = applyDamage(target, dmg, caster.facing, isLast, particles, texts, "-${dmg.toInt()}", isUltimate = pendingStonePunchDmg <= 20f, customColor = caster.auraColor)
-                    if (casterIsP1) {
-                        p2 = res
-                        p1 = addComboAndDamage(p1.copy(spiritLunge = 0.9f), dmg.toInt(), texts)
-                    } else {
-                        p1 = res
-                        p2 = addComboAndDamage(p2.copy(spiritLunge = 0.9f), dmg.toInt(), texts)
-                    }
-                    spawnBurst(particles, target.x, target.y + 54f, caster.auraColor, 8, isDebris = true)
-                    sfx?.playPunch()
-                    shake = max(shake, 6f)
+        // Process multi-hit queues (strictly capped totals!)
+        processPendingQueues(dt, fighters, particles, slashes, texts, bolts, projectiles, shake).also { shake = it }
+
+        // Status ticks (burn 10/s x 5s orange, Sakura regen 20/s x 10s green, freeze, poison, armor, shield)
+        for (s in 0..3) {
+            val f = fighters[s] ?: continue
+            if (f.isDead) continue
+            fighters[s] = applyStatusTicks(f, dt, particles, texts)
+            if (f.fireShieldTimer > 0f && f.fireShieldTickAcc < dt) {
+                val targetSlot = findNearestEnemySlot(s, fighters)
+                val target = targetSlot?.let { fighters[it] }
+                if (target != null && abs(f.x - target.x) < 130f) {
+                    val dmg = 14f * f.damageBonusMult
+                    fighters[targetSlot] = applyDamage(target, dmg, f.facing, false, particles, texts, "🔥 -${dmg.toInt()}", blocked = target.isBlocking, customColor = RakaFlame)
                 }
             }
-        }
-
-        if (pendingShurikens > 0) {
-            pendingShurikenTimer -= dt
-            if (pendingShurikenTimer <= 0f) {
-                pendingShurikenTimer = 0.09f
-                pendingShurikens--
-                val caster = if (pendingShurikenCasterSlot == 0) p1 else p2
-                val target = if (pendingShurikenCasterSlot == 0) p2 else p1
-                val dir = if (target.x >= caster.x) 1f else -1f
-                projectiles.add(
-                    ArenaProjectile(
-                        id = nextId++,
-                        kind = ProjectileKind.SHURIKEN,
-                        ownerSlot = caster.slot,
-                        x = caster.x + dir * 34f,
-                        y = caster.y + 58f + (pendingShurikens - 2) * 8f,
-                        vx = dir * 740f,
-                        vy = 0f,
-                        damage = 38f * caster.damageBonusMult,
-                        color = caster.auraColor,
-                        radius = 12f,
-                        life = 2.6f
-                    )
-                )
-                sfx?.playDash()
-            }
-        }
-
-        // Status ticks (burn, Amaterasu black flames, poison, fire shield, light shield, rain heal, seal)
-        p1 = applyStatusTicks(p1, dt, particles, texts)
-        if (p1.fireShieldTimer > 0f && abs(p1.x - p2.x) < 128f && p1.fireShieldTickAcc < dt) {
-            val dmg = 18f * p1.damageBonusMult
-            p2 = applyDamage(p2, dmg, p1.facing, false, particles, texts, "🔥 -${dmg.toInt()}", blocked = p2.isBlocking, customColor = p1.auraColor)
-        }
-        p2 = applyStatusTicks(p2, dt, particles, texts)
-        if (p2.fireShieldTimer > 0f && abs(p2.x - p1.x) < 128f && p2.fireShieldTickAcc < dt) {
-            val dmg = 18f * p2.damageBonusMult
-            p1 = applyDamage(p1, dmg, p2.facing, false, particles, texts, "🔥 -${dmg.toInt()}", blocked = p1.isBlocking, customColor = p2.auraColor)
         }
 
         // Track player skill spam for Smart Counter AI
@@ -481,348 +592,192 @@ class BattleEngine(
             rawP1Input.skill3Pressed -> 3
             else -> -1
         }
-        if (p1SkillPressed != -1 && mode != GameMode.TWO_PLAYER) {
-            if (p1SkillPressed == lastPlayerSkillSlot) {
-                playerSkillSpamCount++
-            } else {
-                lastPlayerSkillSlot = p1SkillPressed
-                playerSkillSpamCount = 1
-            }
-            if (playerSkillSpamCount >= 2 || rawP1Input.ultimatePressed) {
-                aiCounterTimer = 0.72f
-            }
+        if (p1SkillPressed != -1 && mode != GameMode.TWO_PLAYER && mode != GameMode.AI_VS_AI && mode != GameMode.DUO_AI_VS_AI) {
+            if (p1SkillPressed == lastPlayerSkillSlot) playerSkillSpamCount++ else { lastPlayerSkillSlot = p1SkillPressed; playerSkillSpamCount = 1 }
+            if (playerSkillSpamCount >= 2 || rawP1Input.ultimatePressed) aiCounterTimer = 0.72f
         }
 
-        // Read P2 / Smart AI input
-        val p2Input = if (mode == GameMode.TWO_PLAYER) {
-            rawP2Input ?: BattleInput()
+        // Gather inputs for all active fighters
+        val inputs = Array(4) { BattleInput() }
+        if (mode == GameMode.AI_VS_AI || mode == GameMode.DUO_AI_VS_AI) {
+            for (s in 0..3) {
+                val f = fighters[s] ?: continue
+                if (f.isDead) continue
+                val targetSlot = findNearestEnemySlot(s, fighters) ?: continue
+                val target = fighters[targetSlot] ?: continue
+                val res = updateAiForSlot(s, dt, f, target, items, particles, texts, difficulty, AllyCommand.SERANG)
+                fighters[s] = res.updatedBot
+                inputs[s] = res.input
+            }
         } else {
-            val aiRes = updateBotOrMonsterAi(dt, p2, p1, items, particles, texts)
-            p2 = aiRes.updatedBot
-            aiRes.input
-        }
-
-        if (p1.action != FighterAction.PUNCH && p1.action != FighterAction.KICK && p1.action != FighterAction.SKILL && p1.action != FighterAction.ULTIMATE && p1.stunTimer <= 0f) {
-            p1 = p1.copy(facing = if (p2.x >= p1.x) 1 else -1)
-        }
-        if (p2.action != FighterAction.PUNCH && p2.action != FighterAction.KICK && p2.action != FighterAction.SKILL && p2.action != FighterAction.ULTIMATE && p2.stunTimer <= 0f) {
-            p2 = p2.copy(facing = if (p1.x >= p2.x) 1 else -1)
-        }
-
-        // Active Skills for P1 (3s / 6s / 10s cooldowns)
-        if (p1.stunTimer <= 0f && p1.hitstunTimer <= 0f && p1.action != FighterAction.FALL) {
-            if (rawP1Input.skill1Pressed && p1.skill1Cooldown <= 0f) {
-                val res = triggerSkill(1, p1, p2, particles, slashes, texts, projectiles, beams, whirlpools, poisonPools, tornadoes, iceWalls, clones, cracks, spikes)
-                p1 = res.caster.copy(skill1Cooldown = 3.0f)
-                p2 = res.target
-                shake = max(shake, res.shake)
-            } else if (rawP1Input.skill2Pressed && p1.skill2Cooldown <= 0f) {
-                val res = triggerSkill(2, p1, p2, particles, slashes, texts, projectiles, beams, whirlpools, poisonPools, tornadoes, iceWalls, clones, cracks, spikes)
-                p1 = res.caster.copy(skill2Cooldown = 6.0f)
-                p2 = res.target
-                shake = max(shake, res.shake)
-            } else if (rawP1Input.skill3Pressed && p1.skill3Cooldown <= 0f) {
-                val res = triggerSkill(3, p1, p2, particles, slashes, texts, projectiles, beams, whirlpools, poisonPools, tornadoes, iceWalls, clones, cracks, spikes)
-                p1 = res.caster.copy(skill3Cooldown = 10.0f)
-                p2 = res.target
-                shake = max(shake, res.shake)
+            // Slot 0: player (unless dead/spectating)
+            fighters[0]?.let { p1 ->
+                if (!p1.isDead) inputs[0] = rawP1Input else isSpectating = isDuoMode && (fighters[2]?.isDead == false)
             }
-        }
-
-        // Active Skills for P2 (Smart AI or 2P)
-        if (p2.stunTimer <= 0f && p2.hitstunTimer <= 0f && p2.action != FighterAction.FALL && !p2.characterId.isMonster) {
-            if (p2Input.skill1Pressed && p2.skill1Cooldown <= 0f) {
-                val res = triggerSkill(1, p2, p1, particles, slashes, texts, projectiles, beams, whirlpools, poisonPools, tornadoes, iceWalls, clones, cracks, spikes)
-                p2 = res.caster.copy(skill1Cooldown = 3.0f)
-                p1 = res.target
-                shake = max(shake, res.shake)
-            } else if (p2Input.skill2Pressed && p2.skill2Cooldown <= 0f) {
-                val res = triggerSkill(2, p2, p1, particles, slashes, texts, projectiles, beams, whirlpools, poisonPools, tornadoes, iceWalls, clones, cracks, spikes)
-                p2 = res.caster.copy(skill2Cooldown = 6.0f)
-                p1 = res.target
-                shake = max(shake, res.shake)
-            } else if (p2Input.skill3Pressed && p2.skill3Cooldown <= 0f) {
-                val res = triggerSkill(3, p2, p1, particles, slashes, texts, projectiles, beams, whirlpools, poisonPools, tornadoes, iceWalls, clones, cracks, spikes)
-                p2 = res.caster.copy(skill3Cooldown = 10.0f)
-                p1 = res.target
-                shake = max(shake, res.shake)
-            }
-        }
-
-        // Move fighters + gravity + pose phases
-        p1 = updateFighter(p1, rawP1Input, dt, particles)
-        p2 = updateFighter(p2, p2Input, dt, particles)
-
-        // Update whirlpools (Sinta Skill 2)
-        val wIter = whirlpools.listIterator()
-        while (wIter.hasNext()) {
-            val wp = wIter.next()
-            val life = wp.life - dt
-            if (life <= 0f) wIter.remove() else {
-                val target = if (wp.ownerSlot == 0) p2 else p1
-                val pullDir = if (wp.x >= target.x) 1f else -1f
-                val pulledX = (target.x + pullDir * 145f * dt).coerceIn(worldMinX, worldMaxX)
-                var tick = wp.tickAcc + dt
-                if (tick >= 0.45f) {
-                    tick -= 0.45f
-                    if (abs(target.x - wp.x) < 165f) {
-                        val dmg = 34f * (if (wp.ownerSlot == 0) p1.damageBonusMult else p2.damageBonusMult)
-                        val res = applyDamage(target.copy(x = pulledX), dmg, pullDir.toInt(), false, particles, texts, "PUSAR -${dmg.toInt()}", customColor = wp.color)
-                        if (wp.ownerSlot == 0) {
-                            p2 = res
-                            p1 = addComboAndDamage(p1, dmg.toInt(), texts)
-                        } else {
-                            p1 = res
-                            p2 = addComboAndDamage(p2, dmg.toInt(), texts)
-                        }
-                    }
-                } else {
-                    if (wp.ownerSlot == 0) p2 = target.copy(x = pulledX) else p1 = target.copy(x = pulledX)
-                }
-                wIter.set(wp.copy(life = life, tickAcc = tick))
-            }
-        }
-
-        // Update poison pools (Tania Skill 2)
-        val ppIter = poisonPools.listIterator()
-        while (ppIter.hasNext()) {
-            val pool = ppIter.next()
-            val life = pool.life - dt
-            if (life <= 0f) ppIter.remove() else {
-                val target = if (pool.ownerSlot == 0) p2 else p1
-                var tick = pool.tickAcc + dt
-                if (tick >= 0.45f) {
-                    tick -= 0.45f
-                    if (abs(target.x - pool.x) < 110f && target.y < 60f) {
-                        val dmg = 30f * (if (pool.ownerSlot == 0) p1.damageBonusMult else p2.damageBonusMult)
-                        val res = applyDamage(target, dmg, target.facing * -1, false, particles, texts, "RACUN -${dmg.toInt()}", customColor = Color(0xFF4ADE80))
-                            .copy(poisonTimer = 3.0f)
-                        if (pool.ownerSlot == 0) {
-                            p2 = res
-                            p1 = addComboAndDamage(p1, dmg.toInt(), texts)
-                        } else {
-                            p1 = res
-                            p2 = addComboAndDamage(p2, dmg.toInt(), texts)
+            // Slot 1: 2P / Training dummy / AI enemy 1
+            fighters[1]?.let { p2 ->
+                if (!p2.isDead) {
+                    inputs[1] = when (mode) {
+                        GameMode.TWO_PLAYER -> rawP2Input ?: BattleInput()
+                        GameMode.TRAINING -> updateTrainingDummy(dt, p2, fighters[0]!!, items, particles, texts)
+                        else -> {
+                            val targetSlot = findNearestEnemySlot(1, fighters) ?: 0
+                            val target = fighters[targetSlot] ?: fighters[0]!!
+                            val res = updateAiForSlot(1, dt, p2, target, items, particles, texts, difficulty, AllyCommand.BEBAS)
+                            fighters[1] = res.updatedBot
+                            res.input
                         }
                     }
                 }
-                ppIter.set(pool.copy(life = life, tickAcc = tick))
+            }
+            // Slot 2: Duo Ally AI (follows AllyCommand: SERANG / BERTAHAN / BEBAS!)
+            fighters[2]?.let { p3 ->
+                if (!p3.isDead) {
+                    val targetSlot = findNearestEnemySlot(2, fighters) ?: 1
+                    val target = fighters[targetSlot] ?: fighters[1]!!
+                    val res = updateAiForSlot(2, dt, p3, target, items, particles, texts, difficulty, snapshot.allyCommand)
+                    fighters[2] = res.updatedBot
+                    inputs[2] = res.input
+                }
+            }
+            // Slot 3: Duo Enemy 2 AI (split aggro!)
+            fighters[3]?.let { p4 ->
+                if (!p4.isDead) {
+                    val targetSlot = findSplitAggroTarget(3, fighters) ?: 0
+                    val target = fighters[targetSlot] ?: fighters[0]!!
+                    val res = updateAiForSlot(3, dt, p4, target, items, particles, texts, difficulty, AllyCommand.BEBAS)
+                    fighters[3] = res.updatedBot
+                    inputs[3] = res.input
+                }
             }
         }
 
-        // Update tornadoes (Gilang Skill 2)
-        val tIter = tornadoes.listIterator()
-        while (tIter.hasNext()) {
-            val tor = tIter.next()
-            val life = tor.life - dt
-            val nx = tor.x + tor.vx * dt
-            if (life <= 0f || nx < 30f || nx > 970f) tIter.remove() else {
-                val target = if (tor.ownerSlot == 0) p2 else p1
-                var tick = tor.tickAcc + dt
-                if (abs(target.x - nx) < 68f && tick >= 0.25f) {
-                    tick -= 0.25f
-                    val dmg = 26f * (if (tor.ownerSlot == 0) p1.damageBonusMult else p2.damageBonusMult)
-                    val res = applyDamage(target, dmg, if (tor.vx >= 0) 1 else -1, false, particles, texts, "ANGIN -${dmg.toInt()}", customColor = tor.color)
-                        .copy(vy = 320f)
-                    if (tor.ownerSlot == 0) {
-                        p2 = res
-                        p1 = addComboAndDamage(p1, dmg.toInt(), texts)
-                    } else {
-                        p1 = res
-                        p2 = addComboAndDamage(p2, dmg.toInt(), texts)
-                    }
-                }
-                tIter.set(tor.copy(x = nx, life = life, tickAcc = tick))
+        // Face nearest enemy
+        for (s in 0..3) {
+            val f = fighters[s] ?: continue
+            if (f.isDead || f.freezeTimer > 0f || f.stunTimer > 0f) continue
+            if (f.action != FighterAction.PUNCH && f.action != FighterAction.KICK && f.action != FighterAction.SKILL && f.action != FighterAction.ULTIMATE) {
+                val targetSlot = findNearestEnemySlot(s, fighters)
+                val target = targetSlot?.let { fighters[it] }
+                if (target != null) fighters[s] = f.copy(facing = if (target.x >= f.x) 1 else -1)
             }
         }
 
-        // Update ice walls (Nadia Skill 3)
-        val iwIter = iceWalls.listIterator()
-        while (iwIter.hasNext()) {
-            val wall = iwIter.next()
-            val life = wall.life - dt
-            if (life <= 0f) iwIter.remove() else {
-                val enemy = if (wall.ownerSlot == 0) p2 else p1
-                if (abs(enemy.x - wall.x) < 42f && enemy.y < 95f) {
-                    val push = if (enemy.x >= wall.x) 1 else -1
-                    val dmg = 45f
-                    val res = enemy.copy(x = (wall.x + push * 52f).coerceIn(worldMinX, worldMaxX), slowTimer = 2.0f)
-                    if (wall.ownerSlot == 0) p2 = applyDamage(res, dmg, push, false, particles, texts, "BEKU -${dmg.toInt()}", customColor = wall.color)
-                    else p1 = applyDamage(res, dmg, push, false, particles, texts, "BEKU -${dmg.toInt()}", customColor = wall.color)
+        // Trigger active skills for all 4 slots (freezeTimer blocks skills! rootTimer ALLOWS skills!)
+        for (s in 0..3) {
+            val f = fighters[s] ?: continue
+            val inp = inputs[s]
+            if (f.isDead || f.freezeTimer > 0f || f.stunTimer > 0f || f.hitstunTimer > 0f || f.action == FighterAction.FALL) continue
+            if (f.monsterId != null && f.characterId != CharacterId.BAYANGAN_EZA && f.characterId != CharacterId.KEPALA_SEKOLAH_IBLIS) continue
+            val targetSlot = findNearestEnemySlot(s, fighters) ?: continue
+            val target = fighters[targetSlot] ?: continue
+
+            val (skillSlot, cd) = when {
+                inp.skill1Pressed && f.skill1Cooldown <= 0f -> 1 to 3.5f
+                inp.skill2Pressed && f.skill2Cooldown <= 0f -> 2 to 6.5f
+                inp.skill3Pressed && f.skill3Cooldown <= 0f -> 3 to when (f.characterId) {
+                    CharacterId.SAKURA -> 14.0f
+                    CharacterId.NADIA, CharacterId.BIMO -> 12.0f
+                    else -> 11.0f
                 }
-                iwIter.set(wall.copy(life = life))
+                else -> 0 to 0f
+            }
+            if (skillSlot > 0) {
+                val res = triggerSkill(skillSlot, f, target, particles, slashes, texts, projectiles, beams, whirlpools, poisonPools, tornadoes, iceWalls, clones, cracks, spikes)
+                fighters[s] = when (skillSlot) {
+                    1 -> res.caster.copy(skill1Cooldown = cd)
+                    2 -> res.caster.copy(skill2Cooldown = cd)
+                    else -> res.caster.copy(skill3Cooldown = cd)
+                }
+                fighters[targetSlot] = res.target
+                shake = max(shake, res.shake)
             }
         }
 
-        // Update clones (Naruto Kage Bunshin & assist clones)
-        val clIter = clones.listIterator()
-        while (clIter.hasNext()) {
-            val cl = clIter.next()
-            val life = cl.life - dt
-            if (life <= 0f) clIter.remove() else {
-                val nx = (cl.x + cl.vx * dt).coerceIn(worldMinX, worldMaxX)
-                val ny = max(0f, cl.y + cl.vy * dt)
-                val target = if (cl.ownerSlot == 0) p2 else p1
-                var hitApplied = cl.hitApplied
-                if (!hitApplied && abs(nx - target.x) < 58f && abs(ny - target.y) < 76f) {
-                    hitApplied = true
-                    val dmg = 45f * (if (cl.ownerSlot == 0) p1.damageBonusMult else p2.damageBonusMult)
-                    val res = applyDamage(target, dmg, cl.facing, false, particles, texts, "BUNSHIN -${dmg.toInt()}", customColor = cl.color)
-                    if (cl.ownerSlot == 0) {
-                        p2 = res
-                        p1 = addComboAndDamage(p1, dmg.toInt(), texts)
-                    } else {
-                        p1 = res
-                        p2 = addComboAndDamage(p2, dmg.toInt(), texts)
-                    }
-                    slashes.add(SlashEffect(target.x, target.y + 56f, cl.facing, cl.color, false, false, 0.2f, 0.2f, scale = 0.85f))
-                    spawnBurst(particles, target.x, target.y + 54f, cl.color, 10)
-                    sfx?.playPunch()
-                }
-                clIter.set(cl.copy(x = nx, y = ny, life = life, hitApplied = hitApplied))
-            }
+        // Update physics / movement / gravity for all 4 slots
+        for (s in 0..3) {
+            val f = fighters[s] ?: continue
+            if (!f.isDead) fighters[s] = updateFighter(f, inputs[s], dt, particles)
         }
 
-        // Update projectiles
-        val prIter = projectiles.listIterator()
-        while (prIter.hasNext()) {
-            val pr = prIter.next()
-            val life = pr.life - dt
-            if (life <= 0f) {
-                prIter.remove()
-                continue
-            }
-            val caster = if (pr.ownerSlot == 0) p1 else p2
-            val target = if (pr.ownerSlot == 0) p2 else p1
-            if (pr.orbitTimer > 0f) {
-                val nextAngle = pr.orbitAngle + dt * 6.5f
-                val ox = caster.x + cos(nextAngle) * 58f
-                val oy = caster.y + 62f + sin(nextAngle) * 30f
-                val nextOrbit = pr.orbitTimer - dt
-                if (nextOrbit <= 0f) {
-                    val dirX = target.x - ox
-                    val dirY = (target.y + 52f) - oy
-                    val len = hypot(dirX, dirY).coerceAtLeast(1f)
-                    val spd = if (pr.kind == ProjectileKind.SHARP_LEAF) 720f else 640f
-                    prIter.set(pr.copy(x = ox, y = oy, vx = dirX / len * spd, vy = dirY / len * spd, orbitTimer = 0f, orbitAngle = nextAngle, life = life))
-                } else {
-                    prIter.set(pr.copy(x = ox, y = oy, orbitTimer = nextOrbit, orbitAngle = nextAngle, life = life))
-                }
-                continue
-            }
-
-            val nx = pr.x + pr.vx * dt
-            val ny = pr.y + pr.vy * dt
-
-            // Ice wall blocks enemy projectiles!
-            val hitWall = iceWalls.firstOrNull { it.ownerSlot != pr.ownerSlot && abs(nx - it.x) < 28f && ny < 105f }
-            if (hitWall != null) {
-                spawnBurst(particles, nx, ny, Color(0xFFCCF2FF), 10)
-                prIter.remove()
-                continue
-            }
-
-            if (abs(nx - target.x) < pr.radius + 32f && abs(ny - (target.y + 52f)) < pr.radius + 52f) {
-                val big = pr.damage >= 100f || pr.knockHeavy
-                val res = applyDamage(target, pr.damage, if (pr.vx >= 0) 1 else -1, big, particles, texts, "-${pr.damage.toInt()}", isUltimate = pr.kind == ProjectileKind.RASENSHURIKEN, customColor = if (big) GoldCoin else pr.color)
-                    .let { if (pr.applySlow) it.copy(slowTimer = max(it.slowTimer, 2.2f)) else it }
-                if (pr.ownerSlot == 0) {
-                    p2 = res
-                    p1 = addComboAndDamage(p1, pr.damage.toInt(), texts)
-                } else {
-                    p1 = res
-                    p2 = addComboAndDamage(p2, pr.damage.toInt(), texts)
-                }
-                spawnBurst(particles, nx, ny, pr.color, if (pr.kind == ProjectileKind.RASENSHURIKEN) 38 else if (big) 24 else 14)
-                shake = max(shake, if (pr.kind == ProjectileKind.RASENSHURIKEN) 18f else if (big) 11f else 4.5f)
-                sfx?.playKick()
-                if (!pr.pierce) prIter.remove() else prIter.set(pr.copy(x = nx, y = ny, life = 0.08f, phase = pr.phase + dt * 10f))
-            } else if (nx < -60f || nx > 1060f) {
-                prIter.remove()
-            } else {
-                prIter.set(pr.copy(x = nx, y = ny, life = life, phase = pr.phase + dt * 10f))
-            }
-        }
+        // Update arena hazards (whirlpools, poison pools, tornadoes, ice walls, clones, projectiles) with team awareness!
+        updateHazards(dt, fighters, whirlpools, poisonPools, tornadoes, iceWalls, clones, projectiles, particles, slashes, texts).also { shake = max(shake, it) }
 
         // Boss minions
         if (minions.isNotEmpty()) {
+            val target = fighters[0]!!
             val mIter = minions.listIterator()
             while (mIter.hasNext()) {
                 val m = mIter.next()
-                val dir = if (p1.x >= m.x) 1 else -1
-                var my = m.y
-                var vy = m.vy
-                var newJumpCd = m.jumpCooldown - dt
+                val dir = if (target.x >= m.x) 1 else -1
+                var my = m.y; var vy = m.vy; var newJumpCd = m.jumpCooldown - dt
                 if (my <= 1f && newJumpCd <= 0f) { vy = 430f; newJumpCd = 1.6f + Random.nextFloat() * 0.8f }
-                vy -= gravity * dt
-                my = max(0f, my + vy * dt)
-                if (my <= 0f) vy = 0f
-                val mx = (m.x + dir * 135f * dt).coerceIn(worldMinX, worldMaxX)
+                vy -= gravity * dt; my = max(0f, my + vy * dt); if (my <= 0f) vy = 0f
+                val mx = (m.x + dir * 130f * dt).coerceIn(worldMinX, worldMaxX)
                 var newAtkCd = m.attackCooldown - dt
-                if (abs(p1.x - mx) < 42f && abs(p1.y - my) < 50f && newAtkCd <= 0f) {
-                    newAtkCd = 1.15f
-                    p1 = applyDamage(p1, 30f, dir, false, particles, texts, "KECOA -30", blocked = p1.isBlocking)
+                if (abs(target.x - mx) < 42f && abs(target.y - my) < 50f && newAtkCd <= 0f) {
+                    newAtkCd = 1.25f
+                    fighters[0] = applyDamage(fighters[0]!!, 22f, dir, false, particles, texts, "KECOA -22", blocked = fighters[0]!!.isBlocking)
                     sfx?.playPunch()
                 }
                 mIter.set(m.copy(x = mx, y = my, vy = vy, facing = dir, attackCooldown = newAtkCd, jumpCooldown = newJumpCd, hitFlashTimer = max(0f, m.hitFlashTimer - dt), animPhase = m.animPhase + dt * 12f))
             }
         }
 
-        // Fighter spacing
-        val distX = p2.x - p1.x
-        val minSpacing = if (p2.characterId == CharacterId.GOLEM_BATU || p2.bossPhase == 3) 64f else 52f
-        if (abs(distX) < minSpacing && abs(p1.y - p2.y) < 60f) {
-            val push = (minSpacing - abs(distX)) * 0.5f
-            val dir = if (distX >= 0f) 1f else -1f
-            p1 = p1.copy(x = (p1.x - dir * push).coerceIn(worldMinX, worldMaxX))
-            p2 = p2.copy(x = (p2.x + dir * push).coerceIn(worldMinX, worldMaxX))
+        // Fighter spacing between living fighters
+        for (i in 0..3) {
+            for (j in (i + 1)..3) {
+                val a = fighters[i] ?: continue
+                val b = fighters[j] ?: continue
+                if (a.isDead || b.isDead) continue
+                val distX = b.x - a.x
+                val minSpacing = 48f
+                if (abs(distX) < minSpacing && abs(a.y - b.y) < 55f) {
+                    val push = (minSpacing - abs(distX)) * 0.5f
+                    val dir = if (distX >= 0f) 1f else -1f
+                    fighters[i] = a.copy(x = (a.x - dir * push).coerceIn(worldMinX, worldMaxX))
+                    fighters[j] = b.copy(x = (b.x + dir * push).coerceIn(worldMinX, worldMaxX))
+                }
+            }
         }
 
-        // Ultimate triggers
-        var nextEliteFlash = eliteFlash
-        if (rawP1Input.ultimatePressed && canTriggerUltimate(p1)) {
-            val res = triggerUltimate(p1, p2, particles, slashes, texts, cracks, bolts, chains, spikes)
-            p1 = res.caster
-            p2 = res.target
+        // Ultimate triggers (respects freezeTimer!)
+        for (s in 0..3) {
+            val f = fighters[s] ?: continue
+            if (f.isDead || !inputs[s].ultimatePressed || !canTriggerUltimate(f)) continue
+            val targetSlot = findNearestEnemySlot(s, fighters) ?: continue
+            val target = fighters[targetSlot] ?: continue
+            val res = triggerUltimate(f, target, particles, slashes, texts, cracks, bolts, chains, spikes)
+            fighters[s] = res.caster
+            fighters[targetSlot] = res.target
+            if (s == 0 && mode != GameMode.AI_VS_AI && mode != GameMode.DUO_AI_VS_AI) totalUltimatesByPlayer++
             ultOverlayTimer = res.overlayDuration
-            ultCasterSlot = 0
-            ultCasterChar = p1.characterId
-            ultCasterRarity = p1.skinRarity
-            ultCasterColor = p1.auraColor
+            ultCasterSlot = s
+            ultCasterChar = f.characterId
+            ultCasterRarity = f.skinRarity
+            ultCasterColor = f.auraColor
             ultTitle = res.title
-            ultWaveProgress = 0f
-            shake = if (p1.skinRarity == SkinRarity.ELITE || p1.characterId == CharacterId.SAKURA || p1.characterId == CharacterId.SASUKE) 24f else 18f
-            if (p1.skinRarity == SkinRarity.ELITE) nextEliteFlash = 0.45f
+            shake = 20f
+            if (f.skinRarity == SkinRarity.ELITE) nextEliteFlash = 0.42f
             bannerText = res.title
-        } else if (p2Input.ultimatePressed && canTriggerUltimate(p2)) {
-            val res = triggerUltimate(p2, p1, particles, slashes, texts, cracks, bolts, chains, spikes)
-            p2 = res.caster
-            p1 = res.target
-            ultOverlayTimer = res.overlayDuration
-            ultCasterSlot = 1
-            ultCasterChar = p2.characterId
-            ultCasterRarity = p2.skinRarity
-            ultCasterColor = p2.auraColor
-            ultTitle = res.title
-            ultWaveProgress = 0f
-            shake = 18f
-            bannerText = res.title
+            break
         }
 
-        // Hitboxes (punch/kick)
-        val p1Hit = resolveAttackHit(p1, p2, particles, slashes, texts, desks, minions, cracks, clones)
-        p1 = p1Hit.attacker
-        p2 = p1Hit.defender
-        shake = max(shake, p1Hit.shake)
+        // Melee hitboxes for all living fighters
+        for (s in 0..3) {
+            val attacker = fighters[s] ?: continue
+            if (attacker.isDead) continue
+            val targetSlot = findNearestEnemySlot(s, fighters) ?: continue
+            val defender = fighters[targetSlot] ?: continue
+            val res = resolveAttackHit(attacker, defender, particles, slashes, texts, desks, if (s == 0) minions else mutableListOf(), cracks, clones)
+            fighters[s] = res.attacker
+            fighters[targetSlot] = res.defender
+            shake = max(shake, res.shake)
+        }
 
-        val p2Hit = resolveAttackHit(p2, p1, particles, slashes, texts, desks, mutableListOf(), cracks, clones)
-        p2 = p2Hit.attacker
-        p1 = p2Hit.defender
-        shake = max(shake, p2Hit.shake)
-
-        // Item spawn every 8s
+        // Update items (Nasi Kantin max heal 150!)
         itemSpawnTimer -= dt
-        if (itemSpawnTimer <= 0f) {
+        if (itemSpawnTimer <= 0f && mode != GameMode.TRAINING) {
             itemSpawnTimer = itemSpawnInterval
             if (items.size < 2) {
                 val chosen = ItemType.entries.random()
@@ -831,53 +786,142 @@ class BattleEngine(
                 spawnBurst(particles, spawnX, 26f, Color(chosen.colorHex), 10)
             }
         }
-
         val itemIter = items.listIterator()
         while (itemIter.hasNext()) {
             val item = itemIter.next()
-            val p1Touches = abs(item.x - p1.x) < 50f && p1.y < 75f
-            val p2Touches = abs(item.x - p2.x) < 50f && p2.y < 75f && !p2.characterId.isMonster
-            if (p1Touches || p2Touches) {
-                if (p1Touches) p1 = applyItemEffect(item, p1, p2, particles, texts, projectiles)
-                else p2 = applyItemEffect(item, p2, p1, particles, texts, projectiles)
-                sfx?.playItem()
-                itemIter.remove()
-            } else {
-                itemIter.set(item.copy(bobPhase = item.bobPhase + dt * 4f))
+            var consumed = false
+            for (s in 0..3) {
+                val f = fighters[s] ?: continue
+                if (f.isDead || f.monsterId != null) continue
+                if (abs(item.x - f.x) < 48f && f.y < 75f) {
+                    val oppSlot = findNearestEnemySlot(s, fighters)
+                    val opp = oppSlot?.let { fighters[it] } ?: fighters[1]!!
+                    fighters[s] = applyItemEffect(item, f, opp, particles, texts, projectiles)
+                    sfx?.playItem()
+                    consumed = true
+                    break
+                }
+            }
+            if (consumed) itemIter.remove() else itemIter.set(item.copy(bobPhase = item.bobPhase + dt * 4f))
+        }
+
+        // Reset combo if enemy recovered
+        for (s in 0..3) {
+            val f = fighters[s] ?: continue
+            val opp = findNearestEnemySlot(s, fighters)?.let { fighters[it] }
+            if (opp != null && opp.hitstunTimer <= 0f && opp.stunTimer <= 0f && opp.freezeTimer <= 0f && f.comboCount > 0) {
+                fighters[s] = f.copy(comboCount = 0)
             }
         }
 
-        if (p2.hitstunTimer <= 0f && p2.stunTimer <= 0f && p1.comboCount > 0) p1 = p1.copy(comboCount = 0)
-        if (p1.hitstunTimer <= 0f && p1.stunTimer <= 0f && p2.comboCount > 0) p2 = p2.copy(comboCount = 0)
+        // Training mode infinite HP & live DPS
+        var trainingDps = snapshot.trainingDps
+        if (mode == GameMode.TRAINING) {
+            fighters[0] = fighters[0]?.let { if (it.hp < it.maxHp * 0.4f) it.copy(hp = it.maxHp) else it }
+            fighters[1] = fighters[1]?.let { if (it.hp < it.maxHp * 0.35f) it.copy(hp = it.maxHp) else it }
+            trainingHitLog.removeAll { elapsed - it.first > 3.0f }
+            val sum = trainingHitLog.sumOf { it.second }
+            trainingDps = (sum / 3.0f).toInt()
+        }
+
+        // Record replay frame every 0.15s
+        replayAccum += dt
+        if (replayAccum >= 0.15f && mode != GameMode.TRAINING && replayFrames.size < 420) {
+            replayAccum = 0f
+            val a = fighters[0]!!
+            val b = fighters[1]!!
+            replayFrames.add(
+                ReplayFrame(
+                    t = elapsed,
+                    p1 = ReplayFighterFrame(a.x, a.y, a.hp, a.maxHp, a.energy, a.facing, a.action),
+                    p2 = ReplayFighterFrame(b.x, b.y, b.hp, b.maxHp, b.energy, b.facing, b.action),
+                    isUltMoment = ultOverlayTimer > 0f,
+                    banner = if (ultOverlayTimer > 0f) ultTitle else ""
+                )
+            )
+        }
+
+        // Mark dead fighters
+        for (s in 0..3) {
+            val f = fighters[s] ?: continue
+            if (f.hp <= 0f && !f.isDead && mode != GameMode.TRAINING) {
+                fighters[s] = f.copy(isDead = true, hp = 0f, action = FighterAction.FALL, vx = -f.facing * 180f, vy = 220f)
+                f.monsterId?.let { monstersDefeatedThisMatch++; defeatedMonsterIds.add(it) }
+                if (s == 0 && isDuoMode && fighters[2]?.isDead == false) isSpectating = true
+            }
+        }
+
         if (ultOverlayTimer <= 0f && bannerText == ultTitle && bannerText.isNotEmpty()) bannerText = ""
 
-        val p1Ko = p1.hp <= 0f
-        val p2Ko = p2.hp <= 0f
-        val timeUp = roundTimer <= 0f
-        if (p1Ko || p2Ko || timeUp) {
-            sfx?.playKo()
-            shake = 18f
-            clearQueues()
-            val p1WonRound = when {
-                p2Ko && !p1Ko -> true
-                p1Ko && !p2Ko -> false
-                else -> p1.hp >= p2.hp
-            }
-            if (p1WonRound) {
-                p1 = p1.copy(roundWins = p1.roundWins + 1)
-                if (p2Ko) p2 = p2.copy(action = FighterAction.FALL, actionTimer = 0f, vy = 220f, vx = -p2.facing * 220f)
-                bannerText = if (p2Ko) "KO!" else "WAKTU HABIS!"
+        // Check Survival / Boss Rush wave transition OR KO!
+        val team0Alive = (fighters[0]?.isDead == false) || (fighters[2]?.isDead == false)
+        val team1Alive = (fighters[1]?.isDead == false) || (fighters[3]?.isDead == false)
+        val timeUp = mode != GameMode.TRAINING && roundTimer <= 0f
+
+        if (mode == GameMode.SURVIVAL && !team1Alive && team0Alive) {
+            // Advance survival wave: heal 15%, KEEP energy & cooldowns!
+            survivalKills++
+            survivalWaveNum++
+            val nextMonster = MonsterCatalog.pickForSurvivalWave(survivalWaveNum)
+            currentP2MonsterId = nextMonster.id
+            defeatedMonsterIds.add(nextMonster.id)
+            val p1 = fighters[0]!!
+            val healedHp = (p1.hp + p1.maxHp * 0.15f).coerceAtMost(p1.maxHp)
+            fighters[0] = p1.copy(hp = healedHp, x = 260f, y = 0f, vx = 0f, vy = 0f)
+            fighters[1] = createFighter(1, 1, nextMonster.mappedCharacterId, nextMonster.id, "", StatUpgrade(), 760f, -1, 0, 0, 0)
+            roundTimer = 90f
+            bannerText = if (survivalWaveNum % 10 == 0) "ELITE! GELOMBANG $survivalWaveNum" else "GELOMBANG $survivalWaveNum"
+            texts.add(FloatingText(nextId++, "+15% HP!", p1.x, 140f, Color(0xFF4ADE80), 1.3f, 1.4f, 1.4f))
+            sfx?.playRoundStart()
+        } else if (mode == GameMode.BOSS_RUSH && !team1Alive && team0Alive) {
+            if (bossRushIdx + 1 < bossRushLineup.size) {
+                bossRushIdx++
+                val nextBoss = bossRushLineup[bossRushIdx]
+                currentP2MonsterId = nextBoss.id
+                defeatedMonsterIds.add(nextBoss.id)
+                val p1 = fighters[0]!!
+                val healedHp = (p1.hp + p1.maxHp * 0.30f).coerceAtMost(p1.maxHp)
+                fighters[0] = p1.copy(hp = healedHp, x = 260f, y = 0f, vx = 0f, vy = 0f)
+                fighters[1] = createFighter(1, 1, nextBoss.mappedCharacterId, nextBoss.id, "", StatUpgrade(), 760f, -1, 0, 0, 0, isBossEncounter = nextBoss.tier == MonsterTier.BOS)
+                eliteBigMoveUsed[1] = false
+                roundTimer = 120f
+                bannerText = "BOS ${bossRushIdx + 1}/8: ${nextBoss.name}"
+                texts.add(FloatingText(nextId++, "+30% HP!", p1.x, 140f, Color(0xFF4ADE80), 1.3f, 1.4f, 1.4f))
+                sfx?.playRoundStart()
             } else {
-                p2 = p2.copy(roundWins = p2.roundWins + 1)
-                if (p1Ko) p1 = p1.copy(action = FighterAction.FALL, actionTimer = 0f, vy = 220f, vx = -p1.facing * 220f)
-                bannerText = if (p1Ko) "KO!" else "WAKTU HABIS!"
+                sfx?.playKo(); clearQueues()
+                fighters[0] = fighters[0]!!.copy(roundWins = 1)
+                bannerText = "BOSS RUSH TAMAT!"
+                phase = RoundPhase.ROUND_END; phaseTimer = 1.4f
+            }
+        } else if (mode != GameMode.TRAINING && (!team0Alive || !team1Alive || timeUp)) {
+            sfx?.playKo(); shake = 18f; clearQueues()
+            val t0Hp = (fighters[0]?.hp ?: 0f) + (fighters[2]?.hp ?: 0f)
+            val t1Hp = (fighters[1]?.hp ?: 0f) + (fighters[3]?.hp ?: 0f)
+            val team0Won = when {
+                !team1Alive && team0Alive -> true
+                !team0Alive && team1Alive -> false
+                else -> t0Hp >= t1Hp
+            }
+            if (team0Won) {
+                fighters[0] = fighters[0]!!.copy(roundWins = fighters[0]!!.roundWins + 1)
+                bannerText = if (!team1Alive) "KO!" else "WAKTU HABIS!"
+            } else {
+                fighters[1] = fighters[1]!!.copy(roundWins = fighters[1]!!.roundWins + 1)
+                bannerText = if (!team0Alive) "KO!" else "WAKTU HABIS!"
             }
             phase = RoundPhase.ROUND_END
-            phaseTimer = 1.6f
+            phaseTimer = 1.5f
         }
 
         snapshot = snapshot.copy(
-            p1 = p1, p2 = p2, roundTimer = roundTimer, roundPhase = phase, phaseTimer = phaseTimer,
+            p1 = fighters[0]!!, p2 = fighters[1]!!, p3 = fighters[2], p4 = fighters[3],
+            isSpectating = isSpectating,
+            survivalWave = survivalWaveNum,
+            survivalKills = survivalKills,
+            bossRushIndex = bossRushIdx,
+            trainingDps = trainingDps,
+            roundTimer = roundTimer, roundPhase = phase, phaseTimer = phaseTimer,
             bannerText = bannerText,
             ultimateOverlayTimer = ultOverlayTimer,
             ultimateOverlayDuration = if (ultOverlayTimer > 0f) snapshot.ultimateOverlayDuration.coerceAtLeast(ultOverlayTimer) else 1.2f,
@@ -910,15 +954,316 @@ class BattleEngine(
             floatingTexts = texts,
             desks = desks
         )
-        return snapshot
+    }
+
+    private fun findNearestEnemySlot(slot: Int, fighters: Array<FighterState?>): Int? {
+        val me = fighters[slot] ?: return null
+        var bestSlot: Int? = null
+        var bestDist = Float.MAX_VALUE
+        for (i in 0..3) {
+            val other = fighters[i] ?: continue
+            if (other.isDead || other.team == me.team) continue
+            val d = abs(other.x - me.x)
+            if (d < bestDist) { bestDist = d; bestSlot = i }
+        }
+        return bestSlot
+    }
+
+    private fun findSplitAggroTarget(slot: Int, fighters: Array<FighterState?>): Int? {
+        val me = fighters[slot] ?: return null
+        // Enemy 2 prefers player's ally (slot 2) if alive to split aggro naturally!
+        val ally = fighters[2]
+        if (ally != null && !ally.isDead && ally.team != me.team) return 2
+        return findNearestEnemySlot(slot, fighters)
+    }
+
+    private fun processPendingQueues(
+        dt: Float, fighters: Array<FighterState?>,
+        particles: MutableList<Particle>, slashes: MutableList<SlashEffect>,
+        texts: MutableList<FloatingText>, bolts: MutableList<LightningBolt>,
+        projectiles: MutableList<ArenaProjectile>, currentShake: Float
+    ): Float {
+        var shake = currentShake
+        if (pendingLightningStrikes > 0) {
+            pendingLightningTimer -= dt
+            if (pendingLightningTimer <= 0f) {
+                pendingLightningTimer = 0.21f; pendingLightningStrikes--
+                val c = fighters.getOrNull(pendingLightningCasterSlot)
+                val tSlot = c?.let { findNearestEnemySlot(it.slot, fighters) }
+                val t = tSlot?.let { fighters[it] }
+                if (c != null && t != null) {
+                    val dmg = (60f * c.damageBonusMult * 0.70f).coerceAtMost(500f)
+                    bolts.add(LightningBolt(t.x + (Random.nextFloat() - 0.5f) * 26f, 0.34f, 0.34f, Random.nextInt(), pendingLightningColor))
+                    fighters[tSlot] = applyDamage(t, dmg, t.facing * -1, true, particles, texts, "⚡ -${dmg.toInt()}", isUltimate = true, maxCap = 500f)
+                    fighters[c.slot] = addComboAndDamage(c, dmg.toInt(), texts)
+                    spawnBurst(particles, t.x, t.y + 40f, pendingLightningColor, 14)
+                    sfx?.playKick(); shake = max(shake, 9f)
+                }
+            }
+        }
+        if (pendingClaws > 0) {
+            pendingClawTimer -= dt
+            if (pendingClawTimer <= 0f) {
+                pendingClawTimer = 0.14f; pendingClaws--
+                val c = fighters.getOrNull(pendingClawCasterSlot)
+                val tSlot = c?.let { findNearestEnemySlot(it.slot, fighters) }
+                val t = tSlot?.let { fighters[it] }
+                if (c != null && t != null) {
+                    slashes.add(SlashEffect(c.x + c.facing * 76f, c.y + 62f, c.facing, c.auraColor, true, false, 0.26f, 0.26f, style = "CLAW", scale = 1.15f))
+                    if (abs(t.x - c.x) < 205f) {
+                        val dmg = 38f * c.damageBonusMult // 3x38 = 114 total (<=120!)
+                        fighters[tSlot] = applyDamage(t, dmg, c.facing, false, particles, texts, "-${dmg.toInt()}", customColor = c.auraColor)
+                        fighters[c.slot] = addComboAndDamage(c, dmg.toInt(), texts)
+                        sfx?.playPunch(); shake = max(shake, 6f)
+                    }
+                }
+            }
+        }
+        if (pendingTenSlashes > 0) {
+            pendingTenSlashTimer -= dt
+            if (pendingTenSlashTimer <= 0f) {
+                pendingTenSlashTimer = 0.08f; pendingTenSlashes--
+                val c = fighters.getOrNull(pendingTenSlashCasterSlot)
+                val tSlot = c?.let { findNearestEnemySlot(it.slot, fighters) }
+                val t = tSlot?.let { fighters[it] }
+                if (c != null && t != null) {
+                    val side = if (pendingTenSlashes % 2 == 0) 1 else -1
+                    val dashX = (t.x - side * 52f).coerceIn(worldMinX, worldMaxX)
+                    slashes.add(SlashEffect(t.x, t.y + 60f, side, c.auraColor, true, true, 0.22f, 0.22f, style = "CROSS", scale = 0.95f))
+                    // 10 * 32 = 320 pre-mult * 0.7 = 224 total scaled!
+                    val dmg = (32f * c.damageBonusMult * 0.70f).coerceAtMost(500f)
+                    fighters[tSlot] = applyDamage(t, dmg, side, pendingTenSlashes == 0, particles, texts, "-${dmg.toInt()}", isUltimate = true, customColor = c.auraColor, maxCap = 500f)
+                    fighters[c.slot] = addComboAndDamage(c.copy(x = dashX, facing = side, spiritLunge = 1f), dmg.toInt(), texts)
+                    sfx?.playPunch(); shake = max(shake, 7f)
+                }
+            }
+        }
+        if (pendingStonePunches > 0) {
+            pendingStonePunchTimer -= dt
+            if (pendingStonePunchTimer <= 0f) {
+                pendingStonePunchTimer = if (pendingStonePunches > 8) 0.06f else 0.09f; pendingStonePunches--
+                val c = fighters.getOrNull(pendingStonePunchCasterSlot)
+                val tSlot = c?.let { findNearestEnemySlot(it.slot, fighters) }
+                val t = tSlot?.let { fighters[it] }
+                if (c != null && t != null) {
+                    slashes.add(SlashEffect(c.x + c.facing * 72f, c.y + 58f, c.facing, c.auraColor, false, false, 0.2f, 0.2f, style = "FIST", scale = 0.85f))
+                    if (abs(t.x - c.x) < 210f) {
+                        val isUlt = pendingStonePunchDmg <= 18f
+                        val scale = if (isUlt) 0.70f else 1.0f
+                        val dmg = (pendingStonePunchDmg * c.damageBonusMult * scale).coerceAtMost(if (isUlt) 500f else 400f)
+                        fighters[tSlot] = applyDamage(t, dmg, c.facing, pendingStonePunches == 0, particles, texts, "-${dmg.toInt()}", isUltimate = isUlt, customColor = c.auraColor)
+                        fighters[c.slot] = addComboAndDamage(c.copy(spiritLunge = 0.9f), dmg.toInt(), texts)
+                        spawnBurst(particles, t.x, t.y + 54f, c.auraColor, 6, isDebris = true)
+                        sfx?.playPunch(); shake = max(shake, 5.5f)
+                    }
+                }
+            }
+        }
+        if (pendingShurikens > 0) {
+            pendingShurikenTimer -= dt
+            if (pendingShurikenTimer <= 0f) {
+                pendingShurikenTimer = 0.09f; pendingShurikens--
+                val c = fighters.getOrNull(pendingShurikenCasterSlot)
+                val tSlot = c?.let { findNearestEnemySlot(it.slot, fighters) }
+                val t = tSlot?.let { fighters[it] }
+                if (c != null && t != null) {
+                    val dir = if (t.x >= c.x) 1f else -1f
+                    // 5 * 24 = 120 total (<=150!)
+                    projectiles.add(ArenaProjectile(nextId++, ProjectileKind.SHURIKEN, c.slot, c.team, c.x + dir * 34f, c.y + 58f, dir * 720f, 0f, 24f * c.damageBonusMult, c.auraColor, 12f, 2.5f))
+                    sfx?.playDash()
+                }
+            }
+        }
+        if (pendingNarutoFlurry > 0) {
+            pendingNarutoFlurryTimer -= dt
+            if (pendingNarutoFlurryTimer <= 0f) {
+                pendingNarutoFlurryTimer = 0.055f; pendingNarutoFlurry--
+                val c = fighters.getOrNull(pendingNarutoFlurryCasterSlot)
+                val tSlot = c?.let { findNearestEnemySlot(it.slot, fighters) }
+                val t = tSlot?.let { fighters[it] }
+                if (c != null && t != null) {
+                    // BAGIAN 1: Naruto Skill 3 = 20 hits, TOTAL MAX 180 pre-mult! (20 * 9 = 180!)
+                    val dmg = (9f * c.damageBonusMult).coerceAtMost(400f)
+                    fighters[tSlot] = applyDamage(t, dmg, c.facing, pendingNarutoFlurry == 0, particles, texts, "-${dmg.toInt()}", customColor = Color(0xFF38BDF8))
+                    fighters[c.slot] = addComboAndDamage(c, dmg.toInt(), texts)
+                    slashes.add(SlashEffect(t.x, t.y + 58f + (Random.nextFloat() - 0.5f) * 32f, c.facing, Color(0xFF38BDF8), false, false, 0.14f, 0.14f, scale = 0.72f))
+                    if (pendingNarutoFlurry % 3 == 0) sfx?.playPunch()
+                }
+            }
+        }
+        return shake
+    }
+
+    private fun updateHazards(
+        dt: Float, fighters: Array<FighterState?>,
+        whirlpools: MutableList<WhirlpoolEffect>, poisonPools: MutableList<PoisonPool>,
+        tornadoes: MutableList<TornadoEffect>, iceWalls: MutableList<IceWallEffect>,
+        clones: MutableList<CloneEntity>, projectiles: MutableList<ArenaProjectile>,
+        particles: MutableList<Particle>, slashes: MutableList<SlashEffect>,
+        texts: MutableList<FloatingText>
+    ): Float {
+        var shake = 0f
+        val wIter = whirlpools.listIterator()
+        while (wIter.hasNext()) {
+            val wp = wIter.next(); val life = wp.life - dt
+            if (life <= 0f) wIter.remove() else {
+                var tick = wp.tickAcc + dt
+                val doTick = tick >= 0.45f
+                if (doTick) tick -= 0.45f
+                val casterMult = fighters.getOrNull(wp.ownerSlot)?.damageBonusMult ?: 1f
+                for (s in 0..3) {
+                    val t = fighters[s] ?: continue
+                    if (t.isDead || t.team == wp.ownerTeam) continue
+                    val pullDir = if (wp.x >= t.x) 1f else -1f
+                    val pulledX = (t.x + pullDir * 130f * dt).coerceIn(worldMinX, worldMaxX)
+                    if (doTick && abs(t.x - wp.x) < 165f) {
+                        val dmg = 34f * casterMult
+                        fighters[s] = applyDamage(t.copy(x = pulledX), dmg, pullDir.toInt(), false, particles, texts, "PUSAR -${dmg.toInt()}", customColor = wp.color)
+                        fighters.getOrNull(wp.ownerSlot)?.let { fighters[wp.ownerSlot] = addComboAndDamage(it, dmg.toInt(), texts) }
+                    } else fighters[s] = t.copy(x = pulledX)
+                }
+                wIter.set(wp.copy(life = life, tickAcc = tick))
+            }
+        }
+        val ppIter = poisonPools.listIterator()
+        while (ppIter.hasNext()) {
+            val pool = ppIter.next(); val life = pool.life - dt
+            if (life <= 0f) ppIter.remove() else {
+                var tick = pool.tickAcc + dt
+                val doTick = tick >= 0.55f
+                if (doTick) tick -= 0.55f
+                val casterMult = fighters.getOrNull(pool.ownerSlot)?.damageBonusMult ?: 1f
+                if (doTick) {
+                    for (s in 0..3) {
+                        val t = fighters[s] ?: continue
+                        if (t.isDead || t.team == pool.ownerTeam) continue
+                        if (abs(t.x - pool.x) < 110f && t.y < 60f) {
+                            val dmg = 18f * casterMult
+                            fighters[s] = applyDamage(t, dmg, t.facing * -1, false, particles, texts, "RACUN -${dmg.toInt()}", customColor = Color(0xFF4ADE80)).copy(poisonTimer = 3.0f)
+                        }
+                    }
+                }
+                ppIter.set(pool.copy(life = life, tickAcc = tick))
+            }
+        }
+        val tIter = tornadoes.listIterator()
+        while (tIter.hasNext()) {
+            val tor = tIter.next(); val life = tor.life - dt; val nx = tor.x + tor.vx * dt
+            if (life <= 0f || nx < 30f || nx > 970f) tIter.remove() else {
+                var tick = tor.tickAcc + dt
+                val doTick = tick >= 0.35f
+                if (doTick) tick -= 0.35f
+                val casterMult = fighters.getOrNull(tor.ownerSlot)?.damageBonusMult ?: 1f
+                if (doTick) {
+                    for (s in 0..3) {
+                        val t = fighters[s] ?: continue
+                        if (t.isDead || t.team == tor.ownerTeam) continue
+                        if (abs(t.x - nx) < 70f) {
+                            val dmg = 18f * casterMult
+                            fighters[s] = applyDamage(t, dmg, if (tor.vx >= 0) 1 else -1, false, particles, texts, "ANGIN -${dmg.toInt()}", customColor = tor.color).copy(vy = 260f)
+                        }
+                    }
+                }
+                tIter.set(tor.copy(x = nx, life = life, tickAcc = tick))
+            }
+        }
+        val iwIter = iceWalls.listIterator()
+        while (iwIter.hasNext()) {
+            val wall = iwIter.next(); val life = wall.life - dt
+            if (life <= 0f) iwIter.remove() else {
+                for (s in 0..3) {
+                    val enemy = fighters[s] ?: continue
+                    if (enemy.isDead || enemy.team == wall.ownerTeam) continue
+                    if (abs(enemy.x - wall.x) < 42f && enemy.y < 95f) {
+                        val push = if (enemy.x >= wall.x) 1 else -1
+                        fighters[s] = applyDamage(enemy.copy(x = (wall.x + push * 52f).coerceIn(worldMinX, worldMaxX), slowTimer = max(enemy.slowTimer, 2.5f)), 24f, push, false, particles, texts, "BEKU -24", customColor = wall.color)
+                    }
+                }
+                iwIter.set(wall.copy(life = life))
+            }
+        }
+        val clIter = clones.listIterator()
+        while (clIter.hasNext()) {
+            val cl = clIter.next(); val life = cl.life - dt
+            if (life <= 0f) clIter.remove() else {
+                val nx = (cl.x + cl.vx * dt).coerceIn(worldMinX, worldMaxX)
+                val ny = max(0f, cl.y + cl.vy * dt)
+                var hitApplied = cl.hitApplied
+                if (!hitApplied) {
+                    val casterMult = fighters.getOrNull(cl.ownerSlot)?.damageBonusMult ?: 1f
+                    for (s in 0..3) {
+                        val t = fighters[s] ?: continue
+                        if (t.isDead || t.team == cl.ownerTeam) continue
+                        if (abs(nx - t.x) < 58f && abs(ny - t.y) < 76f) {
+                            hitApplied = true
+                            val dmg = cl.damage * casterMult
+                            fighters[s] = applyDamage(t, dmg, cl.facing, false, particles, texts, "BUNSHIN -${dmg.toInt()}", customColor = cl.color)
+                            fighters.getOrNull(cl.ownerSlot)?.let { fighters[cl.ownerSlot] = addComboAndDamage(it, dmg.toInt(), texts) }
+                            slashes.add(SlashEffect(t.x, t.y + 56f, cl.facing, cl.color, false, false, 0.2f, 0.2f, scale = 0.85f))
+                            sfx?.playPunch(); break
+                        }
+                    }
+                }
+                clIter.set(cl.copy(x = nx, y = ny, life = life, hitApplied = hitApplied))
+            }
+        }
+        val prIter = projectiles.listIterator()
+        while (prIter.hasNext()) {
+            val pr = prIter.next(); val life = pr.life - dt
+            if (life <= 0f) { prIter.remove(); continue }
+            val caster = fighters.getOrNull(pr.ownerSlot) ?: continue
+            val targetSlot = findNearestEnemySlot(pr.ownerSlot, fighters)
+            val target = targetSlot?.let { fighters[it] }
+            if (pr.orbitTimer > 0f && target != null) {
+                val nextAngle = pr.orbitAngle + dt * 6.5f
+                val ox = caster.x + cos(nextAngle) * 58f
+                val oy = caster.y + 62f + sin(nextAngle) * 30f
+                val nextOrbit = pr.orbitTimer - dt
+                if (nextOrbit <= 0f) {
+                    val dirX = target.x - ox; val dirY = (target.y + 52f) - oy
+                    val len = hypot(dirX, dirY).coerceAtLeast(1f)
+                    val spd = if (pr.kind == ProjectileKind.SHARP_LEAF) 720f else 640f
+                    prIter.set(pr.copy(x = ox, y = oy, vx = dirX / len * spd, vy = dirY / len * spd, orbitTimer = 0f, orbitAngle = nextAngle, life = life))
+                } else prIter.set(pr.copy(x = ox, y = oy, orbitTimer = nextOrbit, orbitAngle = nextAngle, life = life))
+                continue
+            }
+            val nx = pr.x + pr.vx * dt; val ny = pr.y + pr.vy * dt
+            if (iceWalls.any { it.ownerTeam != pr.ownerTeam && abs(nx - it.x) < 28f && ny < 105f }) {
+                spawnBurst(particles, nx, ny, Color(0xFFCCF2FF), 10); prIter.remove(); continue
+            }
+            var hitAny = false
+            for (s in 0..3) {
+                val t = fighters[s] ?: continue
+                if (t.isDead || t.team == pr.ownerTeam) continue
+                if (abs(nx - t.x) < pr.radius + 32f && abs(ny - (t.y + 52f)) < pr.radius + 52f) {
+                    val isUlt = pr.kind == ProjectileKind.RASENSHURIKEN
+                    val res = applyDamage(t, pr.damage, if (pr.vx >= 0) 1 else -1, pr.knockHeavy, particles, texts, "-${pr.damage.toInt()}", isUltimate = isUlt, customColor = pr.color)
+                        .let { if (pr.applySlow) it.copy(slowTimer = max(it.slowTimer, 2.5f)) else it }
+                    fighters[s] = res
+                    fighters[pr.ownerSlot] = addComboAndDamage(fighters[pr.ownerSlot]!!, pr.damage.toInt(), texts)
+                    hitAny = true
+                    shake = max(shake, if (pr.knockHeavy) 9f else 4f)
+                    sfx?.playKick()
+                    if (!pr.pierce) break
+                }
+            }
+            if (hitAny && !pr.pierce) prIter.remove()
+            else if (nx < -60f || nx > 1060f) prIter.remove()
+            else prIter.set(pr.copy(x = nx, y = ny, life = life, phase = pr.phase + dt * 10f))
+        }
+        return shake
     }
 
     private fun addComboAndDamage(attacker: FighterState, dealt: Int, texts: MutableList<FloatingText>): FighterState {
         val nextCombo = attacker.comboCount + 1
+        if (attacker.slot == 0 && mode == GameMode.TRAINING) {
+            trainingHitLog.add(snapshot.elapsedMatchTime to dealt)
+            snapshot = snapshot.copy(trainingLastHitDmg = dealt)
+        }
         when (nextCombo) {
-            5 -> texts.add(FloatingText(nextId++, "BAGUS! 5x", attacker.x, attacker.y + 150f, Color(0xFF6CE5FF), 1.35f, 1.0f, 1.0f))
-            10 -> texts.add(FloatingText(nextId++, "HEBAT! 10x", attacker.x, attacker.y + 155f, GoldCoin, 1.5f, 1.15f, 1.15f))
-            20 -> texts.add(FloatingText(nextId++, "GILA! 20x", attacker.x, attacker.y + 160f, EzaMagentaRift, 1.7f, 1.25f, 1.25f))
+            5 -> texts.add(FloatingText(nextId++, "BAGUS! 5x", attacker.x, attacker.y + 150f, Color(0xFF6CE5FF), 1.3f, 1.0f, 1.0f))
+            10 -> texts.add(FloatingText(nextId++, "HEBAT! 10x", attacker.x, attacker.y + 155f, GoldCoin, 1.45f, 1.15f, 1.15f))
+            20 -> texts.add(FloatingText(nextId++, "GILA! 20x", attacker.x, attacker.y + 160f, EzaMagentaRift, 1.65f, 1.25f, 1.25f))
         }
         return attacker.copy(
             comboCount = nextCombo,
@@ -929,312 +1274,262 @@ class BattleEngine(
 
     private data class SkillResult(val caster: FighterState, val target: FighterState, val shake: Float)
 
+    private fun rollRakaCrit(caster: FighterState, baseDmg: Float, texts: MutableList<FloatingText>): Float {
+        if (caster.characterId == CharacterId.RAKA && Random.nextFloat() < 0.25f) {
+            texts.add(FloatingText(nextId++, "KRITIKAL!", caster.x, caster.y + 165f, GoldCoin, 1.35f, 1.0f, 1.0f))
+            sfx?.playCrit()
+            return (baseDmg * 1.5f).coerceAtMost(400f)
+        }
+        return baseDmg
+    }
+
     private fun triggerSkill(
-        slot: Int,
-        caster: FighterState,
-        target: FighterState,
-        particles: MutableList<Particle>,
-        slashes: MutableList<SlashEffect>,
-        texts: MutableList<FloatingText>,
-        projectiles: MutableList<ArenaProjectile>,
-        beams: MutableList<BeamEffect>,
-        whirlpools: MutableList<WhirlpoolEffect>,
-        poisonPools: MutableList<PoisonPool>,
-        tornadoes: MutableList<TornadoEffect>,
-        iceWalls: MutableList<IceWallEffect>,
-        clones: MutableList<CloneEntity>,
-        cracks: MutableList<GroundCrack>,
-        spikes: MutableList<GroundSpikeEffect>
+        slot: Int, caster: FighterState, target: FighterState,
+        particles: MutableList<Particle>, slashes: MutableList<SlashEffect>,
+        texts: MutableList<FloatingText>, projectiles: MutableList<ArenaProjectile>,
+        beams: MutableList<BeamEffect>, whirlpools: MutableList<WhirlpoolEffect>,
+        poisonPools: MutableList<PoisonPool>, tornadoes: MutableList<TornadoEffect>,
+        iceWalls: MutableList<IceWallEffect>, clones: MutableList<CloneEntity>,
+        cracks: MutableList<GroundCrack>, spikes: MutableList<GroundSpikeEffect>
     ): SkillResult {
         val dir = if (target.x >= caster.x) 1 else -1
         var c = caster.copy(
-            facing = dir,
-            action = FighterAction.SKILL,
-            actionTimer = 0f,
-            actionDuration = 0.44f,
-            skillPhase = SkillPhase.WINDUP,
-            skillSlotActive = slot,
-            skillAnimTimer = 0f,
-            skillAnimDuration = 0.44f,
-            torsoLeanDeg = -18f * dir,
-            spiritLunge = 1.0f,
-            energy = (caster.energy + 8f * caster.energyGainMult).coerceAtMost(100f)
+            facing = dir, action = FighterAction.SKILL, actionTimer = 0f, actionDuration = 0.44f,
+            skillPhase = SkillPhase.WINDUP, skillSlotActive = slot, skillAnimTimer = 0f, skillAnimDuration = 0.44f,
+            torsoLeanDeg = -18f * dir, spiritLunge = 1.0f,
+            energy = (caster.energy + 9f * caster.energyGainMult).coerceAtMost(100f)
         )
         var t = target
         val col = caster.auraColor
         val mult = caster.damageBonusMult
         var shake = 7f
-        val style = slashStyleFor(caster.characterId)
 
         when (caster.characterId) {
-            CharacterId.EZA -> when (slot) {
-                1 -> {
-                    pendingClaws = 3; pendingClawTimer = 0.04f; pendingClawCasterSlot = caster.slot
-                    texts.add(FloatingText(nextId++, "CAKAR BAYANGAN!", c.x, c.y + 132f, col, 1.05f))
-                    sfx?.playDash()
-                }
+            CharacterId.EZA, CharacterId.BAYANGAN_EZA -> when (slot) {
+                1 -> { pendingClaws = 3; pendingClawTimer = 0.04f; pendingClawCasterSlot = caster.slot; texts.add(FloatingText(nextId++, "CAKAR BAYANGAN!", c.x, c.y + 132f, col, 1.05f)); sfx?.playDash() }
                 2 -> {
                     val behindX = (t.x - t.facing * 92f).coerceIn(worldMinX, worldMaxX)
-                    spawnBurst(particles, c.x, c.y + 52f, col, 18)
                     c = c.copy(x = behindX, facing = if (t.x >= behindX) 1 else -1, ghostPositions = listOf(c.x to c.y))
-                    if (abs(t.x - behindX) < 170f) t = t.copy(slowTimer = 2.0f)
-                    spawnBurst(particles, behindX, c.y + 52f, col, 18)
-                    texts.add(FloatingText(nextId++, "LANGKAH BAYANGAN!", c.x, c.y + 132f, col, 1.05f))
-                    sfx?.playDash()
+                    if (abs(t.x - behindX) < 170f) t = t.copy(slowTimer = max(t.slowTimer, 2.2f))
+                    spawnBurst(particles, behindX, c.y + 52f, col, 16)
+                    texts.add(FloatingText(nextId++, "LANGKAH BAYANGAN!", c.x, c.y + 132f, col, 1.05f)); sfx?.playDash()
                 }
                 3 -> {
-                    repeat(3) { i ->
-                        projectiles.add(ArenaProjectile(nextId++, ProjectileKind.SPIRIT_ORB, c.slot, c.x, c.y + 62f, 0f, 0f, 55f * mult, col, 13f, 4.0f, orbitTimer = 0.5f + i * 0.26f, orbitAngle = i * 2.09f))
-                    }
-                    texts.add(FloatingText(nextId++, "BOLA ROH!", c.x, c.y + 132f, col, 1.05f))
-                    sfx?.playItem()
+                    // 3 * 52 = 156 total (<=180!)
+                    repeat(3) { i -> projectiles.add(ArenaProjectile(nextId++, ProjectileKind.SPIRIT_ORB, c.slot, c.team, c.x, c.y + 62f, 0f, 0f, 52f * mult, col, 13f, 4.0f, orbitTimer = 0.5f + i * 0.26f, orbitAngle = i * 2.09f)) }
+                    texts.add(FloatingText(nextId++, "BOLA ROH!", c.x, c.y + 132f, col, 1.05f)); sfx?.playItem()
                 }
             }
             CharacterId.RAKA -> when (slot) {
                 1 -> {
-                    beams.add(BeamEffect(c.x + dir * 24f, c.y + 64f, c.x + dir * 255f, c.y + 64f, col, 42f, 0.36f, 0.36f))
-                    spawnBurst(particles, c.x + dir * 135f, c.y + 64f, col, 24)
+                    beams.add(BeamEffect(c.x + dir * 24f, c.y + 64f, c.x + dir * 255f, c.y + 64f, col, 40f, 0.36f, 0.36f))
                     if ((t.x - c.x) * dir in -10f..265f) {
-                        val dmg = 110f * mult
-                        t = applyDamage(t, dmg, dir, true, particles, texts, "-${dmg.toInt()}", customColor = GoldCoin).copy(burnTimer = 2.5f)
-                        c = addComboAndDamage(c, dmg.toInt(), texts)
+                        val dmg = 100f * mult
+                        t = applyDamage(t, dmg, dir, true, particles, texts, "-${dmg.toInt()}", customColor = RakaFlame).copy(burnTimer = 5.0f, burnTickAcc = 0f)
+                        c = addComboAndDamage(c, dmg.toInt(), texts); sfx?.playBurn()
                     }
                     sfx?.playKick()
                 }
                 2 -> {
-                    c = c.copy(vy = 340f)
-                    cracks.add(GroundCrack(c.x, 2.0f, 2.0f, col))
-                    beams.add(BeamEffect(c.x - 195f, 18f, c.x + 195f, 18f, col, 28f, 0.4f, 0.4f))
-                    spawnBurst(particles, c.x, 20f, col, 30, isDebris = true)
+                    c = c.copy(vy = 320f); cracks.add(GroundCrack(c.x, 2.0f, 2.0f, col))
                     if (abs(t.x - c.x) < 210f) {
-                        val dmg = 125f * mult
-                        t = applyDamage(t, dmg, dir, true, particles, texts, "-${dmg.toInt()}", customColor = GoldCoin)
+                        val dmg = 128f * mult
+                        t = applyDamage(t, dmg, dir, true, particles, texts, "-${dmg.toInt()}", customColor = RakaFlame).copy(burnTimer = 5.0f, burnTickAcc = 0f)
                         c = addComboAndDamage(c, dmg.toInt(), texts)
                     }
-                    shake = 11f
-                    sfx?.playKo()
+                    shake = 10f; sfx?.playKo()
                 }
                 3 -> {
-                    c = c.copy(fireShieldTimer = 3.5f, fireShieldTickAcc = 0f)
-                    spawnBurst(particles, c.x, c.y + 52f, col, 24)
-                    texts.add(FloatingText(nextId++, "PERISAI API!", c.x, c.y + 132f, col, 1.05f))
-                    sfx?.playItem()
+                    c = c.copy(fireShieldTimer = 4.0f, fireShieldTickAcc = 0f)
+                    if (abs(t.x - c.x) < 190f) {
+                        val dmg = rollRakaCrit(c, 130f * mult, texts)
+                        t = applyDamage(t, dmg, dir, true, particles, texts, "-${dmg.toInt()}", customColor = GoldCoin).copy(burnTimer = 5.0f, burnTickAcc = 0f)
+                        c = addComboAndDamage(c, dmg.toInt(), texts)
+                    }
+                    texts.add(FloatingText(nextId++, "PERISAI API!", c.x, c.y + 132f, col, 1.05f)); sfx?.playBurn()
                 }
             }
             CharacterId.SINTA -> when (slot) {
                 1 -> {
-                    repeat(3) { i ->
-                        projectiles.add(ArenaProjectile(nextId++, ProjectileKind.WATER_ARROW, c.slot, c.x + dir * (28f + i * 26f), c.y + 58f + (i - 1) * 14f, dir * 700f, 0f, 52f * mult, col, 13f, 2.5f, pierce = true, applySlow = true))
-                    }
-                    texts.add(FloatingText(nextId++, "PANAH AIR!", c.x, c.y + 132f, col, 1.05f))
-                    sfx?.playDash()
+                    // 3 * 36 = 108 total (<=120!)
+                    repeat(3) { i -> projectiles.add(ArenaProjectile(nextId++, ProjectileKind.WATER_ARROW, c.slot, c.team, c.x + dir * (28f + i * 26f), c.y + 58f + (i - 1) * 14f, dir * 680f, 0f, 36f * mult, col, 13f, 2.5f, pierce = true, applySlow = true)) }
+                    texts.add(FloatingText(nextId++, "PANAH AIR!", c.x, c.y + 132f, col, 1.05f)); sfx?.playDash()
                 }
                 2 -> {
-                    whirlpools.add(WhirlpoolEffect(t.x, col, c.slot, 1.5f, 1.5f))
-                    texts.add(FloatingText(nextId++, "PUSARAN AIR!", t.x, 145f, col, 1.1f))
-                    sfx?.playItem()
+                    whirlpools.add(WhirlpoolEffect(t.x, col, c.slot, c.team, 1.5f, 1.5f))
+                    texts.add(FloatingText(nextId++, "PUSARAN AIR!", t.x, 145f, col, 1.1f)); sfx?.playItem()
                 }
                 3 -> {
-                    c = c.copy(hp = (c.hp + 160f).coerceAtMost(c.maxHp), rainHealTimer = 1.6f)
-                    texts.add(FloatingText(nextId++, "+160 HP!", c.x, c.y + 132f, SintaCyan, 1.25f))
-                    repeat(20) { particles.add(Particle(c.x + (Random.nextFloat() - 0.5f) * 90f, c.y + 150f + Random.nextFloat() * 60f, 0f, -240f, col, 5f, 0.7f, 0.7f)) }
-                    sfx?.playItem()
+                    // BAGIAN 1: NO heal on Sinta S3! Pure water burst damage + knockback!
+                    beams.add(BeamEffect(c.x + dir * 20f, c.y + 60f, c.x + dir * 320f, c.y + 60f, SintaCyan, 48f, 0.42f, 0.42f))
+                    if ((t.x - c.x) * dir in -10f..330f) {
+                        val dmg = 148f * mult
+                        t = applyDamage(t, dmg, dir, true, particles, texts, "ARUS -${dmg.toInt()}", customColor = SintaCyan).copy(vx = dir * 520f, slowTimer = 2.0f)
+                        c = addComboAndDamage(c, dmg.toInt(), texts)
+                    }
+                    texts.add(FloatingText(nextId++, "GELOMBANG ARUS!", c.x, c.y + 132f, SintaCyan, 1.1f)); sfx?.playKick()
                 }
             }
             CharacterId.BIMO -> when (slot) {
                 1 -> {
-                    val nx = (c.x + dir * 155f).coerceIn(worldMinX, worldMaxX)
-                    spawnBurst(particles, c.x, c.y + 40f, col, 16, isLeaf = true)
-                    c = c.copy(x = nx, vx = dir * 260f)
+                    val nx = (c.x + dir * 150f).coerceIn(worldMinX, worldMaxX)
+                    c = c.copy(x = nx, vx = dir * 240f)
                     if (abs(t.x - nx) < 126f) {
-                        val dmg = 125f * mult
+                        val dmg = 104f * mult
                         t = applyDamage(t, dmg, dir, true, particles, texts, "-${dmg.toInt()}", customColor = GoldCoin)
                         c = addComboAndDamage(c, dmg.toInt(), texts)
                     }
                     sfx?.playKick(); shake = 9f
                 }
                 2 -> {
-                    val dmg = 70f * mult
-                    t = applyDamage(t, dmg, dir, false, particles, texts, "IKAT -${dmg.toInt()}", customColor = col).copy(rootTimer = 1.8f)
+                    // BAGIAN 1: Bimo root 1.5s (can't move, CAN use skills!)
+                    val dmg = 110f * mult
+                    t = applyDamage(t, dmg, dir, false, particles, texts, "AKAR -${dmg.toInt()}", customColor = col).copy(rootTimer = 1.5f)
                     c = addComboAndDamage(c, dmg.toInt(), texts)
-                    spikes.add(GroundSpikeEffect(nextId++, t.x, col, "ROOT", 1.8f, 1.8f))
-                    cracks.add(GroundCrack(t.x, 1.8f, 1.8f, col))
-                    sfx?.playPunch()
+                    spikes.add(GroundSpikeEffect(nextId++, t.x, col, "ROOT", 1.5f, 1.5f))
+                    sfx?.playRoot()
                 }
                 3 -> {
-                    repeat(5) { i ->
-                        projectiles.add(ArenaProjectile(nextId++, ProjectileKind.SHARP_LEAF, c.slot, c.x, c.y + 62f, 0f, 0f, 44f * mult, col, 11f, 4.0f, orbitTimer = 0.42f + i * 0.15f, orbitAngle = i * 1.25f))
-                    }
-                    texts.add(FloatingText(nextId++, "DAUN TAJAM!", c.x, c.y + 132f, col, 1.05f))
-                    sfx?.playDash()
+                    // BAGIAN 1: Bimo 200 HP brown shield bar (8s) + capped sharp leaves (5 * 24 = 120!)
+                    c = c.copy(bimoShieldHp = 200f, bimoShieldMaxHp = 200f, bimoShieldTimer = 8.0f)
+                    repeat(5) { i -> projectiles.add(ArenaProjectile(nextId++, ProjectileKind.SHARP_LEAF, c.slot, c.team, c.x, c.y + 62f, 0f, 0f, 24f * mult, col, 11f, 4.0f, orbitTimer = 0.42f + i * 0.15f, orbitAngle = i * 1.25f)) }
+                    texts.add(FloatingText(nextId++, "PERISAI 200 HP!", c.x, c.y + 138f, Color(0xFFB45309), 1.15f)); sfx?.playRoot()
                 }
             }
             CharacterId.DEWI -> when (slot) {
                 1 -> {
                     val endX = if (dir == 1) 990f else 10f
-                    beams.add(BeamEffect(c.x + dir * 24f, c.y + 64f, endX, c.y + 64f, col, 30f, 0.36f, 0.36f))
+                    beams.add(BeamEffect(c.x + dir * 24f, c.y + 64f, endX, c.y + 64f, col, 28f, 0.36f, 0.36f))
                     if ((t.x - c.x) * dir > -10f && abs(t.y - c.y) < 120f) {
-                        val dmg = 140f * mult
+                        val dmg = 110f * mult
                         t = applyDamage(t, dmg, dir, true, particles, texts, "⚡ -${dmg.toInt()}", customColor = GoldCoin)
                         c = addComboAndDamage(c, dmg.toInt(), texts)
                     }
-                    shake = 10f; sfx?.playKick()
+                    shake = 9f; sfx?.playKick()
                 }
                 2 -> {
                     val passX = (t.x + dir * 98f).coerceIn(worldMinX, worldMaxX)
                     beams.add(BeamEffect(c.x, c.y + 52f, passX, c.y + 52f, col, 20f, 0.32f, 0.32f))
                     c = c.copy(x = passX, facing = -dir)
-                    val dmg = 105f * mult
+                    val dmg = 120f * mult
                     t = applyDamage(t, dmg, dir, true, particles, texts, "-${dmg.toInt()}", customColor = GoldCoin).copy(slowTimer = 1.6f)
-                    c = addComboAndDamage(c, dmg.toInt(), texts)
-                    spawnBurst(particles, passX, c.y + 52f, col, 18)
-                    sfx?.playDash()
+                    c = addComboAndDamage(c, dmg.toInt(), texts); sfx?.playDash()
                 }
                 3 -> {
-                    projectiles.add(ArenaProjectile(nextId++, ProjectileKind.LIGHTNING_ORB, c.slot, c.x + dir * 42f, c.y + 58f, dir * 300f, 0f, 165f * mult, col, 32f, 4.0f, knockHeavy = true))
-                    texts.add(FloatingText(nextId++, "BOLA PETIR!", c.x, c.y + 132f, col, 1.1f))
-                    sfx?.playItem()
+                    projectiles.add(ArenaProjectile(nextId++, ProjectileKind.LIGHTNING_ORB, c.slot, c.team, c.x + dir * 42f, c.y + 58f, dir * 320f, 0f, 160f * mult, col, 30f, 4.0f, knockHeavy = true))
+                    texts.add(FloatingText(nextId++, "BOLA PETIR!", c.x, c.y + 132f, col, 1.1f)); sfx?.playItem()
                 }
             }
             CharacterId.TANIA -> when (slot) {
                 1 -> {
-                    beams.add(BeamEffect(c.x + dir * 24f, c.y + 58f, c.x + dir * 290f, c.y + 52f, Color(0xFF42E85E), 22f, 0.38f, 0.38f, isWhip = true))
-                    if ((t.x - c.x) * dir in -10f..300f) {
-                        val dmg = 100f * mult
+                    beams.add(BeamEffect(c.x + dir * 24f, c.y + 58f, c.x + dir * 285f, c.y + 52f, Color(0xFF42E85E), 22f, 0.38f, 0.38f, isWhip = true))
+                    if ((t.x - c.x) * dir in -10f..295f) {
+                        val dmg = 95f * mult
                         t = applyDamage(t, dmg, dir, false, particles, texts, "CAMBUK -${dmg.toInt()}", customColor = Color(0xFF4ADE80)).copy(poisonTimer = 3.5f, slowTimer = 2.0f)
                         c = addComboAndDamage(c, dmg.toInt(), texts)
                     }
                     sfx?.playDash()
                 }
-                2 -> {
-                    poisonPools.add(PoisonPool(nextId++, t.x, c.slot, Color(0xFF22C55E), 3.6f, 3.6f))
-                    texts.add(FloatingText(nextId++, "GENANGAN RACUN!", t.x, 145f, Color(0xFF4ADE80), 1.05f))
-                    sfx?.playItem()
-                }
+                2 -> { poisonPools.add(PoisonPool(nextId++, t.x, c.slot, c.team, Color(0xFF22C55E), 3.6f, 3.6f)); texts.add(FloatingText(nextId++, "GENANGAN RACUN!", t.x, 145f, Color(0xFF4ADE80), 1.05f)); sfx?.playItem() }
                 3 -> {
                     val lungeX = (t.x - dir * 68f).coerceIn(worldMinX, worldMaxX)
                     c = c.copy(x = lungeX, spiritLunge = 1f)
-                    slashes.add(SlashEffect(t.x, t.y + 62f, dir, Color(0xFFAA4BFF), true, false, 0.32f, 0.32f, style = "CLAW", scale = 1.2f))
-                    val dmg = 150f * mult
+                    val dmg = 148f * mult
                     t = applyDamage(t, dmg, dir, true, particles, texts, "GIGIT -${dmg.toInt()}", customColor = Color(0xFF86EFAC)).copy(poisonTimer = 4.0f)
-                    c = addComboAndDamage(c, dmg.toInt(), texts)
-                    shake = 10f; sfx?.playKick()
+                    c = addComboAndDamage(c, dmg.toInt(), texts); shake = 9f; sfx?.playKick()
                 }
             }
             CharacterId.GILANG -> when (slot) {
-                1 -> {
-                    projectiles.add(ArenaProjectile(nextId++, ProjectileKind.WIND_CLAW, c.slot, c.x + dir * 32f, c.y + 56f, dir * 740f, 0f, 95f * mult, col, 22f, 2.5f, pierce = true))
-                    texts.add(FloatingText(nextId++, "CAKAR ANGIN!", c.x, c.y + 132f, col, 1.05f))
-                    sfx?.playDash()
-                }
-                2 -> {
-                    tornadoes.add(TornadoEffect(nextId++, c.x + dir * 60f, dir * 210f, c.slot, col, 2.8f, 2.8f))
-                    texts.add(FloatingText(nextId++, "TORNADO!", c.x, c.y + 132f, col, 1.1f))
-                    sfx?.playDash()
-                }
+                1 -> { projectiles.add(ArenaProjectile(nextId++, ProjectileKind.WIND_CLAW, c.slot, c.team, c.x + dir * 32f, c.y + 56f, dir * 740f, 0f, 96f * mult, col, 22f, 2.5f, pierce = true)); sfx?.playDash() }
+                2 -> { tornadoes.add(TornadoEffect(nextId++, c.x + dir * 60f, dir * 210f, c.slot, c.team, col, 2.8f, 2.8f)); texts.add(FloatingText(nextId++, "TORNADO!", c.x, c.y + 132f, col, 1.1f)); sfx?.playDash() }
                 3 -> {
                     val nx = (t.x - dir * 56f).coerceIn(worldMinX, worldMaxX)
                     c = c.copy(x = nx, vy = 320f, spiritLunge = 1f)
-                    slashes.add(SlashEffect(t.x, t.y + 64f, dir, col, true, false, 0.3f, 0.3f, style = "CLAW", scale = 1.3f))
-                    val dmg = 145f * mult
+                    val dmg = 152f * mult
                     t = applyDamage(t, dmg, dir, true, particles, texts, "-${dmg.toInt()}", customColor = GoldCoin)
-                    c = addComboAndDamage(c, dmg.toInt(), texts)
-                    shake = 10f; sfx?.playKick()
+                    c = addComboAndDamage(c, dmg.toInt(), texts); shake = 9f; sfx?.playKick()
                 }
             }
             CharacterId.NADIA -> when (slot) {
                 1 -> {
-                    repeat(3) { i ->
-                        projectiles.add(ArenaProjectile(nextId++, ProjectileKind.ICE_WAVE, c.slot, c.x + dir * (28f + i * 24f), c.y + 56f + (i - 1) * 18f, dir * 660f, (i - 1) * 35f, 52f * mult, col, 16f, 2.4f, applySlow = true))
-                    }
-                    texts.add(FloatingText(nextId++, "KIPAS BEKU!", c.x, c.y + 132f, col, 1.05f))
-                    sfx?.playDash()
+                    // 3 * 36 = 108 total + ice floor slow 50%!
+                    repeat(3) { i -> projectiles.add(ArenaProjectile(nextId++, ProjectileKind.ICE_WAVE, c.slot, c.team, c.x + dir * (28f + i * 24f), c.y + 56f + (i - 1) * 18f, dir * 660f, (i - 1) * 35f, 36f * mult, col, 16f, 2.4f, applySlow = true)) }
+                    texts.add(FloatingText(nextId++, "KIPAS BEKU!", c.x, c.y + 132f, col, 1.05f)); sfx?.playFreeze()
                 }
                 2 -> {
-                    c = c.copy(vy = 360f)
-                    spikes.add(GroundSpikeEffect(nextId++, t.x, col, "ICE", 1.4f, 1.4f))
-                    repeat(18) { particles.add(Particle(t.x + (Random.nextFloat() - 0.5f) * 120f, 180f + Random.nextFloat() * 80f, (Random.nextFloat() - 0.5f) * 40f, -260f, Color.White, 6f, 0.8f, 0.8f, isSnow = true)) }
+                    spikes.add(GroundSpikeEffect(nextId++, t.x, col, "ICE", 1.8f, 1.8f))
+                    repeat(18) { particles.add(Particle(t.x + (Random.nextFloat() - 0.5f) * 120f, 180f + Random.nextFloat() * 80f, 0f, -260f, Color.White, 6f, 0.8f, 0.8f, isSnow = true)) }
                     if (abs(t.x - c.x) < 420f) {
-                        val dmg = 110f * mult
-                        t = applyDamage(t, dmg, dir, false, particles, texts, "BEKU -${dmg.toInt()}", customColor = Color(0xFFCCF2FF)).copy(rootTimer = 1.4f, slowTimer = 2.5f)
+                        val dmg = 128f * mult
+                        t = applyDamage(t, dmg, dir, false, particles, texts, "ES -${dmg.toInt()}", customColor = Color(0xFFCCF2FF)).copy(slowTimer = 3.5f)
                         c = addComboAndDamage(c, dmg.toInt(), texts)
                     }
-                    sfx?.playKick()
+                    sfx?.playFreeze()
                 }
                 3 -> {
+                    // BAGIAN 1: Beku Total freezes 2.0s (no move, no skill!) + Ice Wall!
                     val wx = (c.x + dir * 92f).coerceIn(worldMinX, worldMaxX)
-                    iceWalls.add(IceWallEffect(nextId++, wx, c.slot, col, 4.0f, 4.0f))
-                    texts.add(FloatingText(nextId++, "DINDING ES!", wx, 135f, col, 1.1f))
-                    sfx?.playItem()
+                    iceWalls.add(IceWallEffect(nextId++, wx, c.slot, c.team, col, 3.8f, 3.8f))
+                    if (abs(t.x - c.x) < 420f) {
+                        val dmg = 135f * mult
+                        t = applyDamage(t, dmg, dir, false, particles, texts, "BEKU TOTAL!", customColor = Color(0xFFE0F7FF)).copy(freezeTimer = 2.0f, slowTimer = 4.0f, vx = 0f)
+                        c = addComboAndDamage(c, dmg.toInt(), texts)
+                    }
+                    sfx?.playFreeze()
                 }
             }
             CharacterId.FAJAR -> when (slot) {
-                1 -> {
-                    projectiles.add(ArenaProjectile(nextId++, ProjectileKind.LIGHT_SLASH, c.slot, c.x + dir * 36f, c.y + 58f, dir * 720f, 0f, 110f * mult, col, 28f, 2.5f, pierce = true))
-                    texts.add(FloatingText(nextId++, "TEBASAN CAHAYA!", c.x, c.y + 132f, col, 1.05f))
-                    sfx?.playDash()
-                }
-                2 -> {
-                    c = c.copy(lightShieldTimer = 3.5f)
-                    spawnBurst(particles, c.x, c.y + 56f, GoldCoin, 20)
-                    texts.add(FloatingText(nextId++, "PERISAI CAHAYA!", c.x, c.y + 132f, GoldCoin, 1.1f))
-                    sfx?.playItem()
-                }
+                1 -> { projectiles.add(ArenaProjectile(nextId++, ProjectileKind.LIGHT_SLASH, c.slot, c.team, c.x + dir * 36f, c.y + 58f, dir * 720f, 0f, 108f * mult, col, 28f, 2.5f, pierce = true)); sfx?.playDash() }
+                2 -> { c = c.copy(lightShieldTimer = 3.5f); texts.add(FloatingText(nextId++, "PERISAI CAHAYA!", c.x, c.y + 132f, GoldCoin, 1.1f)); sfx?.playItem() }
                 3 -> {
                     val nx = (t.x - dir * 58f).coerceIn(worldMinX, worldMaxX)
                     c = c.copy(x = nx, vy = 320f, spiritLunge = 1f)
-                    slashes.add(SlashEffect(t.x, t.y + 62f, dir, GoldCoin, true, false, 0.34f, 0.34f, style = "SWORD", scale = 1.35f))
-                    val dmg = 148f * mult
+                    val dmg = 152f * mult
                     t = applyDamage(t, dmg, dir, true, particles, texts, "-${dmg.toInt()}", customColor = GoldCoin)
-                    c = addComboAndDamage(c, dmg.toInt(), texts)
-                    shake = 10f; sfx?.playKick()
+                    c = addComboAndDamage(c, dmg.toInt(), texts); shake = 9f; sfx?.playKick()
                 }
             }
             CharacterId.KIAN -> when (slot) {
                 1 -> {
-                    pendingStonePunches = 6; pendingStonePunchTimer = 0.04f; pendingStonePunchCasterSlot = caster.slot; pendingStonePunchDmg = 28f
-                    texts.add(FloatingText(nextId++, "TINJU BERUNTUN!", c.x, c.y + 132f, col, 1.05f))
-                    sfx?.playPunch()
+                    // 6 * 18 = 108 total (<=120!)
+                    pendingStonePunches = 6; pendingStonePunchTimer = 0.04f; pendingStonePunchCasterSlot = caster.slot; pendingStonePunchDmg = 18f
+                    texts.add(FloatingText(nextId++, "TINJU BERUNTUN!", c.x, c.y + 132f, col, 1.05f)); sfx?.playPunch()
                 }
                 2 -> {
                     spikes.add(GroundSpikeEffect(nextId++, c.x + dir * 105f, col, "ROCK", 1.2f, 1.2f))
                     cracks.add(GroundCrack(c.x + dir * 105f, 2.0f, 2.0f, col))
-                    spawnBurst(particles, c.x + dir * 105f, 20f, col, 22, isDebris = true)
-                    if (abs(t.x - (c.x + dir * 105f)) < 145f) {
-                        val dmg = 130f * mult
-                        t = applyDamage(t, dmg, dir, true, particles, texts, "-${dmg.toInt()}", customColor = GoldCoin).copy(vy = 420f)
+                    if (abs(t.x - (c.x + dir * 105f)) < 150f) {
+                        val dmg = 135f * mult
+                        t = applyDamage(t, dmg, dir, true, particles, texts, "-${dmg.toInt()}", customColor = GoldCoin).copy(vy = 380f)
                         c = addComboAndDamage(c, dmg.toInt(), texts)
                     }
-                    shake = 11f; sfx?.playKo()
+                    shake = 10f; sfx?.playKo()
                 }
                 3 -> {
-                    slashes.add(SlashEffect(c.x + dir * 68f, c.y + 72f, dir, col, true, false, 0.32f, 0.32f, style = "FIST", scale = 1.2f))
-                    if (abs(t.x - c.x) < 180f) {
-                        val dmg = 155f * mult
-                        t = applyDamage(t, dmg, dir, true, particles, texts, "UPPERCUT -${dmg.toInt()}", customColor = GoldCoin).copy(vy = 540f)
+                    // BAGIAN 1: Kian Skill 3 = 180 pre-mult + Super Armor -50% dmg taken!
+                    c = c.copy(armorTimer = 2.0f)
+                    slashes.add(SlashEffect(c.x + dir * 68f, c.y + 72f, dir, col, true, false, 0.32f, 0.32f, style = "FIST", scale = 1.25f))
+                    if (abs(t.x - c.x) < 185f) {
+                        val dmg = 180f * mult
+                        t = applyDamage(t, dmg, dir, true, particles, texts, "UPPERCUT -${dmg.toInt()}", customColor = GoldCoin).copy(vy = 480f)
                         c = addComboAndDamage(c, dmg.toInt(), texts)
                     }
                     shake = 12f; sfx?.playKick()
                 }
             }
             CharacterId.NARUTO -> when (slot) {
-                1 -> {
-                    projectiles.add(ArenaProjectile(nextId++, ProjectileKind.RASENGAN, c.slot, c.x + dir * 38f, c.y + 56f, dir * 590f, 0f, 115f * mult, Color(0xFF38BDF8), 24f, 2.8f, knockHeavy = true))
-                    texts.add(FloatingText(nextId++, "RASENGAN!", c.x, c.y + 132f, Color(0xFF38BDF8), 1.15f))
-                    sfx?.playDash()
-                }
+                1 -> { projectiles.add(ArenaProjectile(nextId++, ProjectileKind.RASENGAN, c.slot, c.team, c.x + dir * 38f, c.y + 56f, dir * 590f, 0f, 108f * mult, Color(0xFF38BDF8), 24f, 2.8f, knockHeavy = true)); sfx?.playDash() }
                 2 -> {
-                    // Kage Bunshin: 3 attacking clones from left, right, and above!
-                    clones.add(CloneEntity(nextId++, (t.x - 140f).coerceIn(worldMinX, worldMaxX), 0f, 380f, 0f, 1, c.slot, Color(0xFFFF6D00), 1.1f, 1.1f, isNaruto = true))
-                    clones.add(CloneEntity(nextId++, (t.x + 140f).coerceIn(worldMinX, worldMaxX), 0f, -380f, 0f, -1, c.slot, Color(0xFFFF6D00), 1.1f, 1.1f, isNaruto = true))
-                    clones.add(CloneEntity(nextId++, t.x, 220f, 0f, -340f, dir, c.slot, Color(0xFFFF6D00), 1.1f, 1.1f, isNaruto = true))
-                    texts.add(FloatingText(nextId++, "KAGE BUNSHIN!", c.x, c.y + 138f, GoldCoin, 1.15f))
-                    sfx?.playItem()
+                    // 3 * 40 = 120 total (<=150!)
+                    clones.add(CloneEntity(nextId++, (t.x - 140f).coerceIn(worldMinX, worldMaxX), 0f, 380f, 0f, 1, c.slot, c.team, Color(0xFFFF6D00), 1.1f, 1.1f, isNaruto = true, damage = 40f))
+                    clones.add(CloneEntity(nextId++, (t.x + 140f).coerceIn(worldMinX, worldMaxX), 0f, -380f, 0f, -1, c.slot, c.team, Color(0xFFFF6D00), 1.1f, 1.1f, isNaruto = true, damage = 40f))
+                    clones.add(CloneEntity(nextId++, t.x, 220f, 0f, -340f, dir, c.slot, c.team, Color(0xFFFF6D00), 1.1f, 1.1f, isNaruto = true, damage = 40f))
+                    texts.add(FloatingText(nextId++, "KAGE BUNSHIN!", c.x, c.y + 138f, GoldCoin, 1.15f)); sfx?.playItem()
                 }
                 3 -> {
-                    projectiles.add(ArenaProjectile(nextId++, ProjectileKind.GIANT_SHURIKEN, c.slot, c.x + dir * 40f, c.y + 58f, dir * 610f, 0f, 155f * mult, Color(0xFF38BDF8), 28f, 3.2f, pierce = true, knockHeavy = true))
-                    texts.add(FloatingText(nextId++, "SHURIKEN RAKSASA!", c.x, c.y + 132f, Color(0xFF38BDF8), 1.1f))
-                    sfx?.playKick()
+                    // BAGIAN 1: Naruto Skill 3 = 20 hits TOTAL MAX 180 pre-mult!
+                    pendingNarutoFlurry = 20; pendingNarutoFlurryTimer = 0.04f; pendingNarutoFlurryCasterSlot = caster.slot
+                    texts.add(FloatingText(nextId++, "SHURIKEN x20!", c.x, c.y + 132f, Color(0xFF38BDF8), 1.15f)); sfx?.playKick()
                 }
             }
             CharacterId.SASUKE -> when (slot) {
@@ -1242,93 +1537,106 @@ class BattleEngine(
                     val passX = (t.x + dir * 88f).coerceIn(worldMinX, worldMaxX)
                     beams.add(BeamEffect(c.x, c.y + 54f, passX, c.y + 54f, Color(0xFF38BDF8), 22f, 0.34f, 0.34f))
                     c = c.copy(x = passX, facing = -dir)
-                    val dmg = 120f * mult
+                    val dmg = 110f * mult
                     t = applyDamage(t, dmg, dir, true, particles, texts, "CHIDORI -${dmg.toInt()}", customColor = Color(0xFF60A5FA))
-                    c = addComboAndDamage(c, dmg.toInt(), texts)
-                    spawnBurst(particles, t.x, t.y + 56f, Color(0xFF38BDF8), 24)
-                    shake = 10f; sfx?.playKick()
+                    c = addComboAndDamage(c, dmg.toInt(), texts); shake = 9f; sfx?.playKick()
                 }
                 2 -> {
-                    val dmg = 90f * mult
-                    t = applyDamage(t, dmg, dir, false, particles, texts, "AMATERASU!", customColor = Color(0xFFC084FC)).copy(burnTimer = 4.0f, amaterasuBurn = true)
-                    c = addComboAndDamage(c, dmg.toInt(), texts)
-                    spawnBurst(particles, t.x, t.y + 42f, Color(0xFF1F0938), 26)
-                    sfx?.playItem()
+                    val dmg = 100f * mult
+                    t = applyDamage(t, dmg, dir, false, particles, texts, "AMATERASU!", customColor = Color(0xFFC084FC)).copy(burnTimer = 5.0f, amaterasuBurn = true)
+                    c = addComboAndDamage(c, dmg.toInt(), texts); sfx?.playBurn()
                 }
                 3 -> {
                     val behindX = (t.x - t.facing * 72f).coerceIn(worldMinX, worldMaxX)
-                    spawnBurst(particles, c.x, c.y + 52f, Color(0xFFA855F7), 20)
                     c = c.copy(x = behindX, facing = if (t.x >= behindX) 1 else -1)
-                    slashes.add(SlashEffect(t.x, t.y + 62f, c.facing, Color(0xFFC084FC), true, false, 0.3f, 0.3f, style = "SWORD", scale = 1.3f))
-                    val dmg = 140f * mult
+                    val dmg = 152f * mult
                     t = applyDamage(t, dmg, c.facing, true, particles, texts, "-${dmg.toInt()}", customColor = Color(0xFFA855F7))
-                    c = addComboAndDamage(c, dmg.toInt(), texts)
-                    spawnBurst(particles, behindX, c.y + 52f, Color(0xFFC084FC), 18)
-                    sfx?.playDash()
+                    c = addComboAndDamage(c, dmg.toInt(), texts); sfx?.playDash()
                 }
             }
             CharacterId.SAKURA -> when (slot) {
                 1 -> {
-                    c = c.copy(vy = 320f)
-                    cracks.add(GroundCrack(c.x + dir * 65f, 2.4f, 2.4f, col))
-                    spawnBurst(particles, c.x + dir * 65f, 20f, Color(0xFFA8A29E), 28, isDebris = true)
+                    c = c.copy(vy = 320f); cracks.add(GroundCrack(c.x + dir * 65f, 2.4f, 2.4f, col))
                     if (abs(t.x - (c.x + dir * 65f)) < 175f) {
-                        val dmg = 130f * mult
-                        t = applyDamage(t, dmg, dir, true, particles, texts, "HANCUR -${dmg.toInt()}", customColor = GoldCoin).copy(vy = 340f)
+                        val dmg = 112f * mult
+                        t = applyDamage(t, dmg, dir, true, particles, texts, "HANCUR -${dmg.toInt()}", customColor = GoldCoin).copy(vy = 300f)
                         c = addComboAndDamage(c, dmg.toInt(), texts)
                     }
-                    shake = 12f; sfx?.playKo()
+                    shake = 10f; sfx?.playKo()
+                }
+                2 -> { pendingShurikens = 5; pendingShurikenTimer = 0.04f; pendingShurikenCasterSlot = caster.slot; texts.add(FloatingText(nextId++, "SHURIKEN x5!", c.x, c.y + 132f, col, 1.05f)); sfx?.playDash() }
+                3 -> {
+                    // BAGIAN 1: SAKURA ONLY REGEN = 20 HP/s for 10 seconds (+20 green floating text)!
+                    c = c.copy(regenTimer = 10.0f, regenTickAcc = 0f, rainHealTimer = 10.0f)
+                    texts.add(FloatingText(nextId++, "REGEN +20/dtk (10s)", c.x, c.y + 138f, Color(0xFF4ADE80), 1.2f))
+                    spawnBurst(particles, c.x, c.y + 56f, Color(0xFF4ADE80), 22); sfx?.playRegen()
+                }
+            }
+            CharacterId.KEPALA_SEKOLAH_IBLIS -> when (slot) {
+                1 -> {
+                    val dmg = 108f * mult
+                    if (abs(t.x - c.x) < 220f) { t = applyDamage(t, dmg, dir, true, particles, texts, "-${dmg.toInt()}", customColor = BossCrimson); c = addComboAndDamage(c, dmg.toInt(), texts) }
+                    sfx?.playKick()
                 }
                 2 -> {
-                    pendingShurikens = 5; pendingShurikenTimer = 0.04f; pendingShurikenCasterSlot = caster.slot
-                    texts.add(FloatingText(nextId++, "SHURIKEN x5!", c.x, c.y + 132f, col, 1.05f))
-                    sfx?.playDash()
+                    val dmg = 128f * mult
+                    if (abs(t.x - c.x) < 260f) { t = applyDamage(t, dmg, dir, true, particles, texts, "API -${dmg.toInt()}", customColor = RakaFlame).copy(burnTimer = 5.0f); c = addComboAndDamage(c, dmg.toInt(), texts) }
+                    sfx?.playBurn()
                 }
                 3 -> {
-                    c = c.copy(hp = (c.hp + 220f).coerceAtMost(c.maxHp), rainHealTimer = 1.6f)
-                    texts.add(FloatingText(nextId++, "+220 HP!", c.x, c.y + 132f, Color(0xFF4ADE80), 1.3f))
-                    spawnBurst(particles, c.x, c.y + 56f, Color(0xFF4ADE80), 22)
-                    sfx?.playItem()
+                    val dmg = 155f * mult
+                    if (abs(t.x - c.x) < 280f) { t = applyDamage(t, dmg, dir, true, particles, texts, "MURKA -${dmg.toInt()}", customColor = BossCrimson); c = addComboAndDamage(c, dmg.toInt(), texts) }
+                    shake = 12f; sfx?.playKo()
                 }
             }
-            else -> {
-                slashes.add(SlashEffect(c.x + dir * 68f, c.y + 60f, dir, col, true, false, 0.25f, 0.25f, style = style))
-            }
+            else -> slashes.add(SlashEffect(c.x + dir * 68f, c.y + 60f, dir, col, true, false, 0.25f, 0.25f, style = slashStyleFor(caster.characterId)))
         }
         return SkillResult(c, t, shake)
     }
 
     private fun applyStatusTicks(f: FighterState, dt: Float, particles: MutableList<Particle>, texts: MutableList<FloatingText>): FighterState {
         var nf = f
+        // BAGIAN 1: Burn ticks 10 HP/s for 5s (orange floating number!)
         if (nf.burnTimer > 0f && nf.hp > 0f) {
             val nextBurn = max(0f, nf.burnTimer - dt)
             val acc = nf.burnTickAcc + dt
             val isAma = nf.amaterasuBurn
-            if (Random.nextFloat() < 0.38f) {
-                particles.add(Particle(nf.x + (Random.nextFloat() - 0.5f) * 36f, nf.y + 30f + Random.nextFloat() * 48f, 0f, 82f, if (isAma) Color(0xFF1F0938) else RakaFlame, 6f, 0.4f, 0.4f))
-            }
-            nf = if (acc >= 0.5f) {
-                val burnDmg = if (isAma) 32f else 25f
-                texts.add(FloatingText(nextId++, if (isAma) "🔥 -32" else "🔥 -25", nf.x, nf.y + 92f, if (isAma) Color(0xFFC084FC) else RakaFlame, 0.85f, 0.5f, 0.5f))
-                nf.copy(hp = (nf.hp - burnDmg).coerceAtLeast(0f), burnTimer = nextBurn, burnTickAcc = acc - 0.5f, amaterasuBurn = if (nextBurn > 0f) isAma else false)
+            if (Random.nextFloat() < 0.35f) particles.add(Particle(nf.x + (Random.nextFloat() - 0.5f) * 32f, nf.y + 30f + Random.nextFloat() * 44f, 0f, 75f, if (isAma) Color(0xFF1F0938) else RakaFlame, 5.5f, 0.4f, 0.4f))
+            nf = if (acc >= 1.0f) {
+                val burnDmg = if (isAma) 15f else 10f
+                texts.add(FloatingText(nextId++, "-${burnDmg.toInt()}", nf.x, nf.y + 92f, if (isAma) Color(0xFFC084FC) else Color(0xFFFF8C00), 0.95f, 0.65f, 0.65f))
+                nf.copy(hp = (nf.hp - burnDmg).coerceAtLeast(0f), burnTimer = nextBurn, burnTickAcc = acc - 1.0f, amaterasuBurn = if (nextBurn > 0f) isAma else false)
             } else nf.copy(burnTimer = nextBurn, burnTickAcc = acc)
         }
         if (nf.poisonTimer > 0f && nf.hp > 0f) {
             val nextP = max(0f, nf.poisonTimer - dt)
             val acc = nf.poisonTickAcc + dt
-            if (Random.nextFloat() < 0.32f) {
-                particles.add(Particle(nf.x + (Random.nextFloat() - 0.5f) * 32f, nf.y + 34f + Random.nextFloat() * 42f, 0f, 65f, Color(0xFF4ADE80), 5.5f, 0.42f, 0.42f))
-            }
-            nf = if (acc >= 0.5f) {
-                texts.add(FloatingText(nextId++, "☠ -24", nf.x, nf.y + 84f, Color(0xFF4ADE80), 0.85f, 0.5f, 0.5f))
-                nf.copy(hp = (nf.hp - 24f).coerceAtLeast(0f), poisonTimer = nextP, poisonTickAcc = acc - 0.5f)
+            nf = if (acc >= 1.0f) {
+                texts.add(FloatingText(nextId++, "☠ -14", nf.x, nf.y + 84f, Color(0xFF4ADE80), 0.85f, 0.6f, 0.6f))
+                nf.copy(hp = (nf.hp - 14f).coerceAtLeast(0f), poisonTimer = nextP, poisonTickAcc = acc - 1.0f)
             } else nf.copy(poisonTimer = nextP, poisonTickAcc = acc)
         }
+        // BAGIAN 1: SAKURA ONLY REGEN = +20 HP/s for 10s (green "+20" floating text!)
+        if (nf.regenTimer > 0f && nf.hp > 0f) {
+            val nextR = max(0f, nf.regenTimer - dt)
+            val acc = nf.regenTickAcc + dt
+            if (Random.nextFloat() < 0.25f) particles.add(Particle(nf.x + (Random.nextFloat() - 0.5f) * 32f, nf.y + 38f, 0f, 55f, Color(0xFF4ADE80), 5f, 0.48f, 0.48f))
+            nf = if (acc >= 1.0f) {
+                val healedHp = (nf.hp + 20f).coerceAtMost(nf.maxHp)
+                texts.add(FloatingText(nextId++, "+20", nf.x, nf.y + 112f, Color(0xFF4ADE80), 1.05f, 0.7f, 0.7f))
+                nf.copy(hp = healedHp, regenTimer = nextR, regenTickAcc = acc - 1.0f)
+            } else nf.copy(regenTimer = nextR, regenTickAcc = acc)
+        }
+        if (nf.bimoShieldTimer > 0f) {
+            val ns = max(0f, nf.bimoShieldTimer - dt)
+            nf = nf.copy(bimoShieldTimer = ns, bimoShieldHp = if (ns <= 0f) 0f else nf.bimoShieldHp)
+        }
+        if (nf.armorTimer > 0f) nf = nf.copy(armorTimer = max(0f, nf.armorTimer - dt))
+        if (nf.freezeTimer > 0f) nf = nf.copy(freezeTimer = max(0f, nf.freezeTimer - dt))
         if (nf.fireShieldTimer > 0f) {
             val nextShield = max(0f, nf.fireShieldTimer - dt)
             var acc = nf.fireShieldTickAcc + dt
-            if (acc >= 0.5f) acc -= 0.5f
-            if (Random.nextFloat() < 0.45f) particles.add(Particle(nf.x + (Random.nextFloat() - 0.5f) * 56f, nf.y + 20f + Random.nextFloat() * 70f, 0f, 65f, nf.auraColor, 5f, 0.35f, 0.35f))
+            if (acc >= 0.8f) acc -= 0.8f
             nf = nf.copy(fireShieldTimer = nextShield, fireShieldTickAcc = acc)
         }
         if (nf.lightShieldTimer > 0f) nf = nf.copy(lightShieldTimer = max(0f, nf.lightShieldTimer - dt))
@@ -1339,7 +1647,7 @@ class BattleEngine(
     }
 
     private fun canTriggerUltimate(f: FighterState): Boolean {
-        return f.energy >= 100f && f.stunTimer <= 0f && f.hitstunTimer <= 0f && f.action != FighterAction.FALL && f.action != FighterAction.ULTIMATE
+        return f.energy >= 100f && f.freezeTimer <= 0f && f.stunTimer <= 0f && f.hitstunTimer <= 0f && f.action != FighterAction.FALL && f.action != FighterAction.ULTIMATE
     }
 
     private data class UltResult(val caster: FighterState, val target: FighterState, val overlayDuration: Float, val title: String)
@@ -1352,77 +1660,66 @@ class BattleEngine(
         spikes: MutableList<GroundSpikeEffect>
     ): UltResult {
         val def = GameData.getCharacter(caster.characterId)
-        val isEza = caster.characterId == CharacterId.EZA
-        val isElite = caster.skinRarity == SkinRarity.ELITE
+        val isEza = caster.characterId == CharacterId.EZA || caster.characterId == CharacterId.BAYANGAN_EZA
         val col = caster.auraColor
         val mult = caster.damageBonusMult
-        sfx?.playUltimate(isEza || isElite)
+        // BAGIAN 1: ALL ultimates scaled * 0.70f and capped <= 500!
+        val ultScale = 0.70f
+        sfx?.playElementUlt(def.element)
 
-        val overlayDur = if (isEza) 1.60f else 1.32f
+        val overlayDur = if (isEza) 1.55f else 1.25f
         val dir = if (target.x >= caster.x) 1 else -1
         var newCaster = caster.copy(
-            energy = 0f,
-            action = FighterAction.ULTIMATE,
-            actionTimer = 0f,
-            actionDuration = 0.78f,
-            torsoLeanDeg = 20f * dir,
-            spiritLunge = 1.0f,
-            attackHitApplied = true,
-            vx = 0f,
-            ultCutsceneTimer = overlayDur
+            energy = 0f, action = FighterAction.ULTIMATE, actionTimer = 0f, actionDuration = 0.78f,
+            torsoLeanDeg = 20f * dir, spiritLunge = 1.0f, attackHitApplied = true, vx = 0f, ultCutsceneTimer = overlayDur,
+            usedUltimateThisMatch = true
         )
         var newTarget = target
-
-        slashes.add(SlashEffect(if (isEza) target.x else (caster.x + target.x) * 0.5f, target.y + 70f, caster.facing, col, false, true, 0.90f, 0.90f, style = slashStyleFor(caster.characterId), scale = 1.25f))
+        slashes.add(SlashEffect(if (isEza) target.x else (caster.x + target.x) * 0.5f, target.y + 70f, caster.facing, col, false, true, 0.85f, 0.85f, style = slashStyleFor(caster.characterId), scale = 1.25f))
 
         when (caster.characterId) {
-            CharacterId.EZA -> {
-                val dmg = 350f * mult
+            CharacterId.EZA, CharacterId.BAYANGAN_EZA -> {
+                val dmg = (350f * mult * ultScale).coerceAtMost(500f)
                 chains.add(ChainBindEffect(target.x, col, 2.0f, 2.0f))
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "BERLUTUT! -${dmg.toInt()}", isUltimate = true)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "BERLUTUT! -${dmg.toInt()}", isUltimate = true, maxCap = 500f)
                     .copy(stunTimer = 2.0f, hitstunTimer = 0.4f, action = FighterAction.STUN, isBlocking = false, isKneeling = true, vx = 0f)
                 newCaster = newCaster.copy(ezaBuffTimer = 2.6f, totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
                 cracks.add(GroundCrack(newTarget.x, 3.5f, 3.5f, col))
-                spawnBurst(particles, newTarget.x, 32f, col, 52)
-                return UltResult(newCaster, newTarget, overlayDur, "BERLUTUT!")
+                spawnBurst(particles, newTarget.x, 32f, col, 48)
+                return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.RAKA -> {
-                val dmg = 260f * mult
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "🔥 -${dmg.toInt()}", isUltimate = true).copy(burnTimer = 3.5f, burnTickAcc = 0f)
+                val raw = rollRakaCrit(caster, 300f * mult, texts)
+                val dmg = (raw * ultScale).coerceAtMost(500f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "🔥 -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(burnTimer = 5.0f, burnTickAcc = 0f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
-                spawnBurst(particles, newTarget.x, newTarget.y + 50f, col, 46)
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.SINTA -> {
-                val dmg = 250f * mult
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "OMBAK -${dmg.toInt()}", isUltimate = true).copy(vx = dir * 680f, vy = 260f, slowTimer = 2.5f)
+                val dmg = (280f * mult * ultScale).coerceAtMost(500f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "OMBAK -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(vx = dir * 640f, vy = 250f, slowTimer = 3.0f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
-                spawnBurst(particles, newTarget.x, newTarget.y + 45f, col, 46)
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.BIMO -> {
-                val dmg = 250f * mult
-                spikes.add(GroundSpikeEffect(nextId++, newTarget.x, col, "ROOT", 2.5f, 2.5f))
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "TERIKAT -${dmg.toInt()}", isUltimate = true).copy(rootTimer = 2.6f, vx = 0f)
+                val dmg = (280f * mult * ultScale).coerceAtMost(500f)
+                spikes.add(GroundSpikeEffect(nextId++, newTarget.x, col, "ROOT", 1.5f, 1.5f))
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "AKAR -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(rootTimer = 1.5f, vx = 0f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
-                cracks.add(GroundCrack(newTarget.x, 2.5f, 2.5f, col))
-                spawnBurst(particles, newTarget.x, 20f, col, 42, isLeaf = true)
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.DEWI -> {
                 pendingLightningStrikes = 4; pendingLightningTimer = 0.21f; pendingLightningCasterSlot = caster.slot; pendingLightningColor = col
                 bolts.add(LightningBolt(newTarget.x, 0.34f, 0.34f, Random.nextInt(), col))
-                val dmg = 50f * mult
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "⚡ -${dmg.toInt()}", isUltimate = true)
+                val dmg = (60f * mult * ultScale).coerceAtMost(500f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "⚡ -${dmg.toInt()}", isUltimate = true, maxCap = 500f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
-                spawnBurst(particles, newTarget.x, newTarget.y + 50f, col, 24)
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.TANIA -> {
-                val dmg = 300f * mult
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "ULAR -${dmg.toInt()}", isUltimate = true).copy(stunTimer = 1.4f, poisonTimer = 4.5f, vx = 0f)
+                val dmg = (310f * mult * ultScale).coerceAtMost(500f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "ULAR -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(stunTimer = 1.4f, poisonTimer = 4.5f, vx = 0f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
-                spawnBurst(particles, newTarget.x, newTarget.y + 50f, Color(0xFF42E85E), 48)
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.GILANG -> {
@@ -1430,58 +1727,53 @@ class BattleEngine(
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.NADIA -> {
-                val dmg = 260f * mult
+                val dmg = (350f * mult * ultScale).coerceAtMost(500f)
                 spikes.add(GroundSpikeEffect(nextId++, newTarget.x, col, "ICE", 2.0f, 2.0f))
                 repeat(32) { particles.add(Particle(newTarget.x + (Random.nextFloat() - 0.5f) * 260f, 180f + Random.nextFloat() * 140f, (Random.nextFloat() - 0.5f) * 160f, -260f, Color.White, 6.5f, 1.0f, 1.0f, isSnow = true)) }
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "BEKU -${dmg.toInt()}", isUltimate = true).copy(rootTimer = 2.0f, slowTimer = 3.5f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "BADAI SALJU!", isUltimate = true, maxCap = 500f).copy(freezeTimer = 1.5f, slowTimer = 5.0f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.FAJAR -> {
-                val dmg = 280f * mult
+                val dmg = (300f * mult * ultScale).coerceAtMost(500f)
                 spikes.add(GroundSpikeEffect(nextId++, newTarget.x, GoldCoin, "SWORD", 1.5f, 1.5f))
-                cracks.add(GroundCrack(newTarget.x, 2.8f, 2.8f, GoldCoin))
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "CAHAYA -${dmg.toInt()}", isUltimate = true).copy(stunTimer = 1.4f, vx = 0f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "CAHAYA -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(stunTimer = 1.4f, vx = 0f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
-                spawnBurst(particles, newTarget.x, 40f, GoldCoin, 46)
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.KIAN -> {
-                pendingStonePunches = 20; pendingStonePunchTimer = 0.04f; pendingStonePunchCasterSlot = caster.slot; pendingStonePunchDmg = 14f
+                // BAGIAN 1: Kian Ult = 350 pre-mult + Super Armor -50% dmg taken!
+                newCaster = newCaster.copy(armorTimer = 2.8f)
+                pendingStonePunches = 20; pendingStonePunchTimer = 0.04f; pendingStonePunchCasterSlot = caster.slot; pendingStonePunchDmg = 17.5f
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.NARUTO -> {
-                val dmg = 320f * mult
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "RASENSHURIKEN -${dmg.toInt()}", isUltimate = true).copy(vx = dir * 640f, vy = 320f)
+                val dmg = (330f * mult * ultScale).coerceAtMost(500f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "RASENSHURIKEN -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(vx = dir * 600f, vy = 290f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
-                cracks.add(GroundCrack(newTarget.x, 3.0f, 3.0f, Color(0xFF38BDF8)))
-                spawnBurst(particles, newTarget.x, 54f, Color(0xFF38BDF8), 32)
-                spawnBurst(particles, newTarget.x, 54f, Color(0xFFFF6D00), 28)
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.SASUKE -> {
-                val dmg = 300f * mult
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "SUSANOO -${dmg.toInt()}", isUltimate = true).copy(vx = dir * 560f, vy = 290f)
+                val dmg = (310f * mult * ultScale).coerceAtMost(500f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "SUSANOO -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(vx = dir * 520f, vy = 260f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
-                cracks.add(GroundCrack(newTarget.x, 3.2f, 3.2f, Color(0xFFA855F7)))
-                spawnBurst(particles, newTarget.x, 60f, Color(0xFFC084FC), 52)
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.SAKURA -> {
-                val dmg = 320f * mult
-                newCaster = newCaster.copy(sealTimer = 4.0f, totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
+                val dmg = (310f * mult * ultScale).coerceAtMost(500f)
+                // BAGIAN 1: Sakura Ult ALSO triggers 20 HP/s regen for 10s!
+                newCaster = newCaster.copy(sealTimer = 4.0f, regenTimer = 10.0f, regenTickAcc = 0f, rainHealTimer = 10.0f, totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
                 cracks.add(GroundCrack(newTarget.x, 3.5f, 3.5f, Color(0xFFFF6BB5)))
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "SHANNARO! -${dmg.toInt()}", isUltimate = true).copy(vx = dir * 700f, vy = 380f)
-                spawnBurst(particles, newTarget.x, 42f, Color(0xFFFF6BB5), 40)
-                spawnBurst(particles, newTarget.x, 22f, Color(0xFFA8A29E), 24, isDebris = true)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "SHANNARO! -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(vx = dir * 650f, vy = 340f)
+                texts.add(FloatingText(nextId++, "REGEN +20/dtk (10s)", newCaster.x, 150f, Color(0xFF4ADE80), 1.15f))
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             else -> {
-                val dmg = if (caster.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS) 280f else 220f
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "-${dmg.toInt()}!", isUltimate = true)
-                if (caster.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS) newTarget = newTarget.copy(burnTimer = 2.5f)
+                val isBoss = caster.monsterId == "kepsek_iblis_boss" || caster.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS
+                val dmg = (if (isBoss) 300f else 250f) * ultScale
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "-${dmg.toInt()}!", isUltimate = true, maxCap = if (isBoss) 300f else 250f)
+                if (isBoss) newTarget = newTarget.copy(burnTimer = 5.0f)
                 cracks.add(GroundCrack(newTarget.x, 2.0f, 2.0f, BossCrimson))
-                spawnBurst(particles, newTarget.x, 40f, col, 36)
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
         }
@@ -1498,8 +1790,10 @@ class BattleEngine(
             hitstunTimer = max(0f, f.hitstunTimer - dt),
             hitWobbleTimer = max(0f, f.hitWobbleTimer - dt),
             stunTimer = max(0f, f.stunTimer - dt),
+            freezeTimer = max(0f, f.freezeTimer - dt),
             rootTimer = max(0f, f.rootTimer - dt),
             slowTimer = max(0f, f.slowTimer - dt),
+            armorTimer = max(0f, f.armorTimer - dt),
             ezaBuffTimer = max(0f, f.ezaBuffTimer - dt),
             speedBoostTimer = max(0f, f.speedBoostTimer - dt),
             hitFlashTimer = max(0f, f.hitFlashTimer - dt),
@@ -1508,8 +1802,7 @@ class BattleEngine(
             torsoLeanDeg = f.torsoLeanDeg * (1f - (dt * 9f).coerceAtMost(1f)),
             actionTimer = f.actionTimer + dt
         )
-        var vy = nf.vy
-        var y = nf.y
+        var vy = nf.vy; var y = nf.y
         val x = (nf.x + nf.vx * dt).coerceIn(worldMinX, worldMaxX)
         if (y > 0f || vy > 0f) { vy -= gravity * dt; y += vy * dt; if (y <= 0f) { y = 0f; vy = 0f } }
         return nf.copy(x = x, y = y, vy = vy, vx = nf.vx * (1f - (dt * 7f).coerceAtMost(0.9f)))
@@ -1535,59 +1828,31 @@ class BattleEngine(
             spiritLunge = max(0f, fighter.spiritLunge - dt * 2.2f)
         )
 
-        val leaveTrail = f.dashTimer > 0f || (f.skinRarity != SkinRarity.COMMON && f.action == FighterAction.WALK && Random.nextFloat() < 0.4f)
-        val newGhosts = if (leaveTrail) (listOf(f.x to f.y) + f.ghostPositions).take(5) else f.ghostPositions.dropLast(1)
-        f = f.copy(ghostPositions = newGhosts)
+        val leaveTrail = f.dashTimer > 0f || (f.skinRarity != SkinRarity.COMMON && f.action == FighterAction.WALK && Random.nextFloat() < 0.35f)
+        f = f.copy(ghostPositions = if (leaveTrail) (listOf(f.x to f.y) + f.ghostPositions).take(5) else f.ghostPositions.dropLast(1))
 
-        // Passive heal (Bimo 10 HP/s, Naruto 5 HP/s)
-        if (def.healPerSec > 0f && f.hp > 0f && f.hp < f.maxHp && f.hitstunTimer <= 0f && f.stunTimer <= 0f) {
-            val acc = f.healAccumulator + def.healPerSec * dt
-            if (acc >= 1f) {
-                val gain = acc.toInt()
-                f = f.copy(hp = (f.hp + gain).coerceAtMost(f.maxHp), healAccumulator = acc - gain)
-                particles.add(Particle(f.x + (Random.nextFloat() - 0.5f) * 32f, f.y + 40f, 0f, 60f, Color(0xFF56FF8E), 5f, 0.55f, 0.55f))
-            } else f = f.copy(healAccumulator = acc)
-        }
+        // BAGIAN 1: Nadia Beku Total freezes completely (no move, no skill!)
+        if (f.freezeTimer > 0f) return applyGravityOnly(f.copy(action = FighterAction.IDLE, isBlocking = false, vx = 0f, skillPhase = SkillPhase.NONE), dt)
 
         if (f.stunTimer > 0f) return applyGravityOnly(f.copy(action = FighterAction.STUN, isBlocking = false, isKneeling = true, vx = 0f, skillPhase = SkillPhase.NONE, torsoLeanDeg = 14f * f.facing), dt)
         else if (f.isKneeling) f = f.copy(isKneeling = false)
 
-        if (f.hitstunTimer > 0f) return applyPhysicsAndGravity(f.copy(action = FighterAction.HIT, isBlocking = false, skillPhase = SkillPhase.NONE, torsoLeanDeg = -16f * f.facing), dt)
+        if (f.hitstunTimer > 0f && f.armorTimer <= 0f) return applyPhysicsAndGravity(f.copy(action = FighterAction.HIT, isBlocking = false, skillPhase = SkillPhase.NONE, torsoLeanDeg = -16f * f.facing), dt)
 
-        // Skill Windup -> Active -> Recovery animation sequence
         if (f.action == FighterAction.SKILL) {
             val nextT = f.skillAnimTimer + dt
-            val nextPhase = when {
-                nextT < 0.12f -> SkillPhase.WINDUP
-                nextT < 0.28f -> SkillPhase.ACTIVE
-                else -> SkillPhase.RECOVERY
-            }
-            val lean = when (nextPhase) {
-                SkillPhase.WINDUP -> -18f * f.facing
-                SkillPhase.ACTIVE -> 22f * f.facing
-                else -> 6f * f.facing
-            }
-            if (nextT >= f.skillAnimDuration) {
-                f = f.copy(action = FighterAction.IDLE, skillPhase = SkillPhase.NONE, skillAnimTimer = 0f, skillSlotActive = 0, torsoLeanDeg = 0f)
-            } else {
-                return applyPhysicsAndGravity(f.copy(skillAnimTimer = nextT, skillPhase = nextPhase, torsoLeanDeg = lean, vx = f.vx * 0.9f), dt)
-            }
+            val nextPhase = when { nextT < 0.12f -> SkillPhase.WINDUP; nextT < 0.28f -> SkillPhase.ACTIVE; else -> SkillPhase.RECOVERY }
+            val lean = when (nextPhase) { SkillPhase.WINDUP -> -18f * f.facing; SkillPhase.ACTIVE -> 22f * f.facing; else -> 6f * f.facing }
+            if (nextT >= f.skillAnimDuration) f = f.copy(action = FighterAction.IDLE, skillPhase = SkillPhase.NONE, skillAnimTimer = 0f, skillSlotActive = 0, torsoLeanDeg = 0f)
+            else return applyPhysicsAndGravity(f.copy(skillAnimTimer = nextT, skillPhase = nextPhase, torsoLeanDeg = lean, vx = f.vx * 0.9f), dt)
         }
 
         val isAttacking = f.action == FighterAction.PUNCH || f.action == FighterAction.KICK || f.action == FighterAction.ULTIMATE
         if (isAttacking) {
             val nextTimer = f.actionTimer + dt
             val frac = (nextTimer / f.actionDuration.coerceAtLeast(0.05f)).coerceIn(0f, 1f)
-            val phase = when {
-                frac < 0.26f -> SkillPhase.WINDUP
-                frac < 0.65f -> SkillPhase.ACTIVE
-                else -> SkillPhase.RECOVERY
-            }
-            val lean = when (phase) {
-                SkillPhase.WINDUP -> -12f * f.facing
-                SkillPhase.ACTIVE -> (if (f.action == FighterAction.KICK) 24f else 18f) * f.facing
-                else -> 4f * f.facing
-            }
+            val phase = when { frac < 0.26f -> SkillPhase.WINDUP; frac < 0.65f -> SkillPhase.ACTIVE; else -> SkillPhase.RECOVERY }
+            val lean = when (phase) { SkillPhase.WINDUP -> -12f * f.facing; SkillPhase.ACTIVE -> (if (f.action == FighterAction.KICK) 24f else 18f) * f.facing; else -> 4f * f.facing }
             if (nextTimer >= f.actionDuration) f = f.copy(action = FighterAction.IDLE, actionTimer = 0f, actionDuration = 0f, attackHitApplied = false, skillPhase = SkillPhase.NONE, torsoLeanDeg = 0f)
             else return applyPhysicsAndGravity(f.copy(actionTimer = nextTimer, skillPhase = phase, torsoLeanDeg = lean, vx = f.vx * (1f - (dt * 9f).coerceAtMost(0.9f))), dt)
         }
@@ -1597,15 +1862,13 @@ class BattleEngine(
         val rooted = f.rootTimer > 0f
         if (!rooted && input.dashDir != 0 && f.dashCooldown <= 0f && !input.blockHeld) {
             sfx?.playDash()
-            spawnBurst(particles, f.x, f.y + 30f, f.auraColor, 10)
             return applyPhysicsAndGravity(f.copy(vx = input.dashDir * dashSpeed, dashTimer = dashDuration, dashCooldown = dashCooldownTime, action = FighterAction.DASH, isBlocking = false, isCrouching = false, torsoLeanDeg = 24f * input.dashDir), dt)
         }
-
         if (input.punchPressed && f.attackCooldown <= 0f && !input.blockHeld) {
-            return applyPhysicsAndGravity(f.copy(action = FighterAction.PUNCH, actionTimer = 0f, actionDuration = punchDuration, skillPhase = SkillPhase.WINDUP, attackHitApplied = false, attackCooldown = punchCooldown, spiritLunge = 0.7f, vx = if (rooted) 0f else f.facing * 75f, isBlocking = false, isCrouching = false), dt)
+            return applyPhysicsAndGravity(f.copy(action = FighterAction.PUNCH, actionTimer = 0f, actionDuration = punchDuration, skillPhase = SkillPhase.WINDUP, attackHitApplied = false, attackCooldown = punchCooldown, spiritLunge = 0.7f, vx = if (rooted) 0f else f.facing * 70f, isBlocking = false, isCrouching = false), dt)
         }
         if (input.kickPressed && f.attackCooldown <= 0f && !input.blockHeld) {
-            return applyPhysicsAndGravity(f.copy(action = FighterAction.KICK, actionTimer = 0f, actionDuration = kickDuration, skillPhase = SkillPhase.WINDUP, attackHitApplied = false, attackCooldown = kickCooldown, spiritLunge = 0.9f, vx = if (rooted) 0f else f.facing * 105f, isBlocking = false, isCrouching = false), dt)
+            return applyPhysicsAndGravity(f.copy(action = FighterAction.KICK, actionTimer = 0f, actionDuration = kickDuration, skillPhase = SkillPhase.WINDUP, attackHitApplied = false, attackCooldown = kickCooldown, spiritLunge = 0.9f, vx = if (rooted) 0f else f.facing * 100f, isBlocking = false, isCrouching = false), dt)
         }
 
         val blocking = input.blockHeld || input.crouchHeld
@@ -1613,20 +1876,17 @@ class BattleEngine(
             return applyPhysicsAndGravity(f.copy(isBlocking = true, isCrouching = input.crouchHeld, action = if (input.crouchHeld) FighterAction.CROUCH else FighterAction.BLOCK, vx = 0f, torsoLeanDeg = 0f), dt)
         } else f = f.copy(isBlocking = false, isCrouching = false)
 
-        val boost = if (f.speedBoostTimer > 0f) 1.45f else 1.0f
-        val slow = if (f.slowTimer > 0f) 0.58f else 1.0f
+        val boost = if (f.speedBoostTimer > 0f) 1.40f else 1.0f
+        // BAGIAN 1: Nadia ice slow = 50% speed!
+        val slow = if (f.slowTimer > 0f) 0.50f else 1.0f
         val moveSpeed = if (rooted) 0f else baseSpeed * def.speedMultiplier * f.speedBonusMult * boost * slow
         val vx = input.moveX * moveSpeed
         var vy = f.vy
         if (!rooted && input.jumpPressed && f.y <= 1f) {
             vy = baseJumpVy * def.jumpMultiplier
-            spawnBurst(particles, f.x, 4f, f.auraColor.copy(alpha = 0.7f), 6)
+            spawnBurst(particles, f.x, 4f, f.auraColor.copy(alpha = 0.7f), 5)
         }
-        val nextAction = when {
-            f.y > 2f || vy > 0f -> FighterAction.JUMP
-            !rooted && abs(input.moveX) > 0.15f -> FighterAction.WALK
-            else -> FighterAction.IDLE
-        }
+        val nextAction = when { f.y > 2f || vy > 0f -> FighterAction.JUMP; !rooted && abs(input.moveX) > 0.15f -> FighterAction.WALK; else -> FighterAction.IDLE }
         val walkPhase = if (nextAction == FighterAction.WALK) f.walkPhase + dt * 11f * def.speedMultiplier * boost else f.walkPhase + dt * 2.5f
         val walkLean = if (nextAction == FighterAction.WALK) input.moveX * 8f else 0f
         return applyPhysicsAndGravity(f.copy(vx = vx, vy = vy, action = nextAction, walkPhase = walkPhase, torsoLeanDeg = walkLean), dt)
@@ -1656,61 +1916,33 @@ class BattleEngine(
     ): HitResolution {
         if (attacker.attackHitApplied) return HitResolution(attacker, defender, 0f)
         if (attacker.action != FighterAction.PUNCH && attacker.action != FighterAction.KICK) return HitResolution(attacker, defender, 0f)
-        val activeStart = if (attacker.action == FighterAction.PUNCH) 0.06f else 0.11f
-        if (attacker.actionTimer < activeStart) return HitResolution(attacker, defender, 0f)
+        if (attacker.actionTimer < (if (attacker.action == FighterAction.PUNCH) 0.06f else 0.11f)) return HitResolution(attacker, defender, 0f)
 
         val isKick = attacker.action == FighterAction.KICK
         val range = if (isKick) kickRange else punchRange
         val fxColor = if (attacker.bossPhase == 3) RakaFlame else attacker.auraColor
 
-        slashes.add(
-            SlashEffect(
-                x = attacker.x + attacker.facing * (if (isKick) 78f else 62f),
-                y = attacker.y + (if (isKick) 54f else 74f),
-                facing = attacker.facing,
-                color = fxColor,
-                isKick = isKick,
-                isUltimate = false,
-                life = if (isKick) 0.30f else 0.24f,
-                maxLife = if (isKick) 0.30f else 0.24f,
-                style = slashStyleFor(attacker.characterId),
-                scale = if (isKick) 1.25f else 1.05f
-            )
-        )
+        slashes.add(SlashEffect(attacker.x + attacker.facing * (if (isKick) 78f else 62f), attacker.y + (if (isKick) 54f else 74f), attacker.facing, fxColor, isKick, false, if (isKick) 0.28f else 0.22f, if (isKick) 0.28f else 0.22f, style = slashStyleFor(attacker.characterId), scale = if (isKick) 1.2f else 1.0f))
 
-        // Sakura basic punch cracks ground on every punch!
-        if (attacker.characterId == CharacterId.SAKURA && !isKick) {
-            cracks.add(GroundCrack(attacker.x + attacker.facing * 64f, 1.5f, 1.5f, Color(0xFFFF9BD2)))
-        }
-        // Naruto basic punch occasionally spawns an assist Bunshin!
-        if (attacker.characterId == CharacterId.NARUTO && !isKick) {
-            if (attacker.slot == 0) {
-                p1PunchComboStep++
-                if (p1PunchComboStep % 3 == 0) {
-                    clones.add(CloneEntity(nextId++, (attacker.x - attacker.facing * 52f).coerceIn(worldMinX, worldMaxX), 0f, attacker.facing * 360f, 0f, attacker.facing, attacker.slot, Color(0xFFFF6D00), 0.75f, 0.75f, isNaruto = true))
-                }
-            }
+        if (attacker.characterId == CharacterId.SAKURA && !isKick) cracks.add(GroundCrack(attacker.x + attacker.facing * 64f, 1.5f, 1.5f, Color(0xFFFF9BD2)))
+        if (attacker.characterId == CharacterId.NARUTO && !isKick && attacker.slot == 0) {
+            p1PunchComboStep++
+            if (p1PunchComboStep % 3 == 0) clones.add(CloneEntity(nextId++, (attacker.x - attacker.facing * 52f).coerceIn(worldMinX, worldMaxX), 0f, attacker.facing * 360f, 0f, attacker.facing, attacker.slot, attacker.team, Color(0xFFFF6D00), 0.75f, 0.75f, isNaruto = true, damage = 24f))
         }
 
         for (i in desks.indices) {
             val d = desks[i]
             if (!d.broken && (d.x - attacker.x) * attacker.facing in -10f..(range + 25f) && attacker.y < 85f) {
-                val newHp = d.hp - 1
-                desks[i] = d.copy(hp = newHp, broken = newHp <= 0)
-                spawnBurst(particles, d.x, 30f, Color(0xFFB07A48), if (newHp <= 0) 16 else 7, isDebris = true)
+                val newHp = d.hp - 1; desks[i] = d.copy(hp = newHp, broken = newHp <= 0)
                 if (newHp <= 0) texts.add(FloatingText(nextId++, "HANCUR!", d.x, 65f, GoldCoin, 0.95f))
             }
         }
-
-        var hitMinion = false
-        if (attacker.slot == 0 && minions.isNotEmpty()) {
+        if (minions.isNotEmpty()) {
             val mIter = minions.listIterator()
             while (mIter.hasNext()) {
                 val m = mIter.next()
                 if ((m.x - attacker.x) * attacker.facing in -18f..range && abs(m.y - attacker.y) <= 95f) {
                     val newHp = m.hp - (if (isKick) 150f else 100f)
-                    hitMinion = true
-                    spawnBurst(particles, m.x, m.y + 20f, Color(0xFFB08968), 8)
                     if (newHp <= 0f) { texts.add(FloatingText(nextId++, "KECOA KO!", m.x, m.y + 52f, GoldCoin, 0.95f)); mIter.remove() }
                     else mIter.set(m.copy(hp = newHp, hitFlashTimer = 0.14f, x = (m.x + attacker.facing * 45f).coerceIn(worldMinX, worldMaxX)))
                 }
@@ -1720,262 +1952,204 @@ class BattleEngine(
         val hit = (defender.x - attacker.x) * attacker.facing in -18f..range && abs(defender.y - attacker.y) <= 105f
         var newAttacker = attacker.copy(attackHitApplied = true)
         var newDefender = defender
-        var shake = if (hitMinion) 4f else 0f
+        var shake = 0f
 
         if (hit) {
             val atkDef = GameData.getCharacter(attacker.characterId)
             val baseDmg = if (isKick) kickDamage else punchDamage
             val newCombo = newAttacker.comboCount + 1
-            val comboBonus = if (newCombo >= 5) 1.0f + ((newCombo - 4) * 0.10f).coerceAtMost(0.7f) else 1.0f
-            val ezaBonus = if (attacker.characterId == CharacterId.EZA && (defender.stunTimer > 0f || attacker.ezaBuffTimer > 0f)) 2.0f else 1.0f
-            val sealBonus = if (attacker.sealTimer > 0f) 1.35f else 1.0f
-            val bossPhase3Bonus = if (attacker.bossPhase == 3) 1.3f else 1.0f
+            // BAGIAN 1: EXACT BALANCE MULTIPLIERS!
+            // comboBonus cap +0.30 (1.3x max), ezaBonus = 1.3x EXACT, other bonuses max 1.3x!
+            val comboBonus = if (newCombo >= 5) 1.0f + ((newCombo - 4) * 0.06f).coerceAtMost(0.30f) else 1.0f
+            val ezaBonus = if ((attacker.characterId == CharacterId.EZA || attacker.characterId == CharacterId.BAYANGAN_EZA) && (defender.stunTimer > 0f || attacker.ezaBuffTimer > 0f)) 1.30f else 1.0f
+            val sealBonus = if (attacker.sealTimer > 0f) 1.30f else 1.0f
+            val bossPhase3Bonus = if (attacker.bossPhase == 3) 1.30f else 1.0f
             var dmg = baseDmg * atkDef.damageMultiplier * attacker.damageBonusMult * comboBonus * ezaBonus * sealBonus * bossPhase3Bonus
 
             val blocked = newDefender.isBlocking
-            if (blocked) {
-                dmg *= GameData.getCharacter(newDefender.characterId).blockDamageFactor
-                sfx?.playBlock()
-                spawnBurst(particles, newDefender.x - attacker.facing * 20f, newDefender.y + 62f, newDefender.auraColor, 12)
-            } else {
-                if (isKick) sfx?.playKick() else sfx?.playPunch()
-                val count = if (attacker.skinRarity == SkinRarity.ELITE) 26 else if (attacker.skinRarity == SkinRarity.EPIC) 20 else if (isKick) 16 else 12
-                spawnBurst(particles, newDefender.x, newDefender.y + 62f, fxColor, count)
-            }
+            if (blocked) { dmg *= GameData.getCharacter(newDefender.characterId).blockDamageFactor; sfx?.playBlock() }
+            else { if (isKick) sfx?.playKick() else sfx?.playPunch(); spawnBurst(particles, newDefender.x, newDefender.y + 62f, fxColor, if (isKick) 15 else 10) }
 
-            // Fajar Light Shield halves incoming damage & reflects!
             if (newDefender.lightShieldTimer > 0f) {
-                dmg *= 0.5f
-                newAttacker = newAttacker.copy(hp = (newAttacker.hp - 25f).coerceAtLeast(1f))
+                dmg *= 0.5f; newAttacker = newAttacker.copy(hp = (newAttacker.hp - 18f).coerceAtLeast(1f))
                 texts.add(FloatingText(nextId++, "PANTUL!", newDefender.x, newDefender.y + 130f, GoldCoin, 0.95f))
             }
-
-            val finalDmg = dmg.coerceAtLeast(1f)
-            val label = when {
-                blocked -> "BLOK -${finalDmg.toInt()}"
-                ezaBonus > 1f -> "2x -${finalDmg.toInt()}!"
-                else -> "-${finalDmg.toInt()}"
-            }
+            val finalDmg = dmg.coerceIn(1f, 400f)
+            val label = when { blocked -> "BLOK -${finalDmg.toInt()}"; ezaBonus > 1f -> "x1.3 -${finalDmg.toInt()}!"; else -> "-${finalDmg.toInt()}" }
             newDefender = applyDamage(newDefender, finalDmg, attacker.facing, isKick, particles, texts, label, blocked = blocked)
-            if (!blocked && attacker.bossPhase == 3) newDefender = newDefender.copy(burnTimer = max(newDefender.burnTimer, 2.0f))
+            if (!blocked && attacker.bossPhase == 3) newDefender = newDefender.copy(burnTimer = max(newDefender.burnTimer, 5.0f))
 
-            newAttacker = addComboAndDamage(
-                newAttacker.copy(energy = (newAttacker.energy + 10f * newAttacker.energyGainMult).coerceAtMost(100f)),
-                finalDmg.toInt(),
-                texts
-            )
-            shake = if (isKick) 10.5f else 5.5f
-        } else if (isKick && !hitMinion) sfx?.playDash()
+            newAttacker = addComboAndDamage(newAttacker.copy(energy = (newAttacker.energy + 9f * newAttacker.energyGainMult).coerceAtMost(100f)), finalDmg.toInt(), texts)
+            shake = if (isKick) 9.5f else 5f
+        } else sfx?.playMiss()
         return HitResolution(newAttacker, newDefender, shake)
     }
 
     private fun applyDamage(
         defender: FighterState, dmg: Float, knockDir: Int, isHeavy: Boolean,
         particles: MutableList<Particle>, texts: MutableList<FloatingText>, label: String,
-        blocked: Boolean = false, isUltimate: Boolean = false, customColor: Color? = null
+        blocked: Boolean = false, isUltimate: Boolean = false, customColor: Color? = null,
+        maxCap: Float = if (isUltimate) 500f else 400f
     ): FighterState {
-        val nextHp = (defender.hp - dmg).coerceAtLeast(0f)
-        val hpRatio = (nextHp / defender.maxHp).coerceIn(0f, 1f)
-        val kbMultiplier = 1f + (1f - hpRatio) * 1.1f
-        val kbVx = if (defender.rootTimer > 0f) 0f else if (blocked) knockDir * 95f else if (isHeavy) knockDir * 330f * kbMultiplier else knockDir * 138f * kbMultiplier
-        val kbVy = if (!blocked && isHeavy && defender.rootTimer <= 0f) 220f else defender.vy
-        val hitstun = if (blocked) 0.10f else 0.22f
+        // Kian super armor: -50% damage taken & uninterruptible!
+        var adjDmg = dmg.coerceAtMost(maxCap)
+        if (defender.armorTimer > 0f) adjDmg *= 0.5f
 
-        val textCol = when {
-            blocked -> SintaCyan
-            isUltimate -> HpRed
-            dmg >= 100f -> GoldCoin
-            customColor != null -> customColor
-            else -> Color.White
-        }
-        val textScale = when {
-            isUltimate -> 1.55f
-            dmg >= 100f -> 1.32f
-            else -> 1.0f
+        // Bimo 200 HP brown shield absorbs damage before HP!
+        var shieldLeft = defender.bimoShieldHp
+        if (shieldLeft > 0f) {
+            val absorbed = min(shieldLeft, adjDmg)
+            shieldLeft -= absorbed
+            adjDmg -= absorbed
+            if (absorbed > 0f) texts.add(FloatingText(nextId++, "PERISAI -${absorbed.toInt()}", defender.x, defender.y + 104f, Color(0xFFB45309), 0.9f))
         }
 
-        texts.add(FloatingText(nextId++, label, defender.x + (Random.nextFloat() - 0.5f) * 24f, defender.y + 120f, textCol, textScale, 0.85f, 0.85f))
-        if (!blocked) spawnBurst(particles, defender.x, defender.y + 58f, Color.White, 7)
+        val nextHp = (defender.hp - adjDmg).coerceAtLeast(0f)
+        val noKnock = defender.rootTimer > 0f || defender.armorTimer > 0f || defender.freezeTimer > 0f
+        val kbVx = if (noKnock) 0f else if (blocked) knockDir * 90f else if (isHeavy) knockDir * 290f else knockDir * 130f
+        val kbVy = if (!blocked && isHeavy && !noKnock) 200f else defender.vy
+        val hitstun = if (defender.armorTimer > 0f) 0f else if (blocked) 0.10f else 0.20f
+
+        val textCol = when { blocked -> SintaCyan; isUltimate -> HpRed; adjDmg >= 100f -> GoldCoin; customColor != null -> customColor; else -> Color.White }
+        texts.add(FloatingText(nextId++, label, defender.x + (Random.nextFloat() - 0.5f) * 24f, defender.y + 120f, textCol, if (isUltimate) 1.45f else if (adjDmg >= 100f) 1.25f else 1.0f, 0.85f, 0.85f))
+        if (!blocked) spawnBurst(particles, defender.x, defender.y + 58f, Color.White, 6)
         return defender.copy(
-            hp = nextHp,
+            hp = nextHp, bimoShieldHp = shieldLeft,
             energy = (defender.energy + 5f * defender.energyGainMult).coerceAtMost(100f),
-            vx = kbVx,
-            vy = kbVy,
+            vx = kbVx, vy = kbVy,
             hitstunTimer = max(defender.hitstunTimer, hitstun),
-            hitWobbleTimer = if (blocked) 0.08f else 0.24f,
-            hitFlashTimer = 0.16f,
-            comboCount = if (!blocked) 0 else defender.comboCount
+            hitWobbleTimer = if (blocked) 0.08f else 0.22f,
+            hitFlashTimer = 0.15f,
+            comboCount = if (!blocked && defender.armorTimer <= 0f) 0 else defender.comboCount
         )
     }
 
     private fun applyItemEffect(
         item: ArenaItem, picker: FighterState, opponent: FighterState,
         particles: MutableList<Particle>, texts: MutableList<FloatingText>, projectiles: MutableList<ArenaProjectile>
-    ): FighterState {
-        return when (item.type) {
-            ItemType.NASI_KANTIN -> {
-                val healed = min(200f, picker.maxHp - picker.hp)
-                texts.add(FloatingText(nextId++, "+${healed.toInt()} HP", picker.x, picker.y + 120f, Color(0xFF4EFF8A), 1.15f))
-                spawnBurst(particles, picker.x, picker.y + 50f, Color(0xFF4EFF8A), 14)
-                picker.copy(hp = (picker.hp + 200f).coerceAtMost(picker.maxHp))
+    ): FighterState = when (item.type) {
+        ItemType.NASI_KANTIN -> {
+            // BAGIAN 1: Direct heal max 150!
+            val healed = min(150f, picker.maxHp - picker.hp)
+            texts.add(FloatingText(nextId++, "+${healed.toInt()} HP", picker.x, picker.y + 120f, Color(0xFF4EFF8A), 1.15f))
+            picker.copy(hp = (picker.hp + 150f).coerceAtMost(picker.maxHp))
+        }
+        ItemType.BOLA_TES_ROH -> { texts.add(FloatingText(nextId++, "+30 ENERGI", picker.x, picker.y + 120f, SintaCyan, 1.15f)); picker.copy(energy = (picker.energy + 30f).coerceAtMost(100f)) }
+        ItemType.SEPATU_LARI -> { texts.add(FloatingText(nextId++, "CEPAT 5s!", picker.x, picker.y + 120f, GoldCoin, 1.15f)); picker.copy(speedBoostTimer = 5.0f) }
+        ItemType.BUKU_TEBAL -> {
+            val dir = if (opponent.x >= picker.x) 1f else -1f
+            projectiles.add(ArenaProjectile(nextId++, ProjectileKind.BOOK, picker.slot, picker.team, picker.x + dir * 32f, picker.y + 48f, dir * 680f, 0f, 75f, Color(0xFFFF6D3A), 16f, 2.5f))
+            texts.add(FloatingText(nextId++, "LEMPAR BUKU!", picker.x, picker.y + 120f, Color(0xFFFF8855), 1.1f)); picker
+        }
+    }
+
+    private fun updateTrainingDummy(dt: Float, dummy: FighterState, player: FighterState, items: List<ArenaItem>, particles: MutableList<Particle>, texts: MutableList<FloatingText>): BattleInput {
+        return when (snapshot.trainingBehavior) {
+            TrainingBehavior.DIAM -> BattleInput()
+            TrainingBehavior.BERGERAK -> {
+                val moveDir = if (sin(snapshot.elapsedMatchTime * 1.6f) >= 0f) 0.7f else -0.7f
+                BattleInput(moveX = moveDir)
             }
-            ItemType.BOLA_TES_ROH -> {
-                texts.add(FloatingText(nextId++, "+30 ENERGI", picker.x, picker.y + 120f, SintaCyan, 1.15f))
-                spawnBurst(particles, picker.x, picker.y + 50f, SintaCyan, 14)
-                picker.copy(energy = (picker.energy + 30f).coerceAtMost(100f))
+            TrainingBehavior.MENYERANG -> {
+                val d = abs(player.x - dummy.x); val dir = if (player.x >= dummy.x) 1f else -1f
+                if (d > 140f) BattleInput(moveX = dir) else BattleInput(punchPressed = Random.nextFloat() < 0.08f)
             }
-            ItemType.SEPATU_LARI -> {
-                texts.add(FloatingText(nextId++, "CEPAT 5s!", picker.x, picker.y + 120f, GoldCoin, 1.15f))
-                spawnBurst(particles, picker.x, picker.y + 30f, GoldCoin, 12)
-                picker.copy(speedBoostTimer = 5.0f)
-            }
-            ItemType.BUKU_TEBAL -> {
-                val dir = if (opponent.x >= picker.x) 1f else -1f
-                projectiles.add(ArenaProjectile(nextId++, ProjectileKind.BOOK, picker.slot, picker.x + dir * 32f, picker.y + 48f, dir * 680f, 0f, 80f, Color(0xFFFF6D3A), 16f, 2.5f))
-                texts.add(FloatingText(nextId++, "LEMPAR BUKU!", picker.x, picker.y + 120f, Color(0xFFFF8855), 1.1f))
-                picker
-            }
+            TrainingBehavior.AI_SULIT -> updateAiForSlot(1, dt, dummy, player, items, particles, texts, BotDifficulty.HARD, AllyCommand.SERANG).input
         }
     }
 
     private data class AiResult(val input: BattleInput, val updatedBot: FighterState)
 
-    private fun updateBotOrMonsterAi(
-        dt: Float, bot: FighterState, player: FighterState, items: List<ArenaItem>,
-        particles: MutableList<Particle>, texts: MutableList<FloatingText>
+    private fun updateAiForSlot(
+        slot: Int, dt: Float, bot: FighterState, target: FighterState, items: List<ArenaItem>,
+        particles: MutableList<Particle>, texts: MutableList<FloatingText>,
+        diff: BotDifficulty, allyCmd: AllyCommand
     ): AiResult {
         var newBot = bot
-        if (aiCounterTimer > 0f) aiCounterTimer = max(0f, aiCounterTimer - dt)
-        if (aiSkillCooldownTry > 0f) aiSkillCooldownTry = max(0f, aiSkillCooldownTry - dt)
+        if (slot == 1 && aiCounterTimer > 0f) aiCounterTimer = max(0f, aiCounterTimer - dt)
+        if (aiSkillCooldownTry[slot] > 0f) aiSkillCooldownTry[slot] = max(0f, aiSkillCooldownTry[slot] - dt)
 
-        if (kuntiLaughTimer > 0f) {
-            kuntiLaughTimer -= dt
-            if (kuntiLaughTimer <= 0f) {
-                val behindX = (player.x - player.facing * 95f).coerceIn(worldMinX, worldMaxX)
-                spawnBurst(particles, bot.x, 55f, Color(0xFF98F5E1), 16)
-                newBot = newBot.copy(x = behindX, facing = if (player.x >= behindX) 1 else -1)
-                spawnBurst(particles, behindX, 55f, Color(0xFF98F5E1), 16)
-                botInput = BattleInput(kickPressed = true)
-                return AiResult(botInput, newBot)
-            }
-            return AiResult(BattleInput(), newBot)
+        if (allyCmd == AllyCommand.BERTAHAN) {
+            val dist = abs(target.x - bot.x)
+            return if (dist < 220f) AiResult(BattleInput(blockHeld = true), newBot) else AiResult(BattleInput(), newBot)
         }
-        if (bot.characterId == CharacterId.KUNTILANAK_SEKOLAH) {
-            monsterSpecialTimer -= dt
-            if (monsterSpecialTimer <= 0f) {
-                monsterSpecialTimer = 4.6f
-                kuntiLaughTimer = 0.65f
-                texts.add(FloatingText(nextId++, "HIHIHI...", bot.x, bot.y + 135f, Color(0xFFE0FBFC), 1.25f))
+
+        if (bot.characterId == CharacterId.KUNTILANAK_SEKOLAH && bot.monsterId == null) {
+            if (kuntiLaughTimer > 0f) {
+                kuntiLaughTimer -= dt
+                if (kuntiLaughTimer <= 0f) {
+                    val behindX = (target.x - target.facing * 95f).coerceIn(worldMinX, worldMaxX)
+                    newBot = newBot.copy(x = behindX, facing = if (target.x >= behindX) 1 else -1)
+                    return AiResult(BattleInput(kickPressed = true), newBot)
+                }
                 return AiResult(BattleInput(), newBot)
             }
-        }
-        if (bot.characterId == CharacterId.POCONG_KANTIN && bot.y <= 1f && bot.hitstunTimer <= 0f && bot.stunTimer <= 0f) {
-            val dir = if (player.x >= bot.x) 1f else -1f
-            botInput = BattleInput(moveX = dir, jumpPressed = true, kickPressed = abs(player.x - bot.x) < 130f)
-            return AiResult(botInput, newBot)
+            monsterSpecialTimer -= dt
+            if (monsterSpecialTimer <= 0f) { monsterSpecialTimer = 4.8f; kuntiLaughTimer = 0.6f; texts.add(FloatingText(nextId++, "HIHIHI...", bot.x, bot.y + 135f, Color(0xFFE0FBFC), 1.2f)); return AiResult(BattleInput(), newBot) }
         }
 
-        botThinkTimer -= dt
-        if (botThinkTimer > 0f) {
-            return AiResult(
-                botInput.copy(
-                    punchPressed = false, kickPressed = false, jumpPressed = false,
-                    skill1Pressed = false, skill2Pressed = false, skill3Pressed = false,
-                    ultimatePressed = false, dashDir = 0
-                ),
-                newBot
-            )
+        aiThinkTimers[slot] -= dt
+        if (aiThinkTimers[slot] > 0f) {
+            return AiResult(aiInputs[slot].copy(punchPressed = false, kickPressed = false, jumpPressed = false, skill1Pressed = false, skill2Pressed = false, skill3Pressed = false, ultimatePressed = false, dashDir = 0), newBot)
         }
-        botThinkTimer = when (bot.characterId) {
-            CharacterId.TIKUS_GOT -> 0.30f
-            CharacterId.KECOA_RAKSASA -> 0.36f
-            CharacterId.GOLEM_BATU -> 0.68f
-            else -> (difficulty.thinkInterval * 0.85f).coerceAtLeast(0.18f)
-        }
+        aiThinkTimers[slot] = diff.thinkInterval
 
-        // AI always fires Ultimate when energy is full!
-        if (bot.energy >= 100f) {
-            botInput = BattleInput(ultimatePressed = true)
-            return AiResult(botInput, newBot)
-        }
+        if (bot.energy >= 100f) { aiInputs[slot] = BattleInput(ultimatePressed = true); return AiResult(aiInputs[slot], newBot) }
 
-        val dist = abs(player.x - bot.x)
-        val dirToPlayer = if (player.x >= bot.x) 1f else -1f
+        val dist = abs(target.x - bot.x)
+        val dirTo = if (target.x >= bot.x) 1f else -1f
         val hpRatio = bot.hp / bot.maxHp
 
-        // === SMART COUNTER AI ===
-        if (!bot.characterId.isMonster && aiCounterTimer > 0f && playerSkillSpamCount >= 2) {
-            val roll = Random.nextFloat()
-            if (roll < 0.45f && bot.dashCooldown <= 0f) {
-                texts.add(FloatingText(nextId++, "COUNTER!", bot.x, bot.y + 138f, GoldCoin, 1.0f, 0.7f, 0.7f))
-                val dodgeDir = if (dist < 180f) (-dirToPlayer).toInt() else dirToPlayer.toInt()
-                botInput = BattleInput(dashDir = dodgeDir)
-                return AiResult(botInput, newBot)
-            } else if (roll < 0.78f && dist < 240f) {
-                botInput = BattleInput(blockHeld = true)
-                return AiResult(botInput, newBot)
-            } else {
-                // Counter attack with an available skill!
-                val counterSkill = when {
-                    bot.skill1Cooldown <= 0f -> BattleInput(skill1Pressed = true)
-                    bot.skill2Cooldown <= 0f -> BattleInput(skill2Pressed = true)
-                    bot.skill3Cooldown <= 0f -> BattleInput(skill3Pressed = true)
-                    else -> BattleInput(kickPressed = true)
+        // Smart Counter AI
+        if (slot == 1 && bot.monsterId == null && aiCounterTimer > 0f && playerSkillSpamCount >= 2) {
+            val r = Random.nextFloat()
+            aiInputs[slot] = when {
+                r < 0.42f && bot.dashCooldown <= 0f -> { texts.add(FloatingText(nextId++, "COUNTER!", bot.x, bot.y + 138f, GoldCoin, 1.0f)); BattleInput(dashDir = (-dirTo).toInt()) }
+                r < 0.75f && dist < 240f -> BattleInput(blockHeld = true)
+                bot.skill1Cooldown <= 0f -> BattleInput(skill1Pressed = true)
+                else -> BattleInput(kickPressed = true)
+            }
+            if (r >= 0.75f) aiCounterTimer = 0f
+            return AiResult(aiInputs[slot], newBot)
+        }
+
+        val canUseSkills = bot.monsterId == null || bot.characterId == CharacterId.BAYANGAN_EZA || bot.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS
+        if (canUseSkills && aiSkillCooldownTry[slot] <= 0f) {
+            aiSkillCooldownTry[slot] = 1.4f + Random.nextFloat() * 1.1f
+            if (bot.characterId == CharacterId.SAKURA && hpRatio < 0.65f && bot.skill3Cooldown <= 0f) {
+                aiInputs[slot] = BattleInput(skill3Pressed = true); return AiResult(aiInputs[slot], newBot)
+            }
+            val sr = Random.nextFloat()
+            if (sr < diff.skillChance) {
+                val chosen = when {
+                    bot.skill3Cooldown <= 0f && sr < 0.25f && dist < 440f -> BattleInput(skill3Pressed = true)
+                    bot.skill2Cooldown <= 0f && sr < 0.55f && dist < 420f -> BattleInput(skill2Pressed = true)
+                    bot.skill1Cooldown <= 0f && dist < 380f -> BattleInput(skill1Pressed = true)
+                    else -> null
                 }
-                botInput = counterSkill
-                aiCounterTimer = 0f
-                return AiResult(botInput, newBot)
+                if (chosen != null) { aiInputs[slot] = chosen; return AiResult(chosen, newBot) }
             }
         }
 
-        // AI uses ALL 3 skills smartly!
-        if (!bot.characterId.isMonster && aiSkillCooldownTry <= 0f) {
-            aiSkillCooldownTry = 1.2f + Random.nextFloat() * 1.1f
-            val useHeal = (bot.characterId == CharacterId.SINTA || bot.characterId == CharacterId.SAKURA) && hpRatio < 0.65f && bot.skill3Cooldown <= 0f
-            if (useHeal) {
-                botInput = BattleInput(skill3Pressed = true)
-                return AiResult(botInput, newBot)
-            }
-            val skillRoll = Random.nextFloat()
-            when {
-                bot.skill3Cooldown <= 0f && skillRoll < 0.28f && dist < 440f -> {
-                    botInput = BattleInput(skill3Pressed = true); return AiResult(botInput, newBot)
-                }
-                bot.skill2Cooldown <= 0f && skillRoll < 0.62f && dist < 420f -> {
-                    botInput = BattleInput(skill2Pressed = true); return AiResult(botInput, newBot)
-                }
-                bot.skill1Cooldown <= 0f && dist < 380f -> {
-                    botInput = BattleInput(skill1Pressed = true); return AiResult(botInput, newBot)
-                }
-            }
-        }
-
-        if (bot.characterId == CharacterId.TIKUS_GOT && hpRatio < 0.35f && dist < 240f) {
-            botInput = BattleInput(moveX = -dirToPlayer, jumpPressed = Random.nextFloat() < 0.35f); return AiResult(botInput, newBot)
-        }
-        if (bot.characterId == CharacterId.KECOA_RAKSASA) {
-            botInput = BattleInput(moveX = dirToPlayer, jumpPressed = Random.nextFloat() < 0.55f, punchPressed = dist < 115f); return AiResult(botInput, newBot)
-        }
-
-        val blockOdds = if (hpRatio < 0.35f) difficulty.blockChance + 0.22f else difficulty.blockChance
+        val blockOdds = if (hpRatio < 0.35f) diff.blockChance + 0.16f else diff.blockChance
         val roll = Random.nextFloat()
-        val nearbyItem = if (!bot.characterId.isMonster) items.firstOrNull { abs(it.x - bot.x) < 180f } else null
+        val nearbyItem = if (bot.monsterId == null) items.firstOrNull { abs(it.x - bot.x) < 170f } else null
         if (nearbyItem != null && dist > 160f && hpRatio < 0.7f) {
-            botInput = BattleInput(moveX = if (nearbyItem.x >= bot.x) 1f else -1f); return AiResult(botInput, newBot)
+            aiInputs[slot] = BattleInput(moveX = if (nearbyItem.x >= bot.x) 1f else -1f); return AiResult(aiInputs[slot], newBot)
         }
 
-        botInput = when {
-            dist > 152f -> BattleInput(moveX = dirToPlayer, jumpPressed = roll < 0.24f, dashDir = if (roll > 0.85f && bot.dashCooldown <= 0f) dirToPlayer.toInt() else 0)
-            player.action == FighterAction.PUNCH || player.action == FighterAction.KICK || player.action == FighterAction.SKILL ->
-                if (roll < blockOdds + 0.18f) BattleInput(blockHeld = true) else BattleInput(moveX = -dirToPlayer * 0.5f, dashDir = if (roll > 0.86f && bot.dashCooldown <= 0f) (-dirToPlayer).toInt() else 0)
+        aiInputs[slot] = when {
+            dist > 150f -> BattleInput(moveX = dirTo, jumpPressed = roll < 0.22f, dashDir = if (roll > 0.85f && bot.dashCooldown <= 0f) dirTo.toInt() else 0)
+            target.action == FighterAction.PUNCH || target.action == FighterAction.KICK || target.action == FighterAction.SKILL ->
+                if (roll < blockOdds) BattleInput(blockHeld = true) else BattleInput(moveX = -dirTo * 0.5f)
             else -> when {
-                roll < blockOdds -> BattleInput(blockHeld = true)
+                roll < blockOdds * 0.8f -> BattleInput(blockHeld = true)
                 roll < blockOdds + 0.44f -> BattleInput(punchPressed = true)
                 roll < blockOdds + 0.78f -> BattleInput(kickPressed = true)
-                else -> BattleInput(moveX = -dirToPlayer * 0.5f, jumpPressed = roll > 0.92f)
+                else -> BattleInput(moveX = -dirTo * 0.5f, jumpPressed = roll > 0.92f)
             }
         }
-        return AiResult(botInput, newBot)
+        return AiResult(aiInputs[slot], newBot)
     }
 
     private fun updateFx(
@@ -1986,51 +2160,26 @@ class BattleEngine(
     ) {
         val pIter = particles.listIterator()
         while (pIter.hasNext()) {
-            val p = pIter.next()
-            val life = p.life - dt
+            val p = pIter.next(); val life = p.life - dt
             if (life <= 0f) pIter.remove() else {
-                val vy = when {
-                    p.isDebris -> p.vy - 980f * dt
-                    p.isSnow -> p.vy * 0.98f
-                    else -> p.vy * 0.94f
-                }
+                val vy = when { p.isDebris -> p.vy - 980f * dt; p.isSnow -> p.vy * 0.98f; else -> p.vy * 0.94f }
                 pIter.set(p.copy(x = p.x + p.vx * dt, y = (p.y + vy * dt).coerceAtLeast(0f), vy = vy, life = life))
             }
         }
-        val sIter = slashes.listIterator()
-        while (sIter.hasNext()) { val s = sIter.next(); val l = s.life - dt; if (l <= 0f) sIter.remove() else sIter.set(s.copy(life = l)) }
-        val tIter = texts.listIterator()
-        while (tIter.hasNext()) { val t = tIter.next(); val l = t.life - dt; if (l <= 0f) tIter.remove() else tIter.set(t.copy(y = t.y + 42f * dt, life = l)) }
-        val cIter = cracks.listIterator()
-        while (cIter.hasNext()) { val c = cIter.next(); val l = c.life - dt; if (l <= 0f) cIter.remove() else cIter.set(c.copy(life = l)) }
-        val bIter = bolts.listIterator()
-        while (bIter.hasNext()) { val b = bIter.next(); val l = b.life - dt; if (l <= 0f) bIter.remove() else bIter.set(b.copy(life = l)) }
-        val bmIter = beams.listIterator()
-        while (bmIter.hasNext()) { val bm = bmIter.next(); val l = bm.life - dt; if (l <= 0f) bmIter.remove() else bmIter.set(bm.copy(life = l)) }
-        val chIter = chains.listIterator()
-        while (chIter.hasNext()) { val ch = chIter.next(); val l = ch.life - dt; if (l <= 0f) chIter.remove() else chIter.set(ch.copy(life = l)) }
-        val spIter = spikes.listIterator()
-        while (spIter.hasNext()) { val sp = spIter.next(); val l = sp.life - dt; if (l <= 0f) spIter.remove() else spIter.set(sp.copy(life = l)) }
+        val sIter = slashes.listIterator(); while (sIter.hasNext()) { val s = sIter.next(); val l = s.life - dt; if (l <= 0f) sIter.remove() else sIter.set(s.copy(life = l)) }
+        val tIter = texts.listIterator(); while (tIter.hasNext()) { val t = tIter.next(); val l = t.life - dt; if (l <= 0f) tIter.remove() else tIter.set(t.copy(y = t.y + 42f * dt, life = l)) }
+        val cIter = cracks.listIterator(); while (cIter.hasNext()) { val c = cIter.next(); val l = c.life - dt; if (l <= 0f) cIter.remove() else cIter.set(c.copy(life = l)) }
+        val bIter = bolts.listIterator(); while (bIter.hasNext()) { val b = bIter.next(); val l = b.life - dt; if (l <= 0f) bIter.remove() else bIter.set(b.copy(life = l)) }
+        val bmIter = beams.listIterator(); while (bmIter.hasNext()) { val bm = bmIter.next(); val l = bm.life - dt; if (l <= 0f) bmIter.remove() else bmIter.set(bm.copy(life = l)) }
+        val chIter = chains.listIterator(); while (chIter.hasNext()) { val ch = chIter.next(); val l = ch.life - dt; if (l <= 0f) chIter.remove() else chIter.set(ch.copy(life = l)) }
+        val spIter = spikes.listIterator(); while (spIter.hasNext()) { val sp = spIter.next(); val l = sp.life - dt; if (l <= 0f) spIter.remove() else spIter.set(sp.copy(life = l)) }
     }
 
     private fun spawnBurst(particles: MutableList<Particle>, x: Float, y: Float, color: Color, count: Int, isDebris: Boolean = false, isLeaf: Boolean = false) {
         repeat(count) {
             val angle = Random.nextFloat() * 6.28318f
             val speed = if (isDebris) Random.nextFloat() * 280f + 95f else Random.nextFloat() * 260f + 65f
-            particles.add(
-                Particle(
-                    x = x,
-                    y = y,
-                    vx = cos(angle) * speed,
-                    vy = if (isDebris) Random.nextFloat() * 300f + 170f else sin(angle) * speed,
-                    color = color,
-                    size = if (isDebris) Random.nextFloat() * 8f + 5f else Random.nextFloat() * 6.5f + 3f,
-                    life = if (isDebris) 0.72f else 0.44f + Random.nextFloat() * 0.22f,
-                    maxLife = if (isDebris) 0.72f else 0.66f,
-                    isDebris = isDebris,
-                    isLeaf = isLeaf
-                )
-            )
+            particles.add(Particle(x, y, cos(angle) * speed, if (isDebris) Random.nextFloat() * 300f + 170f else sin(angle) * speed, color, if (isDebris) Random.nextFloat() * 8f + 5f else Random.nextFloat() * 6f + 3f, if (isDebris) 0.7f else 0.48f, if (isDebris) 0.7f else 0.58f, isDebris = isDebris, isLeaf = isLeaf))
         }
     }
 }

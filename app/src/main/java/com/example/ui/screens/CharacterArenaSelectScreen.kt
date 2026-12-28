@@ -28,11 +28,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -79,6 +85,7 @@ fun CharacterSelectScreen(
     val selectedDef = GameData.getCharacter(profile.selectedCharacter)
     val charSkins = GameData.getSkinsForCharacter(selectedDef.id)
     val activeSkinId = profile.selectedSkins[selectedDef.id] ?: GameData.getDefaultSkin(selectedDef.id).id
+    var lockedHintDef by remember { mutableStateOf<CharacterDef?>(null) }
 
     Box(
         modifier = Modifier
@@ -101,7 +108,7 @@ fun CharacterSelectScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("btn_back_menu")) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("btn_back_menu")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = TextWhite)
                     }
                     Spacer(Modifier.width(4.dp))
@@ -110,9 +117,14 @@ fun CharacterSelectScreen(
                             GameMode.STORY -> "MODE CERITA: PILIH KARAKTER"
                             GameMode.TOURNAMENT -> "TURNAMEN: PILIH PETARUNG"
                             GameMode.TWO_PLAYER -> "2 PEMAIN: PILIH PETARUNG"
+                            GameMode.SURVIVAL -> "SURVIVAL: PILIH PETARUNG"
+                            GameMode.BOSS_RUSH -> "BOSS RUSH: PILIH PETARUNG"
+                            GameMode.DUO_2V2 -> "2 LAWAN 2: PILIH PETARUNG"
+                            GameMode.TRAINING -> "LATIHAN: PILIH PETARUNG"
+                            GameMode.AI_VS_AI, GameMode.DUO_AI_VS_AI -> "AI VS AI: PILIH PETARUNG"
                             GameMode.VS_BOT -> "PILIH KARAKTER"
                         },
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = MaterialTheme.typography.headlineLarge.copy(fontSize = 22.sp),
                         color = TextWhite
                     )
                 }
@@ -125,7 +137,7 @@ fun CharacterSelectScreen(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .height(40.dp)
+                                    .height(48.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (selected) EzaPurple else ShadowSurface)
                                     .border(1.5.dp, if (selected) Color.White else EzaPurple.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
@@ -140,7 +152,7 @@ fun CharacterSelectScreen(
                 }
             }
 
-            // 13 Characters horizontal scroll list
+            // All playable characters including Secret silhouettes ("?")
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -149,16 +161,24 @@ fun CharacterSelectScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 items(GameData.playableCharacters, key = { it.id.name }) { def ->
-                    val isSelected = def.id == profile.selectedCharacter
-                    val isP2 = mode == GameMode.TWO_PLAYER && def.id == p2SelectedChar
+                    val isLockedSecret = def.isSecret && !profile.unlockedSecretChars.contains(def.id)
+                    val isSelected = !isLockedSecret && def.id == profile.selectedCharacter
+                    val isP2 = !isLockedSecret && mode == GameMode.TWO_PLAYER && def.id == p2SelectedChar
                     CharacterCard(
                         def = def,
+                        isLockedSecret = isLockedSecret,
                         isSelected = isSelected,
                         isP2 = isP2,
                         modifier = Modifier
-                            .width(108.dp)
+                            .width(114.dp)
                             .fillMaxHeight(),
-                        onClick = { onSelectP1(def.id) }
+                        onClick = {
+                            if (isLockedSecret) {
+                                lockedHintDef = def
+                            } else {
+                                onSelectP1(def.id)
+                            }
+                        }
                     )
                 }
             }
@@ -190,11 +210,10 @@ fun CharacterSelectScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(4.dp))
-                    // Skin selector pills
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Skin:", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                         charSkins.forEach { skin ->
-                            val unlocked = profile.unlockedSkinIds.contains(skin.id)
+                            val unlocked = profile.unlockedSkinIds.contains(skin.id) || skin.isDefault
                             val equipped = skin.id == activeSkinId
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -218,7 +237,6 @@ fun CharacterSelectScreen(
                     }
                 }
 
-                // In 2P mode allow quick cycling P2 character right beside the Start button
                 if (mode == GameMode.TWO_PLAYER) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -228,7 +246,9 @@ fun CharacterSelectScreen(
                             .background(Color.Black.copy(alpha = 0.45f))
                             .border(1.dp, Color(0xFFFF7B29), RoundedCornerShape(10.dp))
                             .clickable {
-                                val list = GameData.playableCharacters
+                                val list = GameData.playableCharacters.filter {
+                                    !it.isSecret || profile.unlockedSecretChars.contains(it.id)
+                                }
                                 val nextIdx = (list.indexOfFirst { it.id == p2SelectedChar } + 1) % list.size
                                 onSelectP2(list[nextIdx].id)
                             }
@@ -252,7 +272,7 @@ fun CharacterSelectScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (mode == GameMode.STORY) "PILIH LEVEL" else "PILIH ARENA",
+                            text = if (mode == GameMode.STORY) "PILIH BAB" else "PILIH ARENA",
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
                             color = TextWhite
                         )
@@ -261,18 +281,39 @@ fun CharacterSelectScreen(
                 }
             }
         }
+
+        lockedHintDef?.let { secret ->
+            val hint = when (secret.id) {
+                CharacterId.BAYANGAN_EZA -> "Kalahkan Bayangan Eza di Mode Cerita Bab 9 (atau gunakan kode rahasia di Pengaturan)."
+                CharacterId.KEPALA_SEKOLAH_IBLIS -> "Tamatkan Mode Cerita Bab 10 atau kalahkan Boss Rush (atau gunakan kode rahasia di Pengaturan)."
+                else -> "Selesaikan tantangan khusus untuk membuka karakter ini."
+            }
+            AlertDialog(
+                onDismissRequest = { lockedHintDef = null },
+                containerColor = ShadowSurface,
+                title = { Text("Karakter Rahasia", color = GoldCoin, fontWeight = FontWeight.Black) },
+                text = { Text(hint, color = TextWhite) },
+                confirmButton = {
+                    Button(onClick = { lockedHintDef = null }) {
+                        Text("Mengerti")
+                    }
+                }
+            )
+        }
     }
 }
 
 @Composable
 private fun CharacterCard(
     def: CharacterDef,
+    isLockedSecret: Boolean,
     isSelected: Boolean,
     isP2: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val borderColor = when {
+        isLockedSecret -> Color.Gray.copy(alpha = 0.5f)
         isSelected -> def.glowColor
         isP2 -> Color(0xFFFF7B29)
         else -> def.primaryColor.copy(alpha = 0.35f)
@@ -280,70 +321,110 @@ private fun CharacterCard(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(if (isSelected) def.primaryColor.copy(alpha = 0.25f) else ShadowSurface.copy(alpha = 0.88f))
+            .background(
+                when {
+                    isLockedSecret -> Color(0xFF0A0812)
+                    isSelected -> def.primaryColor.copy(alpha = 0.25f)
+                    else -> ShadowSurface.copy(alpha = 0.88f)
+                }
+            )
             .border(if (isSelected) 3.dp else 1.5.dp, borderColor, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .testTag("char_${def.id.name.lowercase()}")
     ) {
-        CharacterPortraitBadge(
-            characterId = def.id,
-            borderColor = if (isSelected) def.glowColor else def.primaryColor,
-            auraColor = def.primaryColor,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 12.dp)
-                .size(78.dp)
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.85f))
+        if (isLockedSecret) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black)
+                        .border(2.dp, Color.Gray.copy(alpha = 0.5f), CircleShape)
+                ) {
+                    Text("?", fontSize = 34.sp, fontWeight = FontWeight.Black, color = Color.Gray)
+                }
+                Spacer(Modifier.height(8.dp))
+                Icon(Icons.Default.Lock, contentDescription = "Terkunci", tint = GoldCoin, modifier = Modifier.size(16.dp))
+                Text("RAHASIA", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = TextMuted)
+            }
+        } else {
+            CharacterPortraitBadge(
+                characterId = def.id,
+                borderColor = if (isSelected) def.glowColor else def.primaryColor,
+                auraColor = def.primaryColor,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp)
+                    .size(76.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.85f))
+                        )
                     )
+            )
+            if (def.isSecret) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF9333EA))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                ) {
+                    Text("RAHASIA", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold), color = TextWhite)
+                }
+            } else if (def.isCollab) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFFFF6D00))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                ) {
+                    Text("COLLAB", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold), color = TextWhite)
+                }
+            }
+            if (isSelected || isP2) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (isSelected) def.primaryColor else Color(0xFFFF7B29))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(if (isSelected) "P1" else "P2", style = MaterialTheme.typography.labelSmall, color = TextWhite)
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+            ) {
+                Text(
+                    text = def.name.uppercase(),
+                    style = MaterialTheme.typography.headlineLarge.copy(fontSize = 15.sp),
+                    color = if (isSelected) def.glowColor else TextWhite,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-        )
-        if (def.isCollab) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFFFF6D00))
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-            ) {
-                Text("COLLAB", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold), color = TextWhite)
+                Text(
+                    text = "HP ${def.maxHp}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = TextMuted,
+                    maxLines = 1
+                )
             }
-        }
-        if (isSelected || isP2) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (isSelected) def.primaryColor else Color(0xFFFF7B29))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text(if (isSelected) "P1" else "P2", style = MaterialTheme.typography.labelSmall, color = TextWhite)
-            }
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(8.dp)
-        ) {
-            Text(
-                text = def.name.uppercase(),
-                style = MaterialTheme.typography.headlineLarge.copy(fontSize = 18.sp),
-                color = if (isSelected) def.glowColor else TextWhite,
-                maxLines = 1
-            )
-            Text(
-                text = "HP ${def.maxHp} • x${def.damageMultiplier}",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = TextMuted,
-                maxLines = 1
-            )
         }
     }
 }
@@ -378,7 +459,7 @@ fun ArenaSelectScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("btn_back_char")) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("btn_back_char")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = TextWhite)
                     }
                     Text("PILIH ARENA", style = MaterialTheme.typography.headlineLarge, color = TextWhite)

@@ -206,6 +206,24 @@ fun CharacterPortraitBadge(
                         // Red glove peeking bottom right
                         drawCircle(Color(0xFFDC2626), radius = 6.5f * u, center = Offset(cx + 17f * u, cy + 16f * u))
                     }
+                    CharacterId.BAYANGAN_EZA -> {
+                        val sp = Path().apply {
+                            moveTo(cx - 14f * u, headC.y - 6f * u)
+                            lineTo(cx - 18f * u, headC.y - 25f * u)
+                            lineTo(cx - 4f * u, headC.y - 14f * u)
+                            lineTo(cx + 2f * u, headC.y - 27f * u)
+                            lineTo(cx + 9f * u, headC.y - 14f * u)
+                            lineTo(cx + 18f * u, headC.y - 22f * u)
+                            lineTo(cx + 14f * u, headC.y - 5f * u)
+                            close()
+                        }
+                        drawPath(sp, Color(0xFF05020A))
+                        drawPath(sp, Color(0xFFC084FC), style = Stroke(width = 2f * u))
+                    }
+                    CharacterId.KEPALA_SEKOLAH_IBLIS -> {
+                        drawLine(Color(0xFFFF4D6D), Offset(cx - 10f * u, headC.y - 10f * u), Offset(cx - 22f * u, headC.y - 26f * u), strokeWidth = 4f * u, cap = StrokeCap.Round)
+                        drawLine(Color(0xFFFF4D6D), Offset(cx + 10f * u, headC.y - 10f * u), Offset(cx + 22f * u, headC.y - 26f * u), strokeWidth = 4f * u, cap = StrokeCap.Round)
+                    }
                     else -> Unit
                 }
 
