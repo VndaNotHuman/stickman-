@@ -1,0 +1,105 @@
+LOGIKA GAME: STICKMAN ROH: BERLUTUT!
+Platform: Android, Kotlin
+Versi pertama: lawan bot
+
+1. DATA PEMAIN
+
+Tiap stickman punya:
+- Posisi x, y
+- Kecepatan gerak dan lompat
+- HP maksimal 100
+- Energi 0 sampai 100
+- Status: diam, jalan, lompat, mukul, nendang, blok, kena pukul, stun, jatuh
+- Arah hadap, selalu menghadap musuh otomatis
+- Timer stun untuk ultimate BERLUTUT
+- Cooldown dash dan serangan
+
+2. LOOP GAME
+
+Game berjalan 60x per detik. Urutan tiap putaran:
+1. Baca joystick dan tombol
+2. Gerakkan pemain
+3. Gravitasi menarik ke bawah saat lompat
+4. Bot menentukan aksi
+5. Cek serangan kena atau tidak (hitbox)
+6. Kurangi HP, tambah energi, hitung combo
+7. Gambar ulang layar
+
+3. GERAK
+
+- Joystick kiri: jalan ke kiri
+- Joystick kanan: jalan ke kanan
+- Joystick atas: lompat
+- Joystick bawah: jongkok / blok
+- Dobel geser cepat: dash, cooldown 1 detik
+- Pemain tidak bisa keluar arena
+- Saat menyerang, animasi terkunci sampai selesai
+
+4. SERANGAN
+
+- Pukul: jarak dekat, damage 5, jeda 0,3 detik
+- Tendang: jarak lebih jauh, damage 10, musuh terpental, jeda 0,6 detik
+- Blok: damage masuk jadi setengah, tidak bisa jalan
+- Serangan hanya kena jika musuh di depan dan dalam jangkauan
+- Kena pukul: kaku 0,2 detik (hitstun)
+- Combo naik jika pukulan kena sebelum hitstun musuh habis
+- Combo 5 ke atas: damage naik
+- HP musuh makin sedikit, terpental makin jauh
+
+5. ENERGI DAN ULTIMATE
+
+- Pukulan kena: energi +10
+- Kena pukul: energi +5
+- Energi 100: tombol Ultimate menyala
+- Ultimate Eza BERLUTUT: musuh stun 2 detik, layar gelap, roh ungu muncul
+- Ultimate karakter lain: damage 25, tanpa stun
+
+6. BEDA KARAKTER
+
+- Eza: stat seimbang, ultimate stun 2 detik
+- Raka: damage x1,3, HP 80
+- Sinta: blok hanya kena damage seperempat
+- Bimo: heal 1 HP per detik, berhenti saat kena pukul
+- Dewi: kecepatan x1,4, lompat lebih tinggi
+
+7. BOT
+
+Bot berpikir tiap 0,5 detik:
+- Jauh dari pemain: jalan mendekat, kadang lompat
+- Dekat: acak mukul, nendang, atau blok
+- HP sedikit: lebih sering blok
+- Energi penuh: langsung ultimate
+- Level Susah: berpikir lebih cepat, lebih sering blok
+
+8. ITEM
+
+Item muncul acak tiap 8 detik di arena:
+- Nasi kantin: +20 HP
+- Bola tes roh: +30 energi
+- Sepatu lari: kecepatan naik 5 detik
+- Buku tebal: damage 8 ke musuh
+Pemain yang menyentuh duluan mendapat efeknya.
+
+9. RONDE, MENANG, KALAH
+
+- Timer ronde 60 detik
+- HP 0: jatuh KO, ronde selesai
+- Waktu habis: HP terbanyak menang ronde
+- Menang 2 dari 3 ronde: layar MENANG
+- Statistik menang: combo tertinggi, damage total, koin didapat
+- Kalah 2 ronde: layar KALAH, tombol coba lagi
+
+10. DI LUAR ARENA
+
+- Pilih karakter sebelum bertarung
+- Simpan koin, level, karakter dan arena terbuka pakai SharedPreferences
+- Gacha 100 koin: roh langka 5%, Eza ungu 0,1%
+- Dapat gacha yang sudah punya: diganti koin
+- Tombol pause: lanjut atau keluar
+- Suara pukul, tendang, ultimate
+- HP sekarat: pinggir layar merah
+
+11. TAHAP TERAKHIR
+
+- Mode 2 pemain 1 HP
+- Mode online PVP pakai kode ruangan

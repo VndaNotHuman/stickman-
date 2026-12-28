@@ -1,0 +1,51 @@
+KONSEP GAME: STICKMAN ROH: BERLUTUT!
+
+TEMA
+Stickman murid sekolah bertarung menggunakan roh pelindung. Semua murid punya roh warna-warni, kecuali Eza yang rohnya bayangan ungu raksasa. Arena pertarungan di sekolah, langit terbelah saat ultimate keluar.
+
+KARAKTER
+- Eza: roh bayangan ungu. Ultimate BERLUTUT, musuh tidak bisa bergerak 2 detik.
+- Raka: roh merah api. Damage pukulan paling besar, HP tipis.
+- Sinta: roh biru air. Punya perisai, susah mati.
+- Bimo: roh hijau. Bisa heal diri sendiri.
+- Dewi: roh kuning petir. Paling cepat, lompat tinggi.
+- Monster Bencana: bos mode cerita, bukan karakter pilihan.
+
+JOYSTICK
+- Joystick analog di kiri bawah layar untuk jalan kiri-kanan.
+- Geser ke atas untuk lompat.
+- Geser ke bawah untuk jongkok / blok.
+- Dobel geser cepat ke samping untuk dash.
+
+TOMBOL
+Di kanan bawah layar ada 4 tombol:
+- Pukul: serangan cepat, damage kecil.
+- Tendang: lebih lambat, damage besar, musuh terpental.
+- Blok: menahan serangan, damage masuk jadi setengah.
+- Ultimate: aktif saat bar energi penuh, memanggil roh pelindung menyerang.
+
+SCENE
+- Menu utama: Eza berdiri, roh ungu besar di belakangnya, tombol Main.
+- Pilih karakter: 5 stickman berjajar, roh muncul satu-satu.
+- Arena Sekolah: halaman sekolah, ada tiang bendera.
+- Arena Kantin: meja kursi bisa hancur.
+- Arena Atap: langit sore, arena final.
+- Scene ultimate Eza: layar gelap, langit terbelah pink, semua roh berlutut.
+
+ITEM
+Muncul acak di arena saat bertarung:
+- Nasi kantin: menambah HP.
+- Bola tes roh: menambah energi ultimate.
+- Sepatu lari: kecepatan naik 5 detik.
+- Buku tebal: dilempar ke musuh, damage sekali.
+
+SISTEM
+- HP dan Energi: HP habis kalah. Energi terisi saat memukul atau kena pukul.
+- Ronde: menang 2 dari 3 ronde.
+- Combo: memukul beruntun tanpa kena pukul, damage naik.
+- Mode Bot: level Gampang, Sedang, Susah.
+- Mode 2 Pemain: 1 HP berdua, kontrol dibagi dua.
+- Mode Online: PVP lawan teman pakai kode ruangan.
+- Koin dan Gacha: menang dapat koin untuk membuka warna roh langka dan skin stickman.
+- Level akun: sering menang level naik, arena baru terbuka.
+

@@ -1,0 +1,6 @@
+{
+  "name": "Stickman Roh",
+  "description": "Game pertarungan stickman murid sekolah dengan roh pelindung, ultimate BERLUTUT, mode bot, mode cerita, 2 pemain, dan gacha skin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
