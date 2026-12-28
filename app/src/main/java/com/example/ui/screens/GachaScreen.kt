@@ -66,6 +66,7 @@ import com.example.game.GachaResult
 import com.example.game.GameData
 import com.example.game.PlayerProfile
 import com.example.game.SkinRarity
+import com.example.ui.components.CharacterPortraitBadge
 import com.example.ui.theme.EzaMagentaRift
 import com.example.ui.theme.EzaPurple
 import com.example.ui.theme.EzaPurpleBright
@@ -172,7 +173,7 @@ fun GachaScreen(
                         .border(2.dp, EzaPurpleBright, RoundedCornerShape(16.dp))
                         .padding(14.dp)
                 ) {
-                    Text("Peluang Drop (15 Skin)", style = MaterialTheme.typography.titleMedium, color = EzaPurpleBright)
+                    Text("Peluang Drop (${GameData.gachaPool.size} Skin)", style = MaterialTheme.typography.titleMedium, color = EzaPurpleBright)
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("• Langka: 60%", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF1CA8FF), fontWeight = FontWeight.Bold)
                         Text("• Epik: 30%", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFC74BFF), fontWeight = FontWeight.Bold)
@@ -205,11 +206,11 @@ fun GachaScreen(
                                 .padding(8.dp)
                         ) {
                             Text(lastResult.skin.rarity.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = rarityColor)
-                            Image(
-                                painter = painterResource(id = charDef.portraitRes),
-                                contentDescription = lastResult.skin.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(48.dp).clip(CircleShape).border(2.dp, lastResult.skin.auraColor, CircleShape)
+                            CharacterPortraitBadge(
+                                characterId = charDef.id,
+                                borderColor = lastResult.skin.auraColor,
+                                auraColor = lastResult.skin.auraColor,
+                                modifier = Modifier.size(50.dp)
                             )
                             Text(lastResult.skin.name, style = MaterialTheme.typography.titleMedium, color = TextWhite, textAlign = TextAlign.Center, maxLines = 1)
                             Text(
@@ -293,15 +294,12 @@ fun GachaScreen(
                                     .padding(8.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Image(
-                                        painter = painterResource(id = charDef.portraitRes),
-                                        contentDescription = if (unlocked) skin.name else "Terkunci",
-                                        contentScale = ContentScale.Crop,
-                                        colorFilter = if (unlocked) null else silhouetteFilter,
-                                        modifier = Modifier
-                                            .size(50.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .border(2.dp, if (unlocked) skin.auraColor else Color.DarkGray, RoundedCornerShape(10.dp))
+                                    CharacterPortraitBadge(
+                                        characterId = charDef.id,
+                                        borderColor = if (unlocked) skin.auraColor else Color.DarkGray,
+                                        auraColor = skin.auraColor,
+                                        isSilhouette = !unlocked,
+                                        modifier = Modifier.size(52.dp)
                                     )
                                     if (!unlocked) {
                                         Text("?", style = MaterialTheme.typography.headlineLarge, color = rarityColor)
@@ -383,14 +381,11 @@ fun GachaScreen(
                             style = MaterialTheme.typography.displayLarge.copy(fontSize = if (isElite) 54.sp else 36.sp),
                             color = rarityColor
                         )
-                        Image(
-                            painter = painterResource(id = charDef.portraitRes),
-                            contentDescription = res.skin.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(if (isElite) 110.dp else 88.dp)
-                                .clip(CircleShape)
-                                .border(4.dp, res.skin.auraColor, CircleShape)
+                        CharacterPortraitBadge(
+                            characterId = charDef.id,
+                            borderColor = res.skin.auraColor,
+                            auraColor = res.skin.auraColor,
+                            modifier = Modifier.size(if (isElite) 110.dp else 88.dp)
                         )
                         Text(res.skin.name, style = MaterialTheme.typography.headlineMedium, color = TextWhite)
                         Text(

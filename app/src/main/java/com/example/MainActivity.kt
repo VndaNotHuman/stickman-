@@ -431,7 +431,16 @@ class MainActivity : ComponentActivity() {
                         val p1Skin = profile.selectedSkins[profile.selectedCharacter]
                             ?: GameData.getDefaultSkin(profile.selectedCharacter).id
                         val p1Upg = profile.upgrades[profile.selectedCharacter] ?: StatUpgrade()
-                        val p2Skin = GameData.getDefaultSkin(p2Char).id
+                        val isPlayableAi = !p2Char.isMonster && (currentMode == GameMode.VS_BOT || currentMode == GameMode.TOURNAMENT)
+                        val p2Skin = remember(p2Char, currentMode, activeStoryStage, tournamentState.round) {
+                            if (isPlayableAi) GameData.randomSkinFor(p2Char).id
+                            else GameData.getDefaultSkin(p2Char).id
+                        }
+                        val p2Upg = when {
+                            isPlayableAi -> StatUpgrade.MAX
+                            currentMode == GameMode.TWO_PLAYER -> profile.upgrades[p2Char] ?: StatUpgrade()
+                            else -> StatUpgrade()
+                        }
                         BattleScreen(
                             mode = currentMode,
                             storyStageNumber = if (currentMode == GameMode.STORY) activeStoryStage else 0,
@@ -442,6 +451,7 @@ class MainActivity : ComponentActivity() {
                             p1Upgrade = p1Upg,
                             p2CharId = p2Char,
                             p2SkinId = p2Skin,
+                            p2Upgrade = p2Upg,
                             sfx = sfx,
                             onMatchFinished = { snap -> computeMatchResult(snap) },
                             onNextStoryStage = if (currentMode == GameMode.TOURNAMENT) {

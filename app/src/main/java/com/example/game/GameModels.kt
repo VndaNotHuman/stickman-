@@ -23,9 +23,9 @@ enum class GameMode {
 }
 
 enum class BotDifficulty(val label: String, val thinkInterval: Float, val blockChance: Float) {
-    EASY("Gampang", 0.72f, 0.14f),
-    MEDIUM("Sedang", 0.50f, 0.26f),
-    HARD("Susah", 0.28f, 0.42f)
+    EASY("Gampang", 0.56f, 0.20f),
+    MEDIUM("Sedang", 0.36f, 0.34f),
+    HARD("Susah", 0.22f, 0.48f)
 }
 
 enum class CharacterId(val displayName: String, val isMonster: Boolean = false) {
@@ -34,6 +34,16 @@ enum class CharacterId(val displayName: String, val isMonster: Boolean = false) 
     SINTA("Sinta"),
     BIMO("Bimo"),
     DEWI("Dewi"),
+    TANIA("Tania"),
+    GILANG("Gilang"),
+    NADIA("Nadia"),
+    FAJAR("Fajar"),
+    KIAN("Kian"),
+    // 3 Collab Characters (Total = 13 playable!)
+    NARUTO("Naruto"),
+    SASUKE("Sasuke"),
+    SAKURA("Sakura"),
+    // Monsters & Boss
     KECOA_RAKSASA("Kecoa Raksasa", true),
     TIKUS_GOT("Tikus Got", true),
     GOLEM_BATU("Golem Batu", true),
@@ -57,12 +67,20 @@ enum class FighterAction {
     CROUCH,
     PUNCH,
     KICK,
+    SKILL,
     BLOCK,
     HIT,
     STUN,
     FALL,
     DASH,
     ULTIMATE
+}
+
+enum class SkillPhase {
+    NONE,
+    WINDUP,
+    ACTIVE,
+    RECOVERY
 }
 
 enum class ItemType(val label: String, val colorHex: Long) {
@@ -92,10 +110,14 @@ data class StatUpgrade(
     val auraTier: Int
         get() = (totalLevelsAboveBase / 5).coerceAtMost(8)
 
-    val damageMult: Float get() = 1f + (damageLv - 1) * 0.06f
-    val bonusHp: Float get() = (hpLv - 1) * 6f
-    val speedMult: Float get() = 1f + (speedLv - 1) * 0.025f
+    val damageMult: Float get() = 1f + (damageLv - 1) * 0.045f
+    val bonusHp: Float get() = (hpLv - 1) * 50f // 10x HP scale (Lv.20 = +950 HP!)
+    val speedMult: Float get() = 1f + (speedLv - 1) * 0.02f
     val energyGainMult: Float get() = 1f + (energyLv - 1) * 0.04f
+
+    companion object {
+        val MAX = StatUpgrade(20, 20, 20, 20)
+    }
 }
 
 data class SkillDef(
@@ -109,11 +131,12 @@ data class CharacterDef(
     val id: CharacterId,
     val name: String,
     val spiritName: String,
+    val weaponName: String,
     val roleSummary: String,
     val ultimateName: String,
     val ultimateDesc: String,
     val skills: List<SkillDef>,
-    val maxHp: Int,
+    val maxHp: Int, // 10x scale e.g. 1000 so HUD shows 850/1000
     val damageMultiplier: Float,
     val speedMultiplier: Float,
     val jumpMultiplier: Float,
@@ -123,7 +146,8 @@ data class CharacterDef(
     val primaryColor: Color,
     val glowColor: Color,
     @DrawableRes val portraitRes: Int,
-    @DrawableRes val spiritRes: Int? = null
+    @DrawableRes val spiritRes: Int? = null,
+    val isCollab: Boolean = false
 )
 
 data class StoryStageDef(
@@ -162,7 +186,14 @@ enum class ProjectileKind {
     SPIRIT_ORB,
     WATER_ARROW,
     SHARP_LEAF,
-    LIGHTNING_ORB
+    LIGHTNING_ORB,
+    WIND_CLAW,
+    ICE_WAVE,
+    LIGHT_SLASH,
+    RASENGAN,
+    GIANT_SHURIKEN,
+    RASENSHURIKEN,
+    SHURIKEN
 }
 
 data class ArenaProjectile(
@@ -177,9 +208,12 @@ data class ArenaProjectile(
     val color: Color,
     val radius: Float = 16f,
     val life: Float = 3.5f,
-    val orbitTimer: Float = 0f, // > 0 orbits caster before firing!
+    val orbitTimer: Float = 0f,
     val orbitAngle: Float = 0f,
-    val phase: Float = 0f
+    val phase: Float = 0f,
+    val pierce: Boolean = false,
+    val knockHeavy: Boolean = false,
+    val applySlow: Boolean = false
 )
 
 data class BeamEffect(
@@ -190,7 +224,8 @@ data class BeamEffect(
     val color: Color,
     val width: Float,
     val life: Float,
-    val maxLife: Float
+    val maxLife: Float,
+    val isWhip: Boolean = false
 )
 
 data class WhirlpoolEffect(
@@ -202,12 +237,73 @@ data class WhirlpoolEffect(
     val tickAcc: Float = 0f
 )
 
+data class PoisonPool(
+    val id: Int,
+    val x: Float,
+    val ownerSlot: Int,
+    val color: Color,
+    val life: Float,
+    val maxLife: Float,
+    val tickAcc: Float = 0f
+)
+
+data class TornadoEffect(
+    val id: Int,
+    val x: Float,
+    val vx: Float,
+    val ownerSlot: Int,
+    val color: Color,
+    val life: Float,
+    val maxLife: Float,
+    val tickAcc: Float = 0f
+)
+
+data class IceWallEffect(
+    val id: Int,
+    val x: Float,
+    val ownerSlot: Int,
+    val color: Color,
+    val life: Float,
+    val maxLife: Float
+)
+
+data class CloneEntity(
+    val id: Int,
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float,
+    val facing: Int,
+    val ownerSlot: Int,
+    val color: Color,
+    val life: Float,
+    val maxLife: Float,
+    val isNaruto: Boolean = false,
+    val hitApplied: Boolean = false
+)
+
+data class ChainBindEffect(
+    val x: Float,
+    val color: Color,
+    val life: Float,
+    val maxLife: Float
+)
+
+data class GroundSpikeEffect(
+    val id: Int,
+    val x: Float,
+    val color: Color,
+    val kind: String, // "ROCK", "ICE", "SWORD", "ROOT"
+    val life: Float,
+    val maxLife: Float
+)
+
 data class FighterState(
     val slot: Int,
     val characterId: CharacterId,
     val skinId: String,
     val skinRarity: SkinRarity = SkinRarity.COMMON,
-    val auraTier: Int = 0, // grows bigger & brighter every 5 stat upgrade levels
+    val auraTier: Int = 0,
     val auraColor: Color,
     val scarfColor: Color,
     val eyeColor: Color,
@@ -216,8 +312,8 @@ data class FighterState(
     val vx: Float = 0f,
     val vy: Float = 0f,
     val facing: Int = 1,
-    val hp: Float = 100f,
-    val maxHp: Float = 100f,
+    val hp: Float = 1000f,
+    val maxHp: Float = 1000f,
     val energy: Float = 0f,
     val energyGainMult: Float = 1f,
     val damageBonusMult: Float = 1f,
@@ -225,6 +321,13 @@ data class FighterState(
     val action: FighterAction = FighterAction.IDLE,
     val actionTimer: Float = 0f,
     val actionDuration: Float = 0f,
+    val skillPhase: SkillPhase = SkillPhase.NONE,
+    val skillSlotActive: Int = 0,
+    val skillAnimTimer: Float = 0f,
+    val skillAnimDuration: Float = 0f,
+    val torsoLeanDeg: Float = 0f,
+    val spiritLunge: Float = 0f,
+    val spiritActionTag: String = "",
     val attackHitApplied: Boolean = false,
     val attackCooldown: Float = 0f,
     val skill1Cooldown: Float = 0f,
@@ -233,13 +336,20 @@ data class FighterState(
     val dashCooldown: Float = 0f,
     val dashTimer: Float = 0f,
     val hitstunTimer: Float = 0f,
+    val hitWobbleTimer: Float = 0f,
     val stunTimer: Float = 0f,
     val burnTimer: Float = 0f,
     val burnTickAcc: Float = 0f,
+    val amaterasuBurn: Boolean = false,
+    val poisonTimer: Float = 0f,
+    val poisonTickAcc: Float = 0f,
+    val slowTimer: Float = 0f,
     val rootTimer: Float = 0f,
     val fireShieldTimer: Float = 0f,
     val fireShieldTickAcc: Float = 0f,
+    val lightShieldTimer: Float = 0f,
     val rainHealTimer: Float = 0f,
+    val sealTimer: Float = 0f,
     val ezaBuffTimer: Float = 0f,
     val speedBoostTimer: Float = 0f,
     val hitFlashTimer: Float = 0f,
@@ -264,8 +374,8 @@ data class MinionEntity(
     val y: Float,
     val vx: Float = 0f,
     val vy: Float = 0f,
-    val hp: Float = 26f,
-    val maxHp: Float = 26f,
+    val hp: Float = 260f,
+    val maxHp: Float = 260f,
     val facing: Int = -1,
     val attackCooldown: Float = 0.9f,
     val jumpCooldown: Float = 1.4f,
@@ -295,7 +405,8 @@ data class Particle(
     val life: Float,
     val maxLife: Float,
     val isDebris: Boolean = false,
-    val isLeaf: Boolean = false
+    val isLeaf: Boolean = false,
+    val isSnow: Boolean = false
 )
 
 data class SlashEffect(
@@ -306,7 +417,9 @@ data class SlashEffect(
     val isKick: Boolean,
     val isUltimate: Boolean,
     val life: Float,
-    val maxLife: Float
+    val maxLife: Float,
+    val style: String = "ARC", // "ARC", "CLAW", "WHIP", "CROSS", "SWORD", "FIST", "FAN"
+    val scale: Float = 1f
 )
 
 data class FloatingText(
@@ -330,7 +443,7 @@ data class TournamentSlot(
 )
 
 data class TournamentState(
-    val round: Int = 0, // 0 = Perempat Final, 1 = Semifinal, 2 = Final, 3 = Finished
+    val round: Int = 0,
     val qfParticipants: List<TournamentSlot> = emptyList(),
     val sfParticipants: List<TournamentSlot> = emptyList(),
     val finalParticipants: List<TournamentSlot> = emptyList(),
@@ -430,6 +543,12 @@ data class BattleSnapshot(
     val projectiles: List<ArenaProjectile> = emptyList(),
     val beams: List<BeamEffect> = emptyList(),
     val whirlpools: List<WhirlpoolEffect> = emptyList(),
+    val poisonPools: List<PoisonPool> = emptyList(),
+    val tornadoes: List<TornadoEffect> = emptyList(),
+    val iceWalls: List<IceWallEffect> = emptyList(),
+    val clones: List<CloneEntity> = emptyList(),
+    val chains: List<ChainBindEffect> = emptyList(),
+    val spikes: List<GroundSpikeEffect> = emptyList(),
     val minions: List<MinionEntity> = emptyList(),
     val cracks: List<GroundCrack> = emptyList(),
     val bolts: List<LightningBolt> = emptyList(),

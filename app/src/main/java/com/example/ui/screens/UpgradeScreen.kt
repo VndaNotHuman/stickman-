@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,6 +58,7 @@ import com.example.game.CharacterId
 import com.example.game.GameData
 import com.example.game.PlayerProfile
 import com.example.game.StatUpgrade
+import com.example.ui.components.CharacterPortraitBadge
 import com.example.ui.theme.EnergyCyanBright
 import com.example.ui.theme.EzaMagentaRift
 import com.example.ui.theme.EzaPurple
@@ -138,18 +141,18 @@ fun UpgradeScreen(
                 }
             }
 
-            // Character Tabs
-            Row(
+            // 13 Character Tabs (Horizontal scroll)
+            LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                GameData.playableCharacters.forEach { c ->
+                items(GameData.playableCharacters, key = { it.id.name }) { c ->
                     val isSel = c.id == selectedChar
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .weight(1f)
+                            .width(118.dp)
                             .height(48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (isSel) c.primaryColor.copy(alpha = 0.35f) else ShadowSurface.copy(alpha = 0.85f))
@@ -158,13 +161,14 @@ fun UpgradeScreen(
                                 selectedChar = c.id
                                 feedbackMsg = null
                             }
+                            .padding(horizontal = 8.dp)
                             .testTag("tab_upgrade_${c.id.name.lowercase()}")
                     ) {
-                        Image(
-                            painter = painterResource(id = c.portraitRes),
-                            contentDescription = c.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(30.dp).clip(CircleShape).border(1.5.dp, c.glowColor, CircleShape)
+                        CharacterPortraitBadge(
+                            characterId = c.id,
+                            borderColor = c.glowColor,
+                            auraColor = c.primaryColor,
+                            modifier = Modifier.size(30.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(c.name, style = MaterialTheme.typography.labelLarge, color = TextWhite, maxLines = 1)
@@ -189,14 +193,11 @@ fun UpgradeScreen(
                         .border(2.dp, skin.auraColor, RoundedCornerShape(16.dp))
                         .padding(12.dp)
                 ) {
-                    Image(
-                        painter = painterResource(id = charDef.portraitRes),
-                        contentDescription = charDef.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(92.dp)
-                            .clip(CircleShape)
-                            .border(3.dp, skin.auraColor, CircleShape)
+                    CharacterPortraitBadge(
+                        characterId = charDef.id,
+                        borderColor = skin.auraColor,
+                        auraColor = skin.auraColor,
+                        modifier = Modifier.size(96.dp)
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(charDef.name.uppercase(), style = MaterialTheme.typography.headlineMedium, color = TextWhite)
@@ -248,7 +249,7 @@ fun UpgradeScreen(
                         accent = Color(0xFFFF6E40),
                         currentLv = upg.damageLv,
                         currentVal = "${(upg.damageMult * 100).toInt()}%",
-                        nextVal = "${((1f + upg.damageLv * 0.06f) * 100).toInt()}%",
+                        nextVal = "${((1f + upg.damageLv * 0.045f) * 100).toInt()}%",
                         coins = profile.coins,
                         tag = "btn_upg_damage",
                         modifier = Modifier.weight(1f),
@@ -260,7 +261,7 @@ fun UpgradeScreen(
                         accent = HpRed,
                         currentLv = upg.hpLv,
                         currentVal = "${(charDef.maxHp + upg.bonusHp).toInt()}",
-                        nextVal = "${(charDef.maxHp + upg.hpLv * 6f).toInt()}",
+                        nextVal = "${(charDef.maxHp + upg.hpLv * 50f).toInt()}",
                         coins = profile.coins,
                         tag = "btn_upg_hp",
                         modifier = Modifier.weight(1f),
@@ -272,7 +273,7 @@ fun UpgradeScreen(
                         accent = EnergyCyanBright,
                         currentLv = upg.speedLv,
                         currentVal = "${(upg.speedMult * 100).toInt()}%",
-                        nextVal = "${((1f + upg.speedLv * 0.025f) * 100).toInt()}%",
+                        nextVal = "${((1f + upg.speedLv * 0.02f) * 100).toInt()}%",
                         coins = profile.coins,
                         tag = "btn_upg_speed",
                         modifier = Modifier.weight(1f),

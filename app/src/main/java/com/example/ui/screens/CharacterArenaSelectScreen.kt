@@ -53,6 +53,7 @@ import com.example.game.CharacterId
 import com.example.game.GameData
 import com.example.game.GameMode
 import com.example.game.PlayerProfile
+import com.example.ui.components.CharacterPortraitBadge
 import com.example.ui.theme.EzaMagentaRift
 import com.example.ui.theme.EzaPurple
 import com.example.ui.theme.EzaPurpleBright
@@ -139,14 +140,15 @@ fun CharacterSelectScreen(
                 }
             }
 
-            // 5 Characters Row
-            Row(
+            // 13 Characters horizontal scroll list
+            LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                GameData.playableCharacters.forEach { def ->
+                items(GameData.playableCharacters, key = { it.id.name }) { def ->
                     val isSelected = def.id == profile.selectedCharacter
                     val isP2 = mode == GameMode.TWO_PLAYER && def.id == p2SelectedChar
                     CharacterCard(
@@ -154,7 +156,7 @@ fun CharacterSelectScreen(
                         isSelected = isSelected,
                         isP2 = isP2,
                         modifier = Modifier
-                            .weight(1f)
+                            .width(108.dp)
                             .fillMaxHeight(),
                         onClick = { onSelectP1(def.id) }
                     )
@@ -283,11 +285,14 @@ private fun CharacterCard(
             .clickable(onClick = onClick)
             .testTag("char_${def.id.name.lowercase()}")
     ) {
-        Image(
-            painter = painterResource(id = def.portraitRes),
-            contentDescription = def.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+        CharacterPortraitBadge(
+            characterId = def.id,
+            borderColor = if (isSelected) def.glowColor else def.primaryColor,
+            auraColor = def.primaryColor,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 12.dp)
+                .size(78.dp)
         )
         Box(
             modifier = Modifier
@@ -298,6 +303,18 @@ private fun CharacterCard(
                     )
                 )
         )
+        if (def.isCollab) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFFFF6D00))
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+            ) {
+                Text("COLLAB", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold), color = TextWhite)
+            }
+        }
         if (isSelected || isP2) {
             Box(
                 modifier = Modifier
@@ -317,11 +334,12 @@ private fun CharacterCard(
         ) {
             Text(
                 text = def.name.uppercase(),
-                style = MaterialTheme.typography.headlineLarge.copy(fontSize = 22.sp),
-                color = if (isSelected) def.glowColor else TextWhite
+                style = MaterialTheme.typography.headlineLarge.copy(fontSize = 18.sp),
+                color = if (isSelected) def.glowColor else TextWhite,
+                maxLines = 1
             )
             Text(
-                text = "HP ${def.maxHp} • DMG x${def.damageMultiplier}",
+                text = "HP ${def.maxHp} • x${def.damageMultiplier}",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                 color = TextMuted,
                 maxLines = 1

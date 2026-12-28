@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -26,26 +27,29 @@ import com.example.game.ArenaProjectile
 import com.example.game.BattleSnapshot
 import com.example.game.BeamEffect
 import com.example.game.CanteenDesk
+import com.example.game.ChainBindEffect
 import com.example.game.CharacterId
+import com.example.game.CloneEntity
 import com.example.game.FighterAction
 import com.example.game.GameData
 import com.example.game.GroundCrack
+import com.example.game.GroundSpikeEffect
+import com.example.game.IceWallEffect
 import com.example.game.ItemType
 import com.example.game.LightningBolt
+import com.example.game.PoisonPool
 import com.example.game.ProjectileKind
 import com.example.game.SkinRarity
 import com.example.game.SlashEffect
+import com.example.game.TornadoEffect
 import com.example.game.WhirlpoolEffect
-import com.example.ui.theme.BimoGreen
-import com.example.ui.theme.DewiYellow
 import com.example.ui.theme.EzaMagentaRift
-import com.example.ui.theme.EzaPurple
 import com.example.ui.theme.EzaPurpleBright
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.HpRed
-import com.example.ui.theme.RakaFlame
-import com.example.ui.theme.SintaBlue
 import com.example.ui.theme.SintaCyan
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -100,13 +104,13 @@ fun ArenaCanvas(
                 size = Size(w, h - groundY + 6f)
             )
             drawLine(
-                color = if (snapshot.ultimateOverlayTimer > 0f) EzaMagentaRift else EzaPurpleBright.copy(alpha = 0.55f),
+                color = if (snapshot.ultimateOverlayTimer > 0f) snapshot.ultimateCasterColor else EzaPurpleBright.copy(alpha = 0.55f),
                 start = Offset(0f, groundY),
                 end = Offset(w, groundY),
-                strokeWidth = 3f
+                strokeWidth = 3.5f
             )
 
-            // Ultimate darken + unique cinematic animation!
+            // Ultimate darken + unique cinematic animation for ALL 13 characters!
             if (snapshot.ultimateOverlayTimer > 0f) {
                 val intensity = (snapshot.ultimateOverlayTimer / snapshot.ultimateOverlayDuration.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
                 val targetX = (if (snapshot.ultimateCasterSlot == 0) snapshot.p2.x else snapshot.p1.x) * scaleX
@@ -124,14 +128,29 @@ fun ArenaCanvas(
                 )
             }
 
-            // Ground cracks (Eza / Bimo / Boss!)
+            // Ground cracks
             for (crack in snapshot.cracks) {
                 drawGroundCrack(crack, scaleX, groundY, shakeX, shakeY)
+            }
+
+            // Poison pools (Tania Skill 2)
+            for (pool in snapshot.poisonPools) {
+                drawPoisonPool(pool, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
             }
 
             // Whirlpools (Sinta Skill 2)
             for (wp in snapshot.whirlpools) {
                 drawWhirlpool(wp, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
+            }
+
+            // Ground spikes (Kian rock / Nadia ice / Fajar sword / Bimo root)
+            for (spike in snapshot.spikes) {
+                drawGroundSpike(spike, scaleX, groundY, scaleY, shakeX, shakeY)
+            }
+
+            // Ice walls (Nadia Skill 3)
+            for (wall in snapshot.iceWalls) {
+                drawIceWall(wall, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
             }
 
             // Desks
@@ -144,45 +163,73 @@ fun ArenaCanvas(
                 drawArenaItem(item, scaleX, groundY, scaleY, shakeX, shakeY)
             }
 
-            // Boss summoned Kecoa minions!
+            // Boss summoned Kecoa minions
             for (minion in snapshot.minions) {
                 drawMinionKecoa(minion, scaleX, groundY, scaleY, shakeX, shakeY)
             }
 
+            // Clones (Naruto Kage Bunshin & shadow clones)
+            for (clone in snapshot.clones) {
+                drawCloneEntity(clone, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
+            }
+
             // Segmented 2D Fighters
-            val p1First = snapshot.p2.action == FighterAction.PUNCH || snapshot.p2.action == FighterAction.KICK || snapshot.p2.action == FighterAction.ULTIMATE
+            val p1First = snapshot.p2.action == FighterAction.PUNCH ||
+                snapshot.p2.action == FighterAction.KICK ||
+                snapshot.p2.action == FighterAction.SKILL ||
+                snapshot.p2.action == FighterAction.ULTIMATE
+            val p2Chained = snapshot.chains.isNotEmpty() && snapshot.ultimateCasterSlot == 0
+            val p1Chained = snapshot.chains.isNotEmpty() && snapshot.ultimateCasterSlot == 1
             if (p1First) {
-                drawSegmentedFighter(snapshot.p1, scaleX, groundY, scaleY, animTime, shakeX, shakeY, snapshot.ultimateOverlayTimer > 0f && snapshot.ultimateCasterChar == CharacterId.EZA && snapshot.ultimateCasterSlot == 1)
-                drawSegmentedFighter(snapshot.p2, scaleX, groundY, scaleY, animTime, shakeX, shakeY, snapshot.ultimateOverlayTimer > 0f && snapshot.ultimateCasterChar == CharacterId.EZA && snapshot.ultimateCasterSlot == 0)
+                drawSegmentedFighter(snapshot.p1, scaleX, groundY, scaleY, animTime, shakeX, shakeY, p1Chained)
+                drawSegmentedFighter(snapshot.p2, scaleX, groundY, scaleY, animTime, shakeX, shakeY, p2Chained)
             } else {
-                drawSegmentedFighter(snapshot.p2, scaleX, groundY, scaleY, animTime, shakeX, shakeY, snapshot.ultimateOverlayTimer > 0f && snapshot.ultimateCasterChar == CharacterId.EZA && snapshot.ultimateCasterSlot == 0)
-                drawSegmentedFighter(snapshot.p1, scaleX, groundY, scaleY, animTime, shakeX, shakeY, snapshot.ultimateOverlayTimer > 0f && snapshot.ultimateCasterChar == CharacterId.EZA && snapshot.ultimateCasterSlot == 1)
+                drawSegmentedFighter(snapshot.p2, scaleX, groundY, scaleY, animTime, shakeX, shakeY, p2Chained)
+                drawSegmentedFighter(snapshot.p1, scaleX, groundY, scaleY, animTime, shakeX, shakeY, p1Chained)
             }
 
-            // Skill Beams (Raka fire breath, Dewi lightning laser & dash!)
+            // Rising purple spiked chains (Eza BERLUTUT!)
+            for (chain in snapshot.chains) {
+                drawChainBind(chain, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
+            }
+
+            // Tornadoes (Gilang Skill 2)
+            for (tor in snapshot.tornadoes) {
+                drawTornado(tor, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
+            }
+
+            // Skill Beams & Poison Whip
             for (beam in snapshot.beams) {
-                drawBeamEffect(beam, scaleX, groundY, scaleY, shakeX, shakeY)
+                drawBeamEffect(beam, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
             }
 
-            // Active Projectiles (Books, Spirit Orbs, Water Arrows, Sharp Leaves, Lightning Orb!)
+            // Active Projectiles
             for (pr in snapshot.projectiles) {
                 drawProjectile(pr, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
             }
 
-            // Dewi lightning bolts
+            // Lightning bolts
             for (bolt in snapshot.bolts) {
                 drawLightningBolt(bolt, scaleX, groundY, shakeX)
             }
 
-            // Slashes & particles
+            // Wide glowing tapered slashes & afterglow
             for (slash in snapshot.slashes) {
                 drawSlash(slash, scaleX, groundY, scaleY, shakeX, shakeY)
             }
+
+            // Flying particles (sparks, debris, leaves, snow)
             for (p in snapshot.particles) {
                 val alpha = (p.life / p.maxLife).coerceIn(0f, 1f)
                 val px = p.x * scaleX + shakeX
                 val py = groundY - p.y * scaleY + shakeY
                 when {
+                    p.isSnow -> {
+                        val r = p.size * (0.6f + 0.4f * alpha)
+                        drawCircle(Color.White.copy(alpha = alpha * 0.9f), radius = r, center = Offset(px, py))
+                        drawLine(Color(0xFFCCF2FF).copy(alpha = alpha), Offset(px - r * 1.4f, py), Offset(px + r * 1.4f, py), strokeWidth = 1.6f)
+                        drawLine(Color(0xFFCCF2FF).copy(alpha = alpha), Offset(px, py - r * 1.4f), Offset(px, py + r * 1.4f), strokeWidth = 1.6f)
+                    }
                     p.isLeaf -> {
                         rotate(degrees = (1f - alpha) * 340f + px * 0.5f, pivot = Offset(px, py)) {
                             val leaf = Path().apply {
@@ -200,12 +247,13 @@ fun ArenaCanvas(
                         }
                     }
                     else -> {
+                        drawCircle(p.color.copy(alpha = alpha * 0.55f), radius = p.size * 1.6f * alpha, center = Offset(px, py))
                         drawCircle(p.color.copy(alpha = alpha), radius = p.size * (0.4f + 0.6f * alpha), center = Offset(px, py))
                     }
                 }
             }
 
-            // Big "BERLUTUT!" label directly above kneeling enemy's head during stun!
+            // Big "BERLUTUT!" label directly above stunned/kneeling enemy
             val paint = android.graphics.Paint().apply {
                 isAntiAlias = true
                 textAlign = android.graphics.Paint.Align.CENTER
@@ -214,33 +262,39 @@ fun ArenaCanvas(
             val stunnedTarget = if (snapshot.p2.stunTimer > 0f) snapshot.p2 else if (snapshot.p1.stunTimer > 0f) snapshot.p1 else null
             if (stunnedTarget != null) {
                 val tx = stunnedTarget.x * scaleX + shakeX
-                val ty = groundY - 140f * scaleY + shakeY
-                paint.textSize = 40f * scaleY.coerceIn(0.8f, 1.4f)
+                val ty = groundY - 146f * scaleY + shakeY
+                val label = if (stunnedTarget.isKneeling) "BERLUTUT!" else "STUN!"
+                paint.textSize = 42f * scaleY.coerceIn(0.8f, 1.4f)
                 paint.style = android.graphics.Paint.Style.STROKE
-                paint.strokeWidth = 8f
-                paint.color = android.graphics.Color.argb(240, 20, 4, 38)
-                drawContext.canvas.nativeCanvas.drawText("BERLUTUT!", tx, ty, paint)
+                paint.strokeWidth = 9f
+                paint.color = android.graphics.Color.argb(245, 20, 4, 38)
+                drawContext.canvas.nativeCanvas.drawText(label, tx, ty, paint)
                 paint.style = android.graphics.Paint.Style.FILL
-                paint.color = android.graphics.Color.rgb(255, 70, 210)
-                drawContext.canvas.nativeCanvas.drawText("BERLUTUT!", tx, ty, paint)
+                paint.color = if (stunnedTarget.isKneeling) android.graphics.Color.rgb(255, 70, 210) else android.graphics.Color.rgb(255, 224, 90)
+                drawContext.canvas.nativeCanvas.drawText(label, tx, ty, paint)
             }
 
-            // Floating numbers
+            // Floating damage numbers
             for (ft in snapshot.floatingTexts) {
                 val alpha = (ft.life / ft.maxLife).coerceIn(0f, 1f)
                 val fx = ft.x * scaleX + shakeX
                 val fy = groundY - ft.y * scaleY + shakeY
-                paint.textSize = 26f * ft.scale * scaleY.coerceIn(0.75f, 1.45f)
+                paint.textSize = 27f * ft.scale * scaleY.coerceIn(0.75f, 1.45f)
                 paint.style = android.graphics.Paint.Style.STROKE
-                paint.strokeWidth = 6f
-                paint.color = android.graphics.Color.argb((alpha * 230).toInt(), 10, 4, 24)
+                paint.strokeWidth = 6.5f
+                paint.color = android.graphics.Color.argb((alpha * 235).toInt(), 10, 4, 24)
                 drawContext.canvas.nativeCanvas.drawText(ft.text, fx, fy, paint)
                 paint.style = android.graphics.Paint.Style.FILL
-                paint.color = android.graphics.Color.argb((alpha * 255).toInt(), (ft.color.red * 255).toInt(), (ft.color.green * 255).toInt(), (ft.color.blue * 255).toInt())
+                paint.color = android.graphics.Color.argb(
+                    (alpha * 255).toInt(),
+                    (ft.color.red * 255).toInt(),
+                    (ft.color.green * 255).toInt(),
+                    (ft.color.blue * 255).toInt()
+                )
                 drawContext.canvas.nativeCanvas.drawText(ft.text, fx, fy, paint)
             }
 
-            // Elite white-gold radial burst flash on Ultimate!
+            // Elite white-gold radial burst flash on Ultimate
             if (snapshot.eliteFlashTimer > 0f) {
                 val fa = (snapshot.eliteFlashTimer / 0.35f).coerceIn(0f, 1f)
                 drawRect(
@@ -259,7 +313,11 @@ fun ArenaCanvas(
             if (p1Low || p2Low) {
                 val pulse = 0.22f + 0.16f * sin(animTime * 8f)
                 drawRect(
-                    brush = Brush.radialGradient(colors = listOf(Color.Transparent, HpRed.copy(alpha = pulse)), center = Offset(w * 0.5f, h * 0.5f), radius = w * 0.65f),
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.Transparent, HpRed.copy(alpha = pulse)),
+                        center = Offset(w * 0.5f, h * 0.5f),
+                        radius = w * 0.65f
+                    ),
                     size = Size(w, h)
                 )
             }
@@ -280,15 +338,13 @@ private fun DrawScope.drawUniqueUltimateCinematic(
     animTime: Float
 ) {
     val isElite = skinRarity == SkinRarity.ELITE
-    // Dark dramatic overlay for all ultimates
-    drawRect(Color(0xFF060212).copy(alpha = ((if (isElite) 0.84f else 0.72f) * intensity).coerceIn(0f, 0.88f)), size = Size(w, h))
+    drawRect(Color(0xFF060212).copy(alpha = ((if (isElite) 0.84f else 0.74f) * intensity).coerceIn(0f, 0.88f)), size = Size(w, h))
 
-    // Extra diagonal light streaks for Elite skin ultimates
     if (isElite) {
         for (i in 0..3) {
             val sx = w * (i * 0.28f + 0.08f)
             drawLine(
-                color = GoldCoin.copy(alpha = 0.26f * intensity),
+                color = GoldCoin.copy(alpha = 0.28f * intensity),
                 start = Offset(sx, 0f),
                 end = Offset(sx - w * 0.18f, h),
                 strokeWidth = 10f * intensity
@@ -298,107 +354,385 @@ private fun DrawScope.drawUniqueUltimateCinematic(
 
     when (casterChar) {
         CharacterId.EZA -> {
-            // Sky rift + giant shadow hand (OR Armored DRAGON CLAW for Eza Elite!)
+            // Sky rift + purple chains + giant shadow hand (or armored Dragon Claw for Elite!)
             val rift = Path().apply {
                 moveTo(w * 0.5f, 0f)
                 lineTo(w * 0.44f, h * 0.26f)
                 lineTo(w * 0.56f, h * 0.46f)
                 lineTo(targetX, groundY)
             }
-            drawPath(rift, ultColor.copy(alpha = 0.62f * intensity), style = Stroke(width = (if (isElite) 48f else 34f) * intensity))
+            drawPath(rift, ultColor.copy(alpha = 0.65f * intensity), style = Stroke(width = (if (isElite) 50f else 36f) * intensity))
             drawPath(rift, Color.White.copy(alpha = 0.88f * intensity), style = Stroke(width = 6f * intensity))
 
-            // Expanding shockwave ring on floor
-            val ringR = (60f + progress * w * 0.46f)
-            drawOval(
-                color = ultColor.copy(alpha = intensity * 0.88f),
-                topLeft = Offset(targetX - ringR, groundY - 18f),
-                size = Size(ringR * 2f, 36f),
-                style = Stroke(width = if (isElite) 12f else 8f)
-            )
+            val ringR = 60f + progress * w * 0.46f
+            drawOval(ultColor.copy(alpha = intensity * 0.9f), Offset(targetX - ringR, groundY - 18f), Size(ringR * 2f, 36f), style = Stroke(width = if (isElite) 12f else 8f))
             if (isElite) {
-                drawOval(
-                    color = GoldCoin.copy(alpha = intensity * 0.82f),
-                    topLeft = Offset(targetX - ringR * 0.72f, groundY - 12f),
-                    size = Size(ringR * 1.44f, 24f),
-                    style = Stroke(width = 6f)
-                )
+                drawOval(GoldCoin.copy(alpha = intensity * 0.82f), Offset(targetX - ringR * 0.72f, groundY - 12f), Size(ringR * 1.44f, 24f), style = Stroke(width = 6f))
             }
             val handY = (progress * 1.4f).coerceAtMost(1f) * (groundY - 115f)
-            if (isElite) {
-                // Eza Elite: TANGAN NAGA RAKSASA berarmor emas & ungu!
-                val palmW = 144f
-                val palmH = 104f
-                drawRoundRect(GoldCoin.copy(alpha = 0.92f), Offset(targetX - palmW * 0.5f, handY - palmH), Size(palmW, palmH), CornerRadius(18f, 18f))
-                drawRoundRect(Color(0xFF190438), Offset(targetX - palmW * 0.44f, handY - palmH + 8f), Size(palmW * 0.88f, palmH - 16f), CornerRadius(14f, 14f))
-                // Dragon scales diamond
-                val crest = Path().apply {
-                    moveTo(targetX, handY - palmH + 18f)
-                    lineTo(targetX + 26f, handY - palmH * 0.5f)
-                    lineTo(targetX, handY - 16f)
-                    lineTo(targetX - 26f, handY - palmH * 0.5f)
-                    close()
+            val palmW = if (isElite) 144f else 112f
+            val palmH = if (isElite) 104f else 90f
+            drawRoundRect((if (isElite) GoldCoin else ultColor).copy(alpha = 0.92f), Offset(targetX - palmW * 0.5f, handY - palmH), Size(palmW, palmH), CornerRadius(20f, 20f))
+            drawRoundRect(Color(0xFF14042E), Offset(targetX - palmW * 0.44f, handY - palmH + 8f), Size(palmW * 0.88f, palmH - 16f), CornerRadius(16f, 16f))
+            for (i in -2..2) {
+                val claw = Path().apply {
+                    moveTo(targetX + i * 24f, handY)
+                    quadraticTo(targetX + i * 30f, handY + 34f, targetX + i * 18f, handY + 58f)
                 }
-                drawPath(crest, ultColor.copy(alpha = 0.9f))
-                drawPath(crest, GoldCoin, style = Stroke(width = 4f))
-                // Curved sharp dragon claws
-                for (i in -2..2) {
-                    val claw = Path().apply {
-                        moveTo(targetX + i * 26f, handY)
-                        quadraticTo(targetX + i * 32f, handY + 34f, targetX + i * 18f, handY + 62f)
-                    }
-                    drawPath(claw, ultColor, style = Stroke(width = 16f, cap = StrokeCap.Round))
-                    drawPath(claw, GoldCoin, style = Stroke(width = 5f, cap = StrokeCap.Round))
-                }
-            } else {
-                val palmW = 110f
-                val palmH = 90f
-                drawRoundRect(ultColor.copy(alpha = 0.9f), Offset(targetX - palmW * 0.5f, handY - palmH), Size(palmW, palmH), CornerRadius(24f, 24f))
-                drawRoundRect(Color(0xFF14042E), Offset(targetX - palmW * 0.45f, handY - palmH + 6f), Size(palmW * 0.9f, palmH - 12f), CornerRadius(20f, 20f))
-                for (i in -2..2) {
-                    drawLine(ultColor, Offset(targetX + i * 20f, handY), Offset(targetX + i * 22f, handY + 46f), strokeWidth = 14f, cap = StrokeCap.Round)
-                }
+                drawPath(claw, ultColor, style = Stroke(width = 16f, cap = StrokeCap.Round))
+                drawPath(claw, if (isElite) GoldCoin else Color.White.copy(alpha = 0.8f), style = Stroke(width = 4.5f, cap = StrokeCap.Round))
             }
         }
         CharacterId.RAKA -> {
-            // Sweeping flame dragon beam across arena recolored by skin!
             val beamX = w * progress
             val core = if (isElite) Color.White else GoldCoin
             drawRect(
-                brush = Brush.verticalGradient(listOf(Color.Transparent, ultColor.copy(alpha = 0.85f * intensity), core.copy(alpha = 0.95f * intensity), ultColor.copy(alpha = 0.85f * intensity), Color.Transparent)),
-                topLeft = Offset(0f, groundY - (if (isElite) 175f else 145f)),
-                size = Size(beamX.coerceAtLeast(180f), if (isElite) 170f else 140f)
+                brush = Brush.verticalGradient(listOf(Color.Transparent, ultColor.copy(alpha = 0.88f * intensity), core.copy(alpha = 0.96f * intensity), ultColor.copy(alpha = 0.88f * intensity), Color.Transparent)),
+                topLeft = Offset(0f, groundY - 175f),
+                size = Size(beamX.coerceAtLeast(180f), 170f)
             )
-            drawCircle(core.copy(alpha = intensity), radius = if (isElite) 62f else 48f, center = Offset(beamX, groundY - 78f))
+            // Roaring fire dragon head silhouette leading the wave
+            drawCircle(ultColor.copy(alpha = intensity * 0.9f), radius = 78f, center = Offset(beamX, groundY - 82f))
+            drawCircle(core.copy(alpha = intensity), radius = 48f, center = Offset(beamX + 12f, groundY - 84f))
         }
         CharacterId.SINTA -> {
-            // Giant sweeping ocean wave rushing across arena recolored by skin!
             val waveX = progress * (w + 260f) - 120f
-            val waveH = if (isElite) 265f else 220f
+            val waveH = if (isElite) 275f else 230f
             val wavePath = Path().apply {
-                moveTo(waveX - 240f, groundY)
-                quadraticTo(waveX - 120f, groundY - waveH, waveX + 80f, groundY - waveH * 0.82f)
-                quadraticTo(waveX + 20f, groundY - 80f, waveX + 120f, groundY)
+                moveTo(waveX - 260f, groundY)
+                quadraticTo(waveX - 130f, groundY - waveH, waveX + 85f, groundY - waveH * 0.84f)
+                quadraticTo(waveX + 20f, groundY - 80f, waveX + 130f, groundY)
                 close()
             }
-            drawPath(wavePath, ultColor.copy(alpha = 0.82f * intensity))
-            drawPath(wavePath, (if (isElite) GoldCoin else Color.White).copy(alpha = 0.92f * intensity), style = Stroke(width = if (isElite) 11f else 8f))
+            drawPath(wavePath, ultColor.copy(alpha = 0.84f * intensity))
+            drawPath(wavePath, (if (isElite) GoldCoin else Color.White).copy(alpha = 0.94f * intensity), style = Stroke(width = 10f))
         }
         CharacterId.BIMO -> {
-            // Giant rising tree roots & glowing emerald flash recolored by skin!
-            for (i in -3..3) {
-                val rx = targetX + i * 26f
-                val rh = (progress * 1.6f).coerceAtMost(1f) * ((if (isElite) 185f else 140f) + sin(i * 2f) * 35f)
-                drawLine(Color(0xFF1B4332), Offset(rx, groundY), Offset(rx + i * 8f, groundY - rh), strokeWidth = if (isElite) 18f else 14f, cap = StrokeCap.Round)
-                drawLine(ultColor, Offset(rx, groundY), Offset(rx + i * 8f, groundY - rh), strokeWidth = 6f, cap = StrokeCap.Round)
+            for (i in -4..4) {
+                val rx = targetX + i * 24f
+                val rh = (progress * 1.6f).coerceAtMost(1f) * (165f + sin(i * 2.1f) * 38f)
+                drawLine(Color(0xFF1B4332), Offset(rx, groundY), Offset(rx + i * 9f, groundY - rh), strokeWidth = 17f, cap = StrokeCap.Round)
+                drawLine(ultColor, Offset(rx, groundY), Offset(rx + i * 9f, groundY - rh), strokeWidth = 6f, cap = StrokeCap.Round)
             }
         }
         CharacterId.DEWI -> {
-            // Storm sky flash recolored by skin!
-            val flash = if (sin(animTime * 45f) > 0.2f) (if (isElite) 0.45f else 0.35f) else 0.14f
+            val flash = if (sin(animTime * 45f) > 0.15f) 0.42f else 0.14f
             drawRect(ultColor.copy(alpha = flash * intensity), size = Size(w, h))
+            for (i in 0..3) {
+                val lx = w * (0.2f + i * 0.2f)
+                drawLine(Color.White.copy(alpha = intensity * 0.85f), Offset(lx, 0f), Offset(lx + sin(animTime * 30f + i) * 34f, groundY), strokeWidth = 8f)
+            }
         }
-        else -> Unit
+        CharacterId.TANIA -> {
+            // Coiling giant poison snake rings around target!
+            for (i in 0..3) {
+                val ry = 22f + i * 16f
+                val rx = (75f + i * 28f) * (0.65f + 0.35f * progress)
+                val cy = groundY - 40f - i * 40f
+                val col = if (i % 2 == 0) Color(0xFF42E85E) else Color(0xFFAA4BFF)
+                drawOval(col.copy(alpha = intensity * 0.85f), Offset(targetX - rx, cy - ry), Size(rx * 2f, ry * 2f), style = Stroke(width = 16f))
+                drawOval(Color.White.copy(alpha = intensity * 0.55f), Offset(targetX - rx, cy - ry), Size(rx * 2f, ry * 2f), style = Stroke(width = 3.5f))
+            }
+        }
+        CharacterId.GILANG -> {
+            // Cross-hatched rapid emerald slash storm across the arena!
+            for (i in 0..9) {
+                val a = i * 36f + animTime * 120f
+                val r = 130f + (i % 3) * 65f
+                rotate(degrees = a, pivot = Offset(targetX, groundY - 75f)) {
+                    drawLine(ultColor.copy(alpha = intensity * 0.88f), Offset(targetX - r, groundY - 75f), Offset(targetX + r, groundY - 75f), strokeWidth = 14f, cap = StrokeCap.Round)
+                    drawLine(Color.White.copy(alpha = intensity * 0.92f), Offset(targetX - r * 0.78f, groundY - 75f), Offset(targetX + r * 0.78f, groundY - 75f), strokeWidth = 4f, cap = StrokeCap.Round)
+                }
+            }
+        }
+        CharacterId.NADIA -> {
+            // Howling blizzard white-cyan vortex
+            drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF0A2B4F).copy(alpha = 0.5f * intensity), Color(0xFFD8F6FF).copy(alpha = 0.35f * intensity))), size = Size(w, h))
+            for (i in 0..16) {
+                val ang = animTime * 7f + i * 0.38f
+                val rad = 50f + (i % 5) * 44f
+                val sx = targetX + cos(ang) * rad * 1.4f
+                val sy = (groundY - 90f) + sin(ang) * rad * 0.65f
+                drawCircle(Color.White.copy(alpha = intensity * 0.88f), radius = 6f + (i % 3) * 3f, center = Offset(sx, sy))
+            }
+        }
+        CharacterId.FAJAR -> {
+            // Golden magic circle + colossal sky sword drop!
+            drawOval(GoldCoin.copy(alpha = intensity * 0.9f), Offset(targetX - 110f, groundY - 18f), Size(220f, 36f), style = Stroke(width = 8f))
+            drawOval(Color.White.copy(alpha = intensity * 0.9f), Offset(targetX - 75f, groundY - 12f), Size(150f, 24f), style = Stroke(width = 4f))
+            val swordY = (progress * 1.35f).coerceAtMost(1f) * groundY - 40f
+            val blade = Path().apply {
+                moveTo(targetX - 28f, swordY - 260f)
+                lineTo(targetX + 28f, swordY - 260f)
+                lineTo(targetX + 22f, swordY - 32f)
+                lineTo(targetX, swordY + 12f)
+                lineTo(targetX - 22f, swordY - 32f)
+                close()
+            }
+            drawPath(blade, Color(0xFFFFF8D1).copy(alpha = intensity * 0.96f))
+            drawPath(blade, GoldCoin.copy(alpha = intensity), style = Stroke(width = 8f))
+            drawLine(GoldCoin, Offset(targetX - 80f, swordY - 260f), Offset(targetX + 80f, swordY - 260f), strokeWidth = 18f, cap = StrokeCap.Round)
+        }
+        CharacterId.KIAN -> {
+            // Exploding golden-orange boulder punch shockwave rings!
+            for (i in 0..3) {
+                val r = (55f + (progress * 380f) + i * 52f) % 420f
+                drawCircle(
+                    color = (if (i % 2 == 0) Color(0xFFFF7A00) else GoldCoin).copy(alpha = (1f - r / 420f) * intensity * 0.9f),
+                    radius = r,
+                    center = Offset(targetX, groundY - 72f),
+                    style = Stroke(width = 16f)
+                )
+            }
+        }
+        CharacterId.NARUTO -> {
+            // Massive blue-orange swirling Rasenshuriken vortex burst!
+            val cx = targetX
+            val cy = groundY - 82f
+            val r = 65f + progress * 240f
+            drawCircle(
+                brush = Brush.radialGradient(listOf(Color.White, Color(0xFF38BDF8), Color(0xFFFF6D00).copy(alpha = 0.65f), Color.Transparent), center = Offset(cx, cy), radius = r),
+                radius = r,
+                center = Offset(cx, cy)
+            )
+            rotate(degrees = animTime * 900f, pivot = Offset(cx, cy)) {
+                for (i in 0..3) {
+                    val a = i * 90f
+                    rotate(degrees = a, pivot = Offset(cx, cy)) {
+                        drawOval(Color(0xFFCCF2FF).copy(alpha = intensity * 0.95f), Offset(cx - r * 0.72f, cy - 18f), Size(r * 1.44f, 36f), style = Stroke(width = 6f))
+                    }
+                }
+            }
+        }
+        CharacterId.SASUKE -> {
+            // Colossal armored purple Susanoo torso + huge sweeping sword slash across whole screen!
+            val sx = w * 0.5f
+            val sy = groundY - 160f
+            drawCircle(
+                brush = Brush.radialGradient(listOf(Color(0xFFA855F7).copy(alpha = 0.72f * intensity), Color(0xFF3B0764).copy(alpha = 0.35f * intensity), Color.Transparent), center = Offset(sx, sy), radius = 280f),
+                radius = 280f,
+                center = Offset(sx, sy)
+            )
+            // Glowing Susanoo eyes
+            drawOval(Color(0xFFFFE57F).copy(alpha = intensity), Offset(sx - 44f, sy - 68f), Size(32f, 14f))
+            drawOval(Color(0xFFFFE57F).copy(alpha = intensity), Offset(sx + 12f, sy - 68f), Size(32f, 14f))
+            // Colossal Susanoo sword arc
+            val arcR = 190f + progress * w * 0.35f
+            drawArc(
+                color = Color(0xFFD8B4FE).copy(alpha = intensity * 0.95f),
+                startAngle = -140f + progress * 40f,
+                sweepAngle = 210f,
+                useCenter = false,
+                topLeft = Offset(targetX - arcR, groundY - 90f - arcR * 0.65f),
+                size = Size(arcR * 2f, arcR * 1.3f),
+                style = Stroke(width = 34f * intensity, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = Color.White.copy(alpha = intensity),
+                startAngle = -135f + progress * 40f,
+                sweepAngle = 190f,
+                useCenter = false,
+                topLeft = Offset(targetX - arcR, groundY - 90f - arcR * 0.65f),
+                size = Size(arcR * 2f, arcR * 1.3f),
+                style = Stroke(width = 10f * intensity, cap = StrokeCap.Round)
+            )
+        }
+        CharacterId.SAKURA -> {
+            // Violent pink-crimson-teal Byakugo shockwave burst!
+            val r = 50f + progress * w * 0.52f
+            drawCircle(
+                brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.95f * intensity), Color(0xFFFF6BB5).copy(alpha = 0.85f * intensity), Color(0xFF00F5D4).copy(alpha = 0.4f * intensity), Color.Transparent), center = Offset(targetX, groundY - 40f), radius = r),
+                radius = r,
+                center = Offset(targetX, groundY - 40f)
+            )
+            drawOval(Color(0xFF1F0A24).copy(alpha = intensity * 0.9f), Offset(targetX - r * 0.85f, groundY - 24f), Size(r * 1.7f, 48f), style = Stroke(width = 14f))
+            drawOval(Color(0xFFFF9BD2).copy(alpha = intensity), Offset(targetX - r * 0.72f, groundY - 18f), Size(r * 1.44f, 36f), style = Stroke(width = 7f))
+        }
+        else -> {
+            // Monster / Boss crimson shock flash
+            drawCircle(
+                brush = Brush.radialGradient(listOf(ultColor.copy(alpha = 0.75f * intensity), Color.Transparent), center = Offset(targetX, groundY - 60f), radius = 260f),
+                radius = 260f,
+                center = Offset(targetX, groundY - 60f)
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawPoisonPool(pool: PoisonPool, scaleX: Float, groundY: Float, scaleY: Float, animTime: Float, ox: Float, oy: Float) {
+    val alpha = (pool.life / pool.maxLife).coerceIn(0f, 1f)
+    val cx = pool.x * scaleX + ox
+    val rw = 95f * scaleX
+    drawOval(Color(0xFF22C55E).copy(alpha = alpha * 0.72f), Offset(cx - rw, groundY + oy - 10f * scaleY), Size(rw * 2f, 22f * scaleY))
+    drawOval(Color(0xFFA855F7).copy(alpha = alpha * 0.75f), Offset(cx - rw * 0.65f, groundY + oy - 7f * scaleY), Size(rw * 1.3f, 14f * scaleY))
+    for (i in 0..4) {
+        val bx = cx + sin(animTime * 4f + i * 1.7f) * rw * 0.65f
+        val by = groundY + oy - ((animTime * 35f + i * 14f) % 34f) * scaleY
+        drawCircle(Color(0xFF86EFAC).copy(alpha = alpha * 0.85f), radius = 5f * scaleY, center = Offset(bx, by))
+    }
+}
+
+private fun DrawScope.drawTornado(tor: TornadoEffect, scaleX: Float, groundY: Float, scaleY: Float, animTime: Float, ox: Float, oy: Float) {
+    val alpha = (tor.life / tor.maxLife).coerceIn(0f, 1f)
+    val cx = tor.x * scaleX + ox
+    for (i in 0..6) {
+        val frac = i / 6f
+        val rx = (22f + frac * 48f) * scaleX
+        val ry = 10f * scaleY
+        val cy = groundY + oy - (14f + i * 26f) * scaleY
+        val sway = sin(animTime * 16f + i * 0.9f) * 10f * scaleX
+        drawArc(
+            color = (if (i % 2 == 0) tor.color else Color.White).copy(alpha = alpha * (0.9f - frac * 0.25f)),
+            startAngle = animTime * 420f + i * 65f,
+            sweepAngle = 230f,
+            useCenter = false,
+            topLeft = Offset(cx + sway - rx, cy - ry),
+            size = Size(rx * 2f, ry * 2f),
+            style = Stroke(width = (7f + frac * 4f) * scaleY, cap = StrokeCap.Round)
+        )
+    }
+}
+
+private fun DrawScope.drawIceWall(wall: IceWallEffect, scaleX: Float, groundY: Float, scaleY: Float, animTime: Float, ox: Float, oy: Float) {
+    val alpha = (wall.life / wall.maxLife).coerceIn(0f, 1f)
+    val cx = wall.x * scaleX + ox
+    val baseY = groundY + oy
+    for (i in -2..2) {
+        val sx = cx + i * 11f * scaleX
+        val h = (95f - kotlin.math.abs(i) * 14f) * scaleY
+        val shard = Path().apply {
+            moveTo(sx - 9f * scaleX, baseY)
+            lineTo(sx, baseY - h)
+            lineTo(sx + 9f * scaleX, baseY)
+            close()
+        }
+        drawPath(shard, Color(0xFF38BDF8).copy(alpha = alpha * 0.8f))
+        drawPath(shard, Color(0xFFE0F7FF).copy(alpha = alpha * 0.95f), style = Stroke(width = 2.5f))
+    }
+    if (sin(animTime * 12f) > 0f) {
+        drawCircle(Color.White.copy(alpha = alpha * 0.6f), radius = 8f * scaleY, center = Offset(cx, baseY - 62f * scaleY))
+    }
+}
+
+private fun DrawScope.drawCloneEntity(clone: CloneEntity, scaleX: Float, groundY: Float, scaleY: Float, animTime: Float, ox: Float, oy: Float) {
+    val alpha = (clone.life / clone.maxLife).coerceIn(0f, 1f) * 0.78f
+    val cx = clone.x * scaleX + ox
+    val baseY = groundY - clone.y * scaleY + oy
+    val u = scaleY.coerceIn(0.65f, 1.35f)
+    val f = clone.facing.toFloat()
+    val suitCol = if (clone.isNaruto) Color(0xFFFF6D00) else clone.color
+    val headY = baseY - 76f * u
+    val hipY = baseY - 34f * u
+
+    drawCircle(clone.color.copy(alpha = alpha * 0.32f), radius = 40f * u, center = Offset(cx, baseY - 46f * u))
+    drawLine(suitCol.copy(alpha = alpha), Offset(cx, hipY), Offset(cx + f * 12f * u, baseY - 46f * u), strokeWidth = 10f * u, cap = StrokeCap.Round)
+    drawLine(suitCol.copy(alpha = alpha), Offset(cx, hipY), Offset(cx - f * 14f * u, baseY - 4f * u), strokeWidth = 8f * u, cap = StrokeCap.Round)
+    drawLine(suitCol.copy(alpha = alpha), Offset(cx, hipY), Offset(cx + f * 14f * u, baseY - 4f * u), strokeWidth = 8f * u, cap = StrokeCap.Round)
+    // Lunging punch arm
+    drawLine(suitCol.copy(alpha = alpha), Offset(cx + f * 6f * u, baseY - 58f * u), Offset(cx + f * 38f * u, baseY - 54f * u), strokeWidth = 7f * u, cap = StrokeCap.Round)
+    drawCircle(Color(0xFF0E0918).copy(alpha = alpha), radius = 14f * u, center = Offset(cx + f * 4f * u, headY))
+    drawCircle(clone.color.copy(alpha = alpha), radius = 14f * u, center = Offset(cx + f * 4f * u, headY), style = Stroke(width = 2.4f * u))
+    if (clone.isNaruto) {
+        val sp = Path().apply {
+            moveTo(cx - 10f * u, headY - 10f * u)
+            lineTo(cx + 4f * u, headY - 26f * u)
+            lineTo(cx + 18f * u, headY - 10f * u)
+            close()
+        }
+        drawPath(sp, Color(0xFFFFD600).copy(alpha = alpha))
+    }
+    if (sin(animTime * 20f) > 0f) {
+        drawCircle(Color.White.copy(alpha = alpha * 0.7f), radius = 6f * u, center = Offset(cx + f * 42f * u, baseY - 54f * u))
+    }
+}
+
+private fun DrawScope.drawChainBind(chain: ChainBindEffect, scaleX: Float, groundY: Float, scaleY: Float, animTime: Float, ox: Float, oy: Float) {
+    val alpha = (chain.life / chain.maxLife).coerceIn(0f, 1f)
+    val tx = chain.x * scaleX + ox
+    val baseY = groundY + oy
+    val u = scaleY.coerceIn(0.65f, 1.4f)
+    val sway = sin(animTime * 18f) * 3f * u
+    val paths = listOf(
+        Pair(Offset(tx - 110f * scaleX, baseY + 6f), Offset(tx + 12f * u, baseY - 54f * u + sway)),
+        Pair(Offset(tx + 110f * scaleX, baseY + 6f), Offset(tx - 12f * u, baseY - 54f * u - sway)),
+        Pair(Offset(tx - 65f * scaleX, baseY + 6f), Offset(tx + 18f * u, baseY - 28f * u)),
+        Pair(Offset(tx + 65f * scaleX, baseY + 6f), Offset(tx - 18f * u, baseY - 28f * u))
+    )
+    for ((a, b) in paths) {
+        drawLine(chain.color.copy(alpha = alpha * 0.5f), a, b, strokeWidth = 14f * u, cap = StrokeCap.Round)
+        drawLine(chain.color.copy(alpha = alpha), a, b, strokeWidth = 7f * u, cap = StrokeCap.Round)
+        // Chain link rings along the line
+        for (k in 1..4) {
+            val t = k / 5f
+            val lx = a.x + (b.x - a.x) * t
+            val ly = a.y + (b.y - a.y) * t
+            drawOval(Color(0xFFE5A9FF).copy(alpha = alpha), Offset(lx - 7f * u, ly - 5f * u), Size(14f * u, 10f * u), style = Stroke(width = 2.6f * u))
+        }
+    }
+    // Wrapping chain collar around kneeling target
+    drawOval(chain.color.copy(alpha = alpha), Offset(tx - 30f * u, baseY - 52f * u), Size(60f * u, 18f * u), style = Stroke(width = 6f * u))
+    drawOval(Color(0xFFFFD6FF).copy(alpha = alpha), Offset(tx - 30f * u, baseY - 52f * u), Size(60f * u, 18f * u), style = Stroke(width = 2f * u))
+}
+
+private fun DrawScope.drawGroundSpike(spike: GroundSpikeEffect, scaleX: Float, groundY: Float, scaleY: Float, ox: Float, oy: Float) {
+    val alpha = (spike.life / spike.maxLife).coerceIn(0f, 1f)
+    val t = 1f - alpha
+    val rise = (t * 4.5f).coerceAtMost(1f)
+    val cx = spike.x * scaleX + ox
+    val baseY = groundY + oy
+    val u = scaleY.coerceIn(0.65f, 1.4f)
+    when (spike.kind) {
+        "SWORD" -> {
+            val dropY = (1f - rise) * 280f * u
+            val p = Path().apply {
+                moveTo(cx - 18f * u, baseY - dropY - 190f * u)
+                lineTo(cx + 18f * u, baseY - dropY - 190f * u)
+                lineTo(cx + 14f * u, baseY - dropY - 22f * u)
+                lineTo(cx, baseY - dropY + 4f * u)
+                lineTo(cx - 14f * u, baseY - dropY - 22f * u)
+                close()
+            }
+            drawPath(p, Color(0xFFFFF8D1).copy(alpha = alpha))
+            drawPath(p, spike.color.copy(alpha = alpha), style = Stroke(width = 5f * u))
+            drawLine(GoldCoin.copy(alpha = alpha), Offset(cx - 42f * u, baseY - dropY - 190f * u), Offset(cx + 42f * u, baseY - dropY - 190f * u), strokeWidth = 10f * u, cap = StrokeCap.Round)
+        }
+        "ICE" -> {
+            for (i in -2..2) {
+                val sx = cx + i * 24f * scaleX
+                val h = (78f - kotlin.math.abs(i) * 14f) * rise * u
+                val p = Path().apply {
+                    moveTo(sx - 12f * u, baseY)
+                    lineTo(sx, baseY - h)
+                    lineTo(sx + 12f * u, baseY)
+                    close()
+                }
+                drawPath(p, spike.color.copy(alpha = alpha * 0.85f))
+                drawPath(p, Color.White.copy(alpha = alpha), style = Stroke(width = 2.5f))
+            }
+        }
+        "ROOT" -> {
+            for (i in -2..2) {
+                val rx = cx + i * 18f * scaleX
+                val h = (90f + (i % 2) * 20f) * rise * u
+                drawLine(Color(0xFF1B4332).copy(alpha = alpha), Offset(rx, baseY), Offset(rx + i * 8f * u, baseY - h), strokeWidth = 12f * u, cap = StrokeCap.Round)
+                drawLine(spike.color.copy(alpha = alpha), Offset(rx, baseY), Offset(rx + i * 8f * u, baseY - h), strokeWidth = 4.5f * u, cap = StrokeCap.Round)
+            }
+        }
+        else -> { // ROCK
+            for (i in -2..2) {
+                val sx = cx + i * 26f * scaleX
+                val h = (84f - kotlin.math.abs(i) * 12f) * rise * u
+                val p = Path().apply {
+                    moveTo(sx - 16f * u, baseY)
+                    lineTo(sx - 6f * u, baseY - h)
+                    lineTo(sx + 8f * u, baseY - h * 0.85f)
+                    lineTo(sx + 16f * u, baseY)
+                    close()
+                }
+                drawPath(p, Color(0xFF57534E).copy(alpha = alpha))
+                drawPath(p, spike.color.copy(alpha = alpha), style = Stroke(width = 3.5f * u, join = StrokeJoin.Round))
+            }
+        }
     }
 }
 
@@ -406,14 +740,14 @@ private fun DrawScope.drawGroundCrack(crack: GroundCrack, scaleX: Float, groundY
     val alpha = (crack.life / crack.maxLife).coerceIn(0f, 1f)
     val cx = crack.x * scaleX + ox
     val p = Path().apply {
-        moveTo(cx - 75f, groundY + oy + 8f)
-        lineTo(cx - 32f, groundY + oy - 4f)
-        lineTo(cx, groundY + oy + 14f)
-        lineTo(cx + 38f, groundY + oy - 2f)
-        lineTo(cx + 80f, groundY + oy + 10f)
+        moveTo(cx - 82f, groundY + oy + 8f)
+        lineTo(cx - 34f, groundY + oy - 5f)
+        lineTo(cx, groundY + oy + 16f)
+        lineTo(cx + 40f, groundY + oy - 3f)
+        lineTo(cx + 86f, groundY + oy + 10f)
     }
-    drawPath(p, crack.color.copy(alpha = alpha * 0.9f), style = Stroke(width = 5f))
-    drawPath(p, Color.White.copy(alpha = alpha * 0.7f), style = Stroke(width = 2f))
+    drawPath(p, crack.color.copy(alpha = alpha * 0.92f), style = Stroke(width = 5.5f))
+    drawPath(p, Color.White.copy(alpha = alpha * 0.72f), style = Stroke(width = 2.2f))
 }
 
 private fun DrawScope.drawLightningBolt(bolt: LightningBolt, scaleX: Float, groundY: Float, ox: Float) {
@@ -514,6 +848,7 @@ private fun DrawScope.drawProjectile(pr: ArenaProjectile, scaleX: Float, groundY
     val cx = pr.x * scaleX + ox
     val cy = groundY - pr.y * scaleY + oy
     val r = pr.radius * scaleY.coerceIn(0.75f, 1.35f)
+    val dir = if (pr.vx >= 0f) 1f else -1f
     when (pr.kind) {
         ProjectileKind.BOOK -> {
             rotate(degrees = pr.phase * 140f, pivot = Offset(cx, cy)) {
@@ -522,49 +857,141 @@ private fun DrawScope.drawProjectile(pr: ArenaProjectile, scaleX: Float, groundY
             }
         }
         ProjectileKind.SPIRIT_ORB -> {
-            drawCircle(brush = Brush.radialGradient(listOf(pr.color.copy(alpha = 0.85f), Color.Transparent), center = Offset(cx, cy), radius = r * 2.1f), radius = r * 2.1f, center = Offset(cx, cy))
+            drawCircle(brush = Brush.radialGradient(listOf(pr.color.copy(alpha = 0.85f), Color.Transparent), center = Offset(cx, cy), radius = r * 2.2f), radius = r * 2.2f, center = Offset(cx, cy))
             drawCircle(pr.color, radius = r, center = Offset(cx, cy))
             drawCircle(Color.White, radius = r * 0.45f, center = Offset(cx, cy))
         }
         ProjectileKind.WATER_ARROW -> {
-            val dir = if (pr.vx >= 0f) 1f else -1f
             val arrow = Path().apply {
-                moveTo(cx + dir * r * 1.8f, cy)
-                lineTo(cx - dir * r * 1.2f, cy - r * 0.55f)
+                moveTo(cx + dir * r * 1.9f, cy)
+                lineTo(cx - dir * r * 1.2f, cy - r * 0.6f)
                 lineTo(cx - dir * r * 0.6f, cy)
-                lineTo(cx - dir * r * 1.2f, cy + r * 0.55f)
+                lineTo(cx - dir * r * 1.2f, cy + r * 0.6f)
                 close()
             }
             drawPath(arrow, pr.color)
-            drawPath(arrow, Color.White.copy(alpha = 0.85f), style = Stroke(width = 2f))
+            drawPath(arrow, Color.White.copy(alpha = 0.85f), style = Stroke(width = 2.5f))
         }
         ProjectileKind.SHARP_LEAF -> {
-            rotate(degrees = animTime * 520f + pr.phase * 57f, pivot = Offset(cx, cy)) {
+            rotate(degrees = animTime * 540f + pr.phase * 57f, pivot = Offset(cx, cy)) {
                 val leaf = Path().apply {
-                    moveTo(cx - r * 1.4f, cy)
-                    quadraticTo(cx, cy - r * 0.9f, cx + r * 1.4f, cy)
-                    quadraticTo(cx, cy + r * 0.9f, cx - r * 1.4f, cy)
+                    moveTo(cx - r * 1.5f, cy)
+                    quadraticTo(cx, cy - r * 0.9f, cx + r * 1.5f, cy)
+                    quadraticTo(cx, cy + r * 0.9f, cx - r * 1.5f, cy)
                     close()
                 }
                 drawPath(leaf, pr.color)
-                drawPath(leaf, Color.White.copy(alpha = 0.65f), style = Stroke(width = 2f))
+                drawPath(leaf, Color.White.copy(alpha = 0.7f), style = Stroke(width = 2f))
             }
         }
         ProjectileKind.LIGHTNING_ORB -> {
             val pulse = 1f + sin(animTime * 28f) * 0.14f
-            drawCircle(brush = Brush.radialGradient(listOf(pr.color.copy(alpha = 0.85f), Color.Transparent), center = Offset(cx, cy), radius = r * 2.2f * pulse), radius = r * 2.2f * pulse, center = Offset(cx, cy))
+            drawCircle(brush = Brush.radialGradient(listOf(pr.color.copy(alpha = 0.88f), Color.Transparent), center = Offset(cx, cy), radius = r * 2.3f * pulse), radius = r * 2.3f * pulse, center = Offset(cx, cy))
             drawCircle(pr.color, radius = r * pulse, center = Offset(cx, cy))
             drawCircle(Color.White, radius = r * 0.55f, center = Offset(cx, cy))
+        }
+        ProjectileKind.WIND_CLAW -> {
+            for (i in -1..1) {
+                drawArc(
+                    color = if (i == 0) Color.White else pr.color,
+                    startAngle = if (dir > 0) -55f else 125f,
+                    sweepAngle = 110f,
+                    useCenter = false,
+                    topLeft = Offset(cx - r * 1.4f + i * 6f, cy - r * 1.2f + i * 8f),
+                    size = Size(r * 2.8f, r * 2.4f),
+                    style = Stroke(width = 6f, cap = StrokeCap.Round)
+                )
+            }
+        }
+        ProjectileKind.ICE_WAVE -> {
+            val wave = Path().apply {
+                moveTo(cx + dir * r * 1.8f, cy)
+                lineTo(cx - dir * r * 1.1f, cy - r * 1.1f)
+                lineTo(cx - dir * r * 0.3f, cy)
+                lineTo(cx - dir * r * 1.1f, cy + r * 1.1f)
+                close()
+            }
+            drawPath(wave, pr.color.copy(alpha = 0.88f))
+            drawPath(wave, Color.White, style = Stroke(width = 3f))
+        }
+        ProjectileKind.LIGHT_SLASH -> {
+            drawArc(
+                color = pr.color,
+                startAngle = if (dir > 0) -70f else 110f,
+                sweepAngle = 140f,
+                useCenter = false,
+                topLeft = Offset(cx - r * 1.6f, cy - r * 1.8f),
+                size = Size(r * 3.2f, r * 3.6f),
+                style = Stroke(width = 14f, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = Color.White,
+                startAngle = if (dir > 0) -60f else 120f,
+                sweepAngle = 120f,
+                useCenter = false,
+                topLeft = Offset(cx - r * 1.6f, cy - r * 1.8f),
+                size = Size(r * 3.2f, r * 3.6f),
+                style = Stroke(width = 5f, cap = StrokeCap.Round)
+            )
+        }
+        ProjectileKind.RASENGAN -> {
+            drawCircle(brush = Brush.radialGradient(listOf(Color.White, Color(0xFF38BDF8), pr.color.copy(alpha = 0.25f), Color.Transparent), center = Offset(cx, cy), radius = r * 2.2f), radius = r * 2.2f, center = Offset(cx, cy))
+            rotate(degrees = animTime * 900f, pivot = Offset(cx, cy)) {
+                drawArc(Color.White, 0f, 200f, false, Offset(cx - r, cy - r), Size(r * 2f, r * 2f), style = Stroke(width = 4f, cap = StrokeCap.Round))
+                drawArc(Color(0xFF93C5FD), 180f, 150f, false, Offset(cx - r * 0.7f, cy - r * 0.7f), Size(r * 1.4f, r * 1.4f), style = Stroke(width = 3f, cap = StrokeCap.Round))
+            }
+        }
+        ProjectileKind.GIANT_SHURIKEN, ProjectileKind.SHURIKEN -> {
+            val spin = animTime * (if (pr.kind == ProjectileKind.GIANT_SHURIKEN) 880f else 1100f)
+            rotate(degrees = spin, pivot = Offset(cx, cy)) {
+                for (i in 0..3) {
+                    rotate(degrees = i * 90f, pivot = Offset(cx, cy)) {
+                        val blade = Path().apply {
+                            moveTo(cx, cy)
+                            lineTo(cx + r * 0.35f, cy - r * 0.35f)
+                            lineTo(cx + r * 1.5f, cy)
+                            lineTo(cx + r * 0.35f, cy + r * 0.35f)
+                            close()
+                        }
+                        drawPath(blade, if (pr.kind == ProjectileKind.GIANT_SHURIKEN) pr.color else Color(0xFFE2E8F0))
+                        drawPath(blade, Color.White, style = Stroke(width = 2f))
+                    }
+                }
+                drawCircle(Color(0xFF0F172A), radius = r * 0.28f, center = Offset(cx, cy))
+            }
+        }
+        ProjectileKind.RASENSHURIKEN -> {
+            drawCircle(brush = Brush.radialGradient(listOf(Color.White, Color(0xFF38BDF8), Color(0xFFFF6D00).copy(alpha = 0.6f), Color.Transparent), center = Offset(cx, cy), radius = r * 2.5f), radius = r * 2.5f, center = Offset(cx, cy))
+            rotate(degrees = animTime * 1100f, pivot = Offset(cx, cy)) {
+                for (i in 0..3) {
+                    rotate(degrees = i * 90f, pivot = Offset(cx, cy)) {
+                        drawOval(Color(0xFFCCF2FF), Offset(cx - r * 1.7f, cy - r * 0.36f), Size(r * 3.4f, r * 0.72f), style = Stroke(width = 5f))
+                    }
+                }
+            }
+            drawCircle(Color.White, radius = r * 0.68f, center = Offset(cx, cy))
         }
     }
 }
 
-private fun DrawScope.drawBeamEffect(beam: BeamEffect, scaleX: Float, groundY: Float, scaleY: Float, ox: Float, oy: Float) {
+private fun DrawScope.drawBeamEffect(beam: BeamEffect, scaleX: Float, groundY: Float, scaleY: Float, animTime: Float, ox: Float, oy: Float) {
     val alpha = (beam.life / beam.maxLife).coerceIn(0f, 1f)
     val start = Offset(beam.x1 * scaleX + ox, groundY - beam.y1 * scaleY + oy)
     val end = Offset(beam.x2 * scaleX + ox, groundY - beam.y2 * scaleY + oy)
-    drawLine(beam.color.copy(alpha = alpha * 0.85f), start, end, strokeWidth = beam.width * scaleY * (0.5f + 0.5f * alpha), cap = StrokeCap.Round)
-    drawLine(Color.White.copy(alpha = alpha * 0.95f), start, end, strokeWidth = beam.width * 0.34f * scaleY * alpha, cap = StrokeCap.Round)
+    if (beam.isWhip) {
+        val midX = (start.x + end.x) * 0.5f
+        val midY = (start.y + end.y) * 0.5f + sin(animTime * 36f) * 32f * scaleY
+        val p = Path().apply {
+            moveTo(start.x, start.y)
+            quadraticTo(midX, midY, end.x, end.y)
+        }
+        drawPath(p, beam.color.copy(alpha = alpha * 0.85f), style = Stroke(width = beam.width * scaleY * (0.4f + 0.6f * alpha), cap = StrokeCap.Round))
+        drawPath(p, Color(0xFFD8FFB8).copy(alpha = alpha), style = Stroke(width = beam.width * 0.32f * scaleY * alpha, cap = StrokeCap.Round))
+        drawCircle(Color(0xFFA855F7).copy(alpha = alpha), radius = 14f * scaleY, center = end)
+    } else {
+        drawLine(beam.color.copy(alpha = alpha * 0.85f), start, end, strokeWidth = beam.width * scaleY * (0.5f + 0.5f * alpha), cap = StrokeCap.Round)
+        drawLine(Color.White.copy(alpha = alpha * 0.95f), start, end, strokeWidth = beam.width * 0.34f * scaleY * alpha, cap = StrokeCap.Round)
+    }
 }
 
 private fun DrawScope.drawWhirlpool(wp: WhirlpoolEffect, scaleX: Float, groundY: Float, scaleY: Float, animTime: Float, ox: Float, oy: Float) {
@@ -588,18 +1015,81 @@ private fun DrawScope.drawWhirlpool(wp: WhirlpoolEffect, scaleX: Float, groundY:
 }
 
 private fun DrawScope.drawSlash(slash: SlashEffect, scaleX: Float, groundY: Float, scaleY: Float, ox: Float, oy: Float) {
-    val t = 1f - (slash.life / slash.maxLife).coerceIn(0f, 1f)
     val alpha = (slash.life / slash.maxLife).coerceIn(0f, 1f)
+    val t = 1f - alpha
     val cx = slash.x * scaleX + ox
     val cy = groundY - slash.y * scaleY + oy
-    val radius = (if (slash.isUltimate) 135f + t * 90f else if (slash.isKick) 68f + t * 28f else 48f + t * 20f) * scaleY
-    drawArc(
-        color = slash.color.copy(alpha = alpha * 0.9f),
-        startAngle = if (slash.facing == 1) -70f else 110f,
-        sweepAngle = 140f,
-        useCenter = false,
-        topLeft = Offset(cx - radius, cy - radius * 0.72f),
-        size = Size(radius * 2f, radius * 1.44f),
-        style = Stroke(width = (if (slash.isUltimate) 22f else if (slash.isKick) 14f else 10f) * alpha, cap = StrokeCap.Round)
-    )
+    val mult = slash.scale * scaleY
+    val r = (if (slash.isUltimate) 155f + t * 110f else if (slash.isKick) 88f + t * 38f else 64f + t * 28f) * mult
+    val startA = if (slash.facing == 1) -78f else 102f
+
+    when (slash.style) {
+        "CROSS" -> {
+            for (deg in listOf(-35f, 35f)) {
+                rotate(degrees = deg, pivot = Offset(cx, cy)) {
+                    drawLine(slash.color.copy(alpha = alpha * 0.85f), Offset(cx - r, cy), Offset(cx + r, cy), strokeWidth = 18f * alpha, cap = StrokeCap.Round)
+                    drawLine(Color.White.copy(alpha = alpha), Offset(cx - r * 0.82f, cy), Offset(cx + r * 0.82f, cy), strokeWidth = 6f * alpha, cap = StrokeCap.Round)
+                }
+            }
+        }
+        "CLAW" -> {
+            for (i in -1..1) {
+                drawArc(
+                    color = slash.color.copy(alpha = alpha * 0.9f),
+                    startAngle = startA,
+                    sweepAngle = 152f,
+                    useCenter = false,
+                    topLeft = Offset(cx - r + i * 9f, cy - r * 0.7f + i * 14f),
+                    size = Size(r * 2f, r * 1.4f),
+                    style = Stroke(width = (10f + (1 - kotlin.math.abs(i)) * 4f) * alpha, cap = StrokeCap.Round)
+                )
+            }
+            drawArc(
+                color = Color.White.copy(alpha = alpha * 0.88f),
+                startAngle = startA + 10f,
+                sweepAngle = 132f,
+                useCenter = false,
+                topLeft = Offset(cx - r, cy - r * 0.7f),
+                size = Size(r * 2f, r * 1.4f),
+                style = Stroke(width = 4.5f * alpha, cap = StrokeCap.Round)
+            )
+        }
+        "FIST" -> {
+            drawCircle(slash.color.copy(alpha = alpha * 0.35f), radius = r * 0.88f, center = Offset(cx, cy))
+            drawCircle(slash.color.copy(alpha = alpha), radius = r * 0.88f, center = Offset(cx, cy), style = Stroke(width = 16f * alpha))
+            drawCircle(Color.White.copy(alpha = alpha), radius = r * 0.65f, center = Offset(cx, cy), style = Stroke(width = 5f * alpha))
+        }
+        else -> {
+            // Wide glowing tapered arc with lingering white inner core!
+            val glowW = (if (slash.isUltimate) 42f else if (slash.isKick) 26f else 18f) * alpha
+            val coreW = (if (slash.isUltimate) 12f else if (slash.isKick) 7f else 5f) * alpha
+            drawArc(
+                color = slash.color.copy(alpha = alpha * 0.38f),
+                startAngle = startA - 8f,
+                sweepAngle = 172f,
+                useCenter = false,
+                topLeft = Offset(cx - r, cy - r * 0.72f),
+                size = Size(r * 2f, r * 1.44f),
+                style = Stroke(width = glowW * 1.5f, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = slash.color.copy(alpha = alpha * 0.94f),
+                startAngle = startA,
+                sweepAngle = 156f,
+                useCenter = false,
+                topLeft = Offset(cx - r, cy - r * 0.72f),
+                size = Size(r * 2f, r * 1.44f),
+                style = Stroke(width = glowW, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = Color.White.copy(alpha = alpha * 0.96f),
+                startAngle = startA + 12f,
+                sweepAngle = 132f,
+                useCenter = false,
+                topLeft = Offset(cx - r, cy - r * 0.72f),
+                size = Size(r * 2f, r * 1.44f),
+                style = Stroke(width = coreW, cap = StrokeCap.Round)
+            )
+        }
+    }
 }

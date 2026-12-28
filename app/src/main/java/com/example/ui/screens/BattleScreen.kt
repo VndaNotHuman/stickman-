@@ -69,6 +69,7 @@ import com.example.game.StatUpgrade
 import com.example.ui.components.ActionCluster1P
 import com.example.ui.components.AnalogJoystick
 import com.example.ui.components.ArenaCanvas
+import com.example.ui.components.CharacterPortraitBadge
 import com.example.ui.components.SplitControls2P
 import com.example.ui.theme.EnergyCyan
 import com.example.ui.theme.EnergyCyanBright
@@ -93,12 +94,13 @@ fun BattleScreen(
     p1Upgrade: StatUpgrade = StatUpgrade(),
     p2CharId: CharacterId,
     p2SkinId: String,
+    p2Upgrade: StatUpgrade = StatUpgrade(),
     sfx: SoundEffectsManager,
     onMatchFinished: (BattleSnapshot) -> MatchResult,
     onNextStoryStage: (() -> Unit)? = null,
     onExitToMenu: () -> Unit
 ) {
-    val engine = remember(mode, storyStageNumber, arenaId, difficulty, p1CharId, p1SkinId, p1Upgrade, p2CharId, p2SkinId) {
+    val engine = remember(mode, storyStageNumber, arenaId, difficulty, p1CharId, p1SkinId, p1Upgrade, p2CharId, p2SkinId, p2Upgrade) {
         BattleEngine(
             mode = mode,
             arenaId = arenaId,
@@ -108,6 +110,7 @@ fun BattleScreen(
             p1Upgrade = p1Upgrade,
             p2CharId = p2CharId,
             p2SkinId = p2SkinId,
+            p2Upgrade = p2Upgrade,
             storyStageNumber = storyStageNumber,
             sfx = sfx
         )
@@ -448,7 +451,7 @@ private fun FighterHudBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (!alignRight) {
-            AvatarDot(def.portraitRes, fighter.auraColor)
+            AvatarDot(fighter.characterId, def.isPlayable, def.portraitRes, fighter.auraColor)
         }
         Column(
             modifier = Modifier.weight(1f),
@@ -467,14 +470,14 @@ private fun FighterHudBar(
                 }
             }
             Spacer(Modifier.height(2.dp))
-            // HP Bar
+            // HP Bar with exact remaining HP numbers (e.g., 850/1000)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(14.dp)
+                    .height(18.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.72f))
-                    .border(1.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.78f))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
             ) {
                 Box(
                     modifier = Modifier
@@ -482,6 +485,12 @@ private fun FighterHudBar(
                         .fillMaxHeight()
                         .fillMaxWidth(hpRatio)
                         .background(Brush.horizontalGradient(listOf(HpRedDark, HpRed)))
+                )
+                Text(
+                    text = "${fighter.hp.toInt().coerceAtLeast(0)}/${fighter.maxHp.toInt()}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    color = TextWhite,
+                    modifier = Modifier.align(Alignment.Center)
                 )
             }
             Spacer(Modifier.height(3.dp))
@@ -508,22 +517,31 @@ private fun FighterHudBar(
             }
         }
         if (alignRight) {
-            AvatarDot(def.portraitRes, fighter.auraColor)
+            AvatarDot(fighter.characterId, def.isPlayable, def.portraitRes, fighter.auraColor)
         }
     }
 }
 
 @Composable
-private fun AvatarDot(resId: Int, borderColor: Color) {
-    Image(
-        painter = painterResource(id = resId),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .border(2.dp, borderColor, CircleShape)
-    )
+private fun AvatarDot(characterId: CharacterId, isPlayable: Boolean, resId: Int, borderColor: Color) {
+    if (isPlayable) {
+        CharacterPortraitBadge(
+            characterId = characterId,
+            borderColor = borderColor,
+            auraColor = borderColor,
+            modifier = Modifier.size(42.dp)
+        )
+    } else {
+        Image(
+            painter = painterResource(id = resId),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .border(2.dp, borderColor, CircleShape)
+        )
+    }
 }
 
 @Composable

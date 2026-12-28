@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as rowItems
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.example.game.CharacterId
 import com.example.game.GameData
 import com.example.game.PlayerProfile
+import com.example.ui.components.CharacterPortraitBadge
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.ShadowDeep
 import com.example.ui.theme.ShadowSurface
@@ -111,13 +114,15 @@ fun SkinCollectionScreen(
                 }
             }
 
-            // Filter chips row
-            Row(
+            // Filter chips row (horizontal scroll for 13 fighters)
+            LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                FilterChipBtn("Semua", filterChar == null, Modifier.height(48.dp)) { filterChar = null }
-                GameData.playableCharacters.forEach { c ->
+                item {
+                    FilterChipBtn("Semua", filterChar == null, Modifier.height(48.dp)) { filterChar = null }
+                }
+                rowItems(GameData.playableCharacters, key = { it.id.name }) { c ->
                     FilterChipBtn(c.name, filterChar == c.id, Modifier.height(48.dp)) { filterChar = c.id }
                 }
             }
@@ -172,27 +177,12 @@ fun SkinCollectionScreen(
 
                         // Portrait or BLACK SILHOUETTE with "?"
                         Box(contentAlignment = Alignment.Center) {
-                            val silhouetteFilter = remember {
-                                ColorFilter.colorMatrix(
-                                    ColorMatrix(
-                                        floatArrayOf(
-                                            0f, 0f, 0f, 0f, 8f,
-                                            0f, 0f, 0f, 0f, 6f,
-                                            0f, 0f, 0f, 0f, 16f,
-                                            0f, 0f, 0f, 1f, 0f
-                                        )
-                                    )
-                                )
-                            }
-                            Image(
-                                painter = painterResource(id = charDef.portraitRes),
-                                contentDescription = if (owned) skin.name else "Skin belum dimiliki",
-                                contentScale = ContentScale.Crop,
-                                colorFilter = if (owned) null else silhouetteFilter,
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .border(2.dp, if (owned) skin.auraColor else Color.DarkGray, RoundedCornerShape(12.dp))
+                            CharacterPortraitBadge(
+                                characterId = charDef.id,
+                                borderColor = if (owned) skin.auraColor else Color.DarkGray,
+                                auraColor = skin.auraColor,
+                                isSilhouette = !owned,
+                                modifier = Modifier.size(64.dp)
                             )
                             if (!owned) {
                                 Text(
