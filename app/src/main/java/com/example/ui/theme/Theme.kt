@@ -5,13 +5,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
 private val StickmanDarkColorScheme = darkColorScheme(
-    primary = EzaPurple,
-    onPrimary = TextWhite,
+    primary = GoldCoin,
+    onPrimary = VoidBlack,
     primaryContainer = ShadowElevated,
-    onPrimaryContainer = EzaPurpleBright,
-    secondary = EzaMagentaRift,
+    onPrimaryContainer = PrimaryYellowBright,
+    secondary = EzaPurple,
     onSecondary = TextWhite,
-    tertiary = EnergyCyan,
+    tertiary = EzaPurpleBright,
     onTertiary = VoidBlack,
     background = ShadowDeep,
     onBackground = TextWhite,

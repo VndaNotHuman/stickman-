@@ -94,10 +94,20 @@ enum class CharacterId(val displayName: String, val isMonster: Boolean = false, 
     NADIA("Nadia"),
     FAJAR("Fajar"),
     KIAN("Kian"),
-    // 3 Collab Characters
+    // 3 Collab Characters (Reworked)
     NARUTO("Naruto"),
     SASUKE("Sasuke"),
     SAKURA("Sakura"),
+    // 9 New Characters (Total 22 playable heroes including secret unlocked!)
+    LUNA("Luna"),
+    TIKO("Tiko"),
+    MELODI("Melodi"),
+    KIRA("Kira"),
+    INKA("Inka"),
+    BESI("Besi"),
+    PASIR("Pasir"),
+    DALANG("Dalang"),
+    CACA("Caca"),
     // Secret Playable Characters (unlocked via defeating them or cheat!)
     BAYANGAN_EZA("Bayangan Eza", isMonster = false, isSecretPlayable = true),
     // Monsters & Boss
@@ -213,7 +223,9 @@ data class CharacterDef(
     @DrawableRes val spiritRes: Int? = null,
     val isCollab: Boolean = false,
     val isSecret: Boolean = false,
-    val element: String = "SHADOW" // "SHADOW", "FIRE", "WATER", "ICE", "LIGHTNING", "NATURE", "WIND", "LIGHT", "EARTH", "POISON", "SAKURA"
+    val element: String = "SHADOW",
+    val passiveName: String = "",
+    val passiveDesc: String = ""
 )
 
 data class StoryDialogLine(
@@ -274,7 +286,14 @@ enum class ProjectileKind {
     RASENGAN,
     GIANT_SHURIKEN,
     RASENSHURIKEN,
-    SHURIKEN
+    SHURIKEN,
+    BIJUU_RASENGAN,
+    SOUND_WAVE,
+    IRON_SHARD,
+    SAND_BLAST,
+    INK_SLASH,
+    THREAD_SHOT,
+    CAPSULE
 }
 
 data class ArenaProjectile(
@@ -366,8 +385,67 @@ data class CloneEntity(
     val life: Float,
     val maxLife: Float,
     val isNaruto: Boolean = false,
+    val isKurama: Boolean = false,
+    val isSusanoo: Boolean = false,
+    val isPassive: Boolean = false,
+    val kind: String = "SHADOW", // "NARUTO", "KIRA_MIRROR", "INK_WOLF", "BIMO_PLANT", "CACA_SUMMON", "SHADOW"
+    val hp: Float = 200f,
+    val maxHp: Float = 200f,
+    val shieldHp: Float = 0f,
+    val attackCooldown: Float = 0.8f,
+    val skillCooldown: Float = 2.5f,
+    val damageDealtTotal: Float = 0f,
+    val controlledBySlot: Int = -1,
+    val controlledTimer: Float = 0f,
     val hitApplied: Boolean = false,
-    val damage: Float = 45f
+    val hitFlashTimer: Float = 0f,
+    val damage: Float = 15f,
+    val summonCharId: CharacterId? = null,
+    val summonMonsterId: String? = null,
+    val displayName: String = ""
+)
+
+data class InkWallEffect(
+    val id: Int,
+    val x: Float,
+    val ownerSlot: Int,
+    val ownerTeam: Int = ownerSlot % 2,
+    val hp: Float = 250f,
+    val maxHp: Float = 250f,
+    val life: Float = 4f,
+    val maxLife: Float = 4f
+)
+
+data class BlackHoleEffect(
+    val id: Int,
+    val x: Float,
+    val y: Float,
+    val ownerSlot: Int,
+    val ownerTeam: Int = ownerSlot % 2,
+    val color: Color,
+    val life: Float,
+    val maxLife: Float,
+    val tickAcc: Float = 0f
+)
+
+data class SandHandEffect(
+    val id: Int,
+    val x: Float,
+    val ownerSlot: Int,
+    val color: Color,
+    val life: Float,
+    val maxLife: Float
+)
+
+data class DalangPuppetVisual(
+    val ownerSlot: Int,
+    val index: Int, // 0 or 1
+    val x: Float,
+    val y: Float,
+    val facing: Int,
+    val attacking: Boolean = false,
+    val giant: Boolean = false,
+    val color: Color = Color(0xFFA855F7)
 )
 
 data class ChainBindEffect(
@@ -467,7 +545,63 @@ data class FighterState(
     val bossBoostedPhase3: Boolean = false,
     val usedUltimateThisMatch: Boolean = false,
     val isDead: Boolean = false,
-    val ghostPositions: List<Pair<Float, Float>> = emptyList()
+    val ghostPositions: List<Pair<Float, Float>> = emptyList(),
+    // === Passive & Status Immunity Fields (2s CC, 8s Mind-Control) ===
+    val slowImmuneTimer: Float = 0f,
+    val freezeImmuneTimer: Float = 0f,
+    val rootImmuneTimer: Float = 0f,
+    val blindTimer: Float = 0f,
+    val blindImmuneTimer: Float = 0f,
+    val reverseTimer: Float = 0f,
+    val reverseImmuneTimer: Float = 0f,
+    val controlImmuneTimer: Float = 0f,
+    val ezaSpeedStacks: Int = 0,
+    val ezaSpeedTimer: Float = 0f,
+    val sintaWetSlowTimer: Float = 0f,
+    val bimoNoHitTimer: Float = 0f,
+    val passiveCooldownTimer: Float = 0f,
+    val gilangStoneShield: Float = 50f,
+    val gilangNoHitTimer: Float = 0f,
+    val nadiaHitStack: Int = 0,
+    val nadiaStackTimer: Float = 0f,
+    val kianIdleTimer: Float = 0f,
+    val kianInvisible: Boolean = false,
+    // === Naruto / Sasuke / Sakura Rework ===
+    val narutoPassiveTimer: Float = 0f,
+    val kuramaModeTimer: Float = 0f,
+    val sharinganMarkTimer: Float = 0f,
+    val susanooTimer: Float = 0f,
+    val susanooHitsLeft: Int = 0,
+    val byakugouHits: Int = 0,
+    // === 9 New Characters Fields ===
+    val heavyGravityTimer: Float = 0f,
+    val tikoPassiveTimer: Float = 0f,
+    val hpHistory: List<Pair<Float, Float>> = emptyList(), // (timestamp, hp)
+    val timeFrozenTimer: Float = 0f,
+    val tikoFreezeLockTimer: Float = 0f,
+    val melodyHits: Int = 0,
+    val melodyBuffTimer: Float = 0f,
+    val inkMarkTimer: Float = 0f,
+    val drawingTimer: Float = 0f,
+    val drawingSkillSlot: Int = 0,
+    val ironAttractTimer: Float = 0f,
+    val magnetAttachTimer: Float = 0f,
+    val sandBodyTimer: Float = 0f,
+    val threadMarkTimer: Float = 0f,
+    val mindControlledTimer: Float = 0f,
+    val mindControlledBySlot: Int = -1,
+    val dalangControllingTimer: Float = 0f,
+    val dalangControlTargetSlot: Int = -1,
+    val dalangControlDmgTaken: Float = 0f,
+    val isCacaSummon: Boolean = false,
+    val pendingFusionRequest: Boolean = false,
+    // === Fusion Duo Fields ===
+    val isFusion: Boolean = false,
+    val fusionPartnerChar: CharacterId? = null,
+    val fusionPartnerSkinId: String = "",
+    val fusionTimer: Float = 0f,
+    val fusionName: String = "",
+    val fusionSpecialTag: String = "" // "NARUTO_SASUKE", "RAKA_SINTA", "NADIA_EZA", "DALANG_CACA", "KIRA_INKA", "AUTO"
 )
 
 data class MinionEntity(
@@ -580,7 +714,7 @@ data class LeaderboardStats(
     val bestComboDate: String = "-"
 )
 
-// BAGIAN 11: Replay System (last 5 replays!)
+// BAGIAN 11: Full-Fidelity Replay System (last 5 replays using REAL ArenaCanvas!)
 data class ReplayFighterFrame(
     val x: Float,
     val y: Float,
@@ -588,15 +722,37 @@ data class ReplayFighterFrame(
     val maxHp: Float,
     val energy: Float,
     val facing: Int,
-    val action: FighterAction
+    val action: FighterAction,
+    val charId: CharacterId = CharacterId.EZA,
+    val monsterId: String? = null,
+    val skinId: String = "",
+    val skillSlotActive: Int = 0,
+    val skillPhase: SkillPhase = SkillPhase.NONE,
+    val isBlocking: Boolean = false,
+    val isKneeling: Boolean = false,
+    val isDead: Boolean = false,
+    val hitFlash: Boolean = false,
+    val auraHex: Long = 0xFF9333EA,
+    val scarfHex: Long = 0xFF7B3FE4,
+    val eyeHex: Long = 0xFFFFFFFF,
+    val displayName: String = "",
+    val isFusion: Boolean = false,
+    val fusionPartner: CharacterId? = null,
+    val kuramaActive: Boolean = false,
+    val susanooActive: Boolean = false
 )
 
 data class ReplayFrame(
     val t: Float,
     val p1: ReplayFighterFrame,
     val p2: ReplayFighterFrame,
+    val p3: ReplayFighterFrame? = null,
+    val p4: ReplayFighterFrame? = null,
     val isUltMoment: Boolean = false,
-    val banner: String = ""
+    val banner: String = "",
+    val ultCasterSlot: Int = -1,
+    val ultCasterChar: CharacterId = CharacterId.EZA,
+    val ultTitle: String = ""
 )
 
 data class ReplayRecord(
@@ -606,12 +762,37 @@ data class ReplayRecord(
     val arenaId: ArenaId,
     val p1Char: CharacterId,
     val p2Char: CharacterId,
+    val p3Char: CharacterId? = null,
+    val p4Char: CharacterId? = null,
     val p1MonsterId: String? = null,
     val p2MonsterId: String? = null,
+    val is2v2: Boolean = false,
     val winnerName: String,
     val durationSec: Int,
     val frames: List<ReplayFrame>
 )
+
+/**
+ * In-memory cache storing EXACT full BattleSnapshot frames (sprites, projectiles, clones,
+ * summons, slashes, particles, puppets, fusion, cracks, beams, ultimates) for the latest 5 replays
+ * so Replay playback matches the real fight frame-for-frame!
+ */
+object ReplayMemoryCache {
+    private val map = LinkedHashMap<String, List<BattleSnapshot>>()
+
+    fun put(id: String, snapshots: List<BattleSnapshot>) {
+        if (snapshots.isEmpty()) return
+        map[id] = snapshots
+        while (map.size > 5) {
+            val oldest = map.keys.firstOrNull() ?: break
+            map.remove(oldest)
+        }
+    }
+
+    fun get(id: String): List<BattleSnapshot>? = map[id]
+
+    fun clear() = map.clear()
+}
 
 data class PlayerProfile(
     val coins: Int = 600,
@@ -753,6 +934,14 @@ data class BattleSnapshot(
     val slashes: List<SlashEffect> = emptyList(),
     val floatingTexts: List<FloatingText> = emptyList(),
     val desks: List<CanteenDesk> = emptyList(),
+    val inkWalls: List<InkWallEffect> = emptyList(),
+    val blackHoles: List<BlackHoleEffect> = emptyList(),
+    val sandHands: List<SandHandEffect> = emptyList(),
+    val dalangPuppets: List<DalangPuppetVisual> = emptyList(),
+    val canFuseTeam0: Boolean = false,
+    val canFuseTeam1: Boolean = false,
+    val fusionUsedTeam0: Boolean = false,
+    val fusionUsedTeam1: Boolean = false,
     val isPaused: Boolean = false,
     val matchResult: MatchResult? = null
 )

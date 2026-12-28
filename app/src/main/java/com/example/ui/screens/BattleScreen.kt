@@ -578,43 +578,38 @@ fun BattleScreen(
                             .padding(start = 18.dp, bottom = 12.dp)
                     )
 
-                    // Duo Ally Command buttons centered at bottom
-                    if (mode == GameMode.DUO_2V2) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    // Duo 2v2: AI command buttons removed (ally AI is fully autonomous!).
+                    // Glowing FUSION! button appears when BOTH teammates are alive & energy == 100!
+                    if (mode == GameMode.DUO_2V2 && snapshot.canFuseTeam0) {
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 12.dp)
-                        ) {
-                            AllyCommand.entries.forEach { cmd ->
-                                val active = snapshot.allyCommand == cmd
-                                val cmdColor = when (cmd) {
-                                    AllyCommand.SERANG -> HpRed
-                                    AllyCommand.BERTAHAN -> SintaCyan
-                                    AllyCommand.BEBAS -> Color(0xFF4ADE80)
-                                }
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (active) cmdColor else ShadowSurface.copy(alpha = 0.85f))
-                                        .border(1.5.dp, cmdColor, RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            sfx.playUiClick()
-                                            engine.setAllyCommand(cmd)
-                                            snapshot = engine.getSnapshot()
-                                        }
-                                        .padding(horizontal = 10.dp)
-                                        .testTag("btn_duo_${cmd.name.lowercase()}")
-                                ) {
-                                    Text(
-                                        text = cmd.label,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp),
-                                        color = if (active) ShadowDeep else TextWhite
+                                .padding(bottom = 16.dp)
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(GoldCoin, Color(0xFFF59E0B), EzaPurpleBright)
                                     )
+                                )
+                                .border(2.5.dp, Color.White, RoundedCornerShape(16.dp))
+                                .clickable {
+                                    sfx.playElementUlt("SHADOW")
+                                    engine.requestFusion(0)
+                                    snapshot = engine.getSnapshot()
                                 }
-                            }
+                                .padding(horizontal = 24.dp)
+                                .testTag("btn_fusion_duo")
+                        ) {
+                            Text(
+                                text = "⚡ FUSION!",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 1.5.sp
+                                ),
+                                color = Color(0xFF0A0F29)
+                            )
                         }
                     }
 

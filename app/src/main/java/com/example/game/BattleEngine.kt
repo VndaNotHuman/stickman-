@@ -114,9 +114,13 @@ class BattleEngine(
     private var survivalKills = 0
     private var currentP2MonsterId: String? = if (mode == GameMode.BOSS_RUSH) bossRushLineup.firstOrNull()?.id else if (mode == GameMode.SURVIVAL) MonsterCatalog.pickForSurvivalWave(1).id else p2MonsterId
 
-    // Replay frame buffer (Bagian 11)
+    // Replay frame buffer (Bagian 11: full BattleSnapshot cache + rich JSON ReplayFrame)
     private val replayFrames = mutableListOf<ReplayFrame>()
+    private val recordedSnapshots = mutableListOf<BattleSnapshot>()
     private var replayAccum = 0f
+    private var snapshotAccum = 0f
+    private var fusionUsedTeam0 = false
+    private var fusionUsedTeam1 = false
 
     private var snapshot: BattleSnapshot
     private val isDuoMode = mode == GameMode.DUO_2V2 || mode == GameMode.DUO_AI_VS_AI
@@ -153,6 +157,33 @@ class BattleEngine(
         snapshot = snapshot.copy(allyCommand = cmd)
     }
 
+    fun requestFusion(team: Int) {
+        if (!isDuoMode || snapshot.roundPhase != RoundPhase.FIGHT) return
+        if (team == 0 && fusionUsedTeam0) return
+        if (team == 1 && fusionUsedTeam1) return
+        val fighters = arrayOf(snapshot.p1, snapshot.p2, snapshot.p3, snapshot.p4)
+        val particles = snapshot.particles.toMutableList()
+        val texts = snapshot.floatingTexts.toMutableList()
+        val fused = HeroKitExtensions.tryFuseTeam(team, fighters, particles, texts) { nextId++ }
+        if (fused) {
+            if (team == 0) fusionUsedTeam0 = true else fusionUsedTeam1 = true
+            sfx?.playElementUlt("SHADOW")
+            snapshot = snapshot.copy(
+                p1 = fighters[0]!!,
+                p2 = fighters[1]!!,
+                p3 = fighters[2],
+                p4 = fighters[3],
+                particles = particles,
+                floatingTexts = texts,
+                screenShake = 18f,
+                fusionUsedTeam0 = fusionUsedTeam0,
+                fusionUsedTeam1 = fusionUsedTeam1,
+                canFuseTeam0 = false,
+                canFuseTeam1 = false
+            )
+        }
+    }
+
     fun setTrainingBehavior(behavior: TrainingBehavior) {
         snapshot = snapshot.copy(trainingBehavior = behavior)
     }
@@ -187,20 +218,42 @@ class BattleEngine(
         }
     }
 
+    private fun toReplayFighter(f: FighterState): ReplayFighterFrame = ReplayFighterFrame(
+        x = f.x, y = f.y, hp = f.hp, maxHp = f.maxHp, energy = f.energy,
+        facing = f.facing, action = f.action, charId = f.characterId,
+        monsterId = f.monsterId, skinId = f.skinId,
+        skillSlotActive = f.skillSlotActive, skillPhase = f.skillPhase,
+        isBlocking = f.isBlocking, isKneeling = f.isKneeling,
+        isDead = f.isDead, hitFlash = f.hitFlashTimer > 0f,
+        auraHex = (f.auraColor.value shr 32).toLong(),
+        scarfHex = (f.scarfColor.value shr 32).toLong(),
+        eyeHex = (f.eyeColor.value shr 32).toLong(),
+        displayName = f.displayNameOverride ?: "",
+        isFusion = f.isFusion,
+        fusionPartner = f.fusionPartnerChar,
+        kuramaActive = f.kuramaModeTimer > 0f,
+        susanooActive = f.susanooTimer > 0f
+    )
+
     fun getRecordedReplay(winnerName: String): ReplayRecord {
         val m1 = MonsterCatalog.getById(p1MonsterId)
         val m2 = MonsterCatalog.getById(currentP2MonsterId)
         val p1Label = m1?.name ?: GameData.getCharacter(p1CharId).name
         val p2Label = m2?.name ?: GameData.getCharacter(p2CharId).name
+        val repId = "rep_${System.currentTimeMillis()}"
+        ReplayMemoryCache.put(repId, recordedSnapshots.toList())
         return ReplayRecord(
-            id = "rep_${System.currentTimeMillis()}",
-            title = "$p1Label vs $p2Label",
+            id = repId,
+            title = if (isDuoMode) "$p1Label+Tim vs $p2Label+Tim" else "$p1Label vs $p2Label",
             date = GameData.todayKey(),
             arenaId = arenaId,
             p1Char = p1CharId,
             p2Char = p2CharId,
+            p3Char = p3CharId,
+            p4Char = p4CharId,
             p1MonsterId = p1MonsterId,
             p2MonsterId = currentP2MonsterId,
+            is2v2 = isDuoMode,
             winnerName = winnerName,
             durationSec = snapshot.elapsedMatchTime.toInt().coerceAtLeast(1),
             frames = replayFrames.toList()
@@ -223,7 +276,11 @@ class BattleEngine(
         survivalKills = 0
         bossRushIdx = 0
         replayFrames.clear()
+        recordedSnapshots.clear()
         replayAccum = 0f
+        snapshotAccum = 0f
+        fusionUsedTeam0 = false
+        fusionUsedTeam1 = false
         trainingHitLog.clear()
         for (i in 0..3) {
             aiThinkTimers[i] = 0.30f + i * 0.04f
@@ -461,6 +518,9 @@ class BattleEngine(
         val slashes = snapshot.slashes.toMutableList()
         val texts = snapshot.floatingTexts.toMutableList()
         val desks = snapshot.desks.toMutableList()
+        val inkWalls = snapshot.inkWalls.toMutableList()
+        val blackHoles = snapshot.blackHoles.toMutableList()
+        val sandHands = snapshot.sandHands.toMutableList()
 
         updateFx(dt, particles, slashes, texts, cracks, bolts, beams, chains, spikes)
 
@@ -570,19 +630,58 @@ class BattleEngine(
         // Process multi-hit queues (strictly capped totals!)
         processPendingQueues(dt, fighters, particles, slashes, texts, bolts, projectiles, shake).also { shake = it }
 
-        // Status ticks (burn 10/s x 5s orange, Sakura regen 20/s x 10s green, freeze, poison, armor, shield)
+        // Status ticks + Hero Passives + Fusion expiration
         for (s in 0..3) {
             val f = fighters[s] ?: continue
             if (f.isDead) continue
-            fighters[s] = applyStatusTicks(f, dt, particles, texts)
-            if (f.fireShieldTimer > 0f && f.fireShieldTickAcc < dt) {
+            var nf = applyStatusTicks(f, dt, particles, texts)
+            nf = HeroKitExtensions.tickHeroPassives(nf, dt, elapsed, clones, texts) { nextId++ }
+            fighters[s] = nf
+            if (nf.fireShieldTimer > 0f && nf.fireShieldTickAcc < dt) {
                 val targetSlot = findNearestEnemySlot(s, fighters)
                 val target = targetSlot?.let { fighters[it] }
-                if (target != null && abs(f.x - target.x) < 130f) {
-                    val dmg = 14f * f.damageBonusMult
-                    fighters[targetSlot] = applyDamage(target, dmg, f.facing, false, particles, texts, "🔥 -${dmg.toInt()}", blocked = target.isBlocking, customColor = RakaFlame)
+                if (target != null && abs(nf.x - target.x) < 130f) {
+                    val dmg = 14f * nf.damageBonusMult
+                    fighters[targetSlot] = applyDamage(target, dmg, nf.facing, false, particles, texts, "🔥 -${dmg.toInt()}", blocked = target.isBlocking, customColor = RakaFlame)
                 }
             }
+        }
+        if (isDuoMode) {
+            HeroKitExtensions.splitExpiredFusion(0, fighters, texts) { nextId++ }
+            HeroKitExtensions.splitExpiredFusion(1, fighters, texts) { nextId++ }
+        }
+        // Update new hero hazards: inkWalls, blackHoles, sandHands
+        val iw2Iter = inkWalls.listIterator()
+        while (iw2Iter.hasNext()) {
+            val w = iw2Iter.next()
+            val nl = w.life - dt
+            if (nl <= 0f || w.hp <= 0f) iw2Iter.remove() else iw2Iter.set(w.copy(life = nl))
+        }
+        val bhIter = blackHoles.listIterator()
+        while (bhIter.hasNext()) {
+            val bh = bhIter.next()
+            val nl = bh.life - dt
+            if (nl <= 0f) bhIter.remove() else {
+                var acc = bh.tickAcc + dt
+                val tick = acc >= 0.4f
+                if (tick) acc -= 0.4f
+                for (s in 0..3) {
+                    val en = fighters[s] ?: continue
+                    if (en.isDead || en.team == bh.ownerTeam) continue
+                    val pull = if (bh.x >= en.x) 1f else -1f
+                    val pulledX = (en.x + pull * 190f * dt).coerceIn(worldMinX, worldMaxX)
+                    fighters[s] = if (tick && abs(en.x - bh.x) < 185f) {
+                        applyDamage(en.copy(x = pulledX), 26f, pull.toInt(), false, particles, texts, "GRAVITASI -26", customColor = bh.color)
+                    } else en.copy(x = pulledX)
+                }
+                bhIter.set(bh.copy(life = nl, tickAcc = acc))
+            }
+        }
+        val shIter = sandHands.listIterator()
+        while (shIter.hasNext()) {
+            val sh = shIter.next()
+            val nl = sh.life - dt
+            if (nl <= 0f) shIter.remove() else shIter.set(sh.copy(life = nl))
         }
 
         // Track player skill spam for Smart Counter AI
@@ -630,12 +729,12 @@ class BattleEngine(
                     }
                 }
             }
-            // Slot 2: Duo Ally AI (follows AllyCommand: SERANG / BERTAHAN / BEBAS!)
+            // Slot 2: Duo Ally AI (always autonomous: attacks nearest enemy, uses skills/ult!)
             fighters[2]?.let { p3 ->
                 if (!p3.isDead) {
                     val targetSlot = findNearestEnemySlot(2, fighters) ?: 1
                     val target = fighters[targetSlot] ?: fighters[1]!!
-                    val res = updateAiForSlot(2, dt, p3, target, items, particles, texts, difficulty, snapshot.allyCommand)
+                    val res = updateAiForSlot(2, dt, p3, target, items, particles, texts, difficulty, AllyCommand.SERANG)
                     fighters[2] = res.updatedBot
                     inputs[2] = res.input
                 }
@@ -649,6 +748,27 @@ class BattleEngine(
                     fighters[3] = res.updatedBot
                     inputs[3] = res.input
                 }
+            }
+        }
+        // Apply Melodi reverse-control debuff & Dalang mind-control steering
+        for (s in 0..3) {
+            val f = fighters[s] ?: continue
+            if (f.reverseTimer > 0f) inputs[s] = inputs[s].copy(moveX = -inputs[s].moveX)
+            if (f.mindControlledTimer > 0f && !f.isDead && !f.isFusion) {
+                val allyTarget = fighters.firstOrNull { it != null && it.slot != s && !it.isDead && it.team == f.team }
+                val dirToAlly = if (allyTarget != null && allyTarget.x >= f.x) 1f else -1f
+                inputs[s] = BattleInput(moveX = dirToAlly, punchPressed = Random.nextFloat() < 0.08f)
+            }
+        }
+        // AI Auto-Fusion in 2v2!
+        if (isDuoMode) {
+            val team1Ready = !fusionUsedTeam1 && fighters[1]?.isDead == false && fighters[3]?.isDead == false && (fighters[1]?.energy ?: 0f) >= 100f && (fighters[3]?.energy ?: 0f) >= 100f
+            if (team1Ready) {
+                if (HeroKitExtensions.tryFuseTeam(1, fighters, particles, texts) { nextId++ }) fusionUsedTeam1 = true
+            }
+            val team0AiReady = (mode == GameMode.DUO_AI_VS_AI) && !fusionUsedTeam0 && fighters[0]?.isDead == false && fighters[2]?.isDead == false && (fighters[0]?.energy ?: 0f) >= 100f && (fighters[2]?.energy ?: 0f) >= 100f
+            if (team0AiReady) {
+                if (HeroKitExtensions.tryFuseTeam(0, fighters, particles, texts) { nextId++ }) fusionUsedTeam0 = true
             }
         }
 
@@ -672,18 +792,44 @@ class BattleEngine(
             val targetSlot = findNearestEnemySlot(s, fighters) ?: continue
             val target = fighters[targetSlot] ?: continue
 
-            val (skillSlot, cd) = when {
-                inp.skill1Pressed && f.skill1Cooldown <= 0f -> 1 to 3.5f
-                inp.skill2Pressed && f.skill2Cooldown <= 0f -> 2 to 6.5f
-                inp.skill3Pressed && f.skill3Cooldown <= 0f -> 3 to when (f.characterId) {
-                    CharacterId.SAKURA -> 14.0f
-                    CharacterId.NADIA, CharacterId.BIMO -> 12.0f
-                    else -> 11.0f
+            val skillDefCd = GameData.getCharacter(f.characterId).skills.getOrNull(
+                when {
+                    inp.skill1Pressed && f.skill1Cooldown <= 0f -> 0
+                    inp.skill2Pressed && f.skill2Cooldown <= 0f -> 1
+                    inp.skill3Pressed && f.skill3Cooldown <= 0f -> 2
+                    else -> -1
                 }
+            )?.cooldown?.coerceAtMost(7.0f) ?: 5.0f
+            val (skillSlot, cd) = when {
+                inp.skill1Pressed && f.skill1Cooldown <= 0f -> 1 to skillDefCd.coerceAtMost(7.0f)
+                inp.skill2Pressed && f.skill2Cooldown <= 0f -> 2 to skillDefCd.coerceAtMost(7.0f)
+                inp.skill3Pressed && f.skill3Cooldown <= 0f -> 3 to skillDefCd.coerceAtMost(7.0f)
                 else -> 0 to 0f
             }
             if (skillSlot > 0) {
-                val res = triggerSkill(skillSlot, f, target, particles, slashes, texts, projectiles, beams, whirlpools, poisonPools, tornadoes, iceWalls, clones, cracks, spikes)
+                val allySlot = if (isDuoMode) when (s) { 0 -> 2; 2 -> 0; 1 -> 3; else -> 1 } else -1
+                val ally = if (allySlot in 0..3) fighters[allySlot] else null
+                val extRes = HeroKitExtensions.handleExtendedSkill(
+                    slot = skillSlot, cStart = f.copy(
+                        facing = if (target.x >= f.x) 1 else -1,
+                        action = FighterAction.SKILL, actionTimer = 0f, actionDuration = 0.44f,
+                        skillPhase = SkillPhase.WINDUP, skillSlotActive = skillSlot,
+                        skillAnimTimer = 0f, skillAnimDuration = 0.44f,
+                        energy = (f.energy + 9f * f.energyGainMult).coerceAtMost(100f)
+                    ), tStart = target, ally = ally, fighters = fighters,
+                    particles = particles, slashes = slashes, texts = texts,
+                    projectiles = projectiles, beams = beams, clones = clones,
+                    cracks = cracks, spikes = spikes, inkWalls = inkWalls,
+                    blackHoles = blackHoles, sandHands = sandHands,
+                    applyDmg = { df, dmg, d, heavy, col -> applyDamage(df, dmg, d, heavy, particles, texts, "-${dmg.toInt()}", customColor = col) },
+                    addCombo = { atk, dealt -> addComboAndDamage(atk, dealt, texts) },
+                    nextId = { nextId++ }, sfx = sfx
+                )
+                val res = if (extRes != null) {
+                    SkillResult(extRes.first, extRes.second, extRes.third)
+                } else {
+                    triggerSkill(skillSlot, f, target, particles, slashes, texts, projectiles, beams, whirlpools, poisonPools, tornadoes, iceWalls, clones, cracks, spikes)
+                }
                 fighters[s] = when (skillSlot) {
                     1 -> res.caster.copy(skill1Cooldown = cd)
                     2 -> res.caster.copy(skill2Cooldown = cd)
@@ -747,7 +893,28 @@ class BattleEngine(
             if (f.isDead || !inputs[s].ultimatePressed || !canTriggerUltimate(f)) continue
             val targetSlot = findNearestEnemySlot(s, fighters) ?: continue
             val target = fighters[targetSlot] ?: continue
-            val res = triggerUltimate(f, target, particles, slashes, texts, cracks, bolts, chains, spikes)
+            val allySlot = if (isDuoMode) when (s) { 0 -> 2; 2 -> 0; 1 -> 3; else -> 1 } else -1
+            val ally = if (allySlot in 0..3) fighters[allySlot] else null
+            val def = GameData.getCharacter(f.characterId)
+            val extUlt = HeroKitExtensions.handleExtendedUltimate(
+                cStart = f.copy(
+                    energy = 0f, action = FighterAction.ULTIMATE, actionTimer = 0f,
+                    actionDuration = 0.78f, ultCutsceneTimer = 1.25f, usedUltimateThisMatch = true,
+                    vx = 0f
+                ),
+                tStart = target, ally = ally, fighters = fighters,
+                particles = particles, slashes = slashes, texts = texts,
+                clones = clones, cracks = cracks, blackHoles = blackHoles,
+                applyDmg = { df, dmg, d, heavy, col -> applyDamage(df, dmg, d, heavy, particles, texts, "-${dmg.toInt()}", isUltimate = true, customColor = col, maxCap = 500f) },
+                addCombo = { atk, dealt -> addComboAndDamage(atk, dealt, texts) },
+                nextId = { nextId++ }
+            )
+            val res = if (extUlt != null) {
+                sfx?.playElementUlt(def.element)
+                UltResult(extUlt.first, extUlt.second, 1.25f, def.ultimateName)
+            } else {
+                triggerUltimate(f, target, particles, slashes, texts, cracks, bolts, chains, spikes)
+            }
             fighters[s] = res.caster
             fighters[targetSlot] = res.target
             if (s == 0 && mode != GameMode.AI_VS_AI && mode != GameMode.DUO_AI_VS_AI) totalUltimatesByPlayer++
@@ -824,28 +991,41 @@ class BattleEngine(
             trainingDps = (sum / 3.0f).toInt()
         }
 
-        // Record replay frame every 0.15s
+        // Record rich ReplayFrame every 0.12s (for JSON persistence) AND full BattleSnapshot every 0.06s (for exact 1:1 playback!)
         replayAccum += dt
-        if (replayAccum >= 0.15f && mode != GameMode.TRAINING && replayFrames.size < 420) {
+        if (replayAccum >= 0.12f && mode != GameMode.TRAINING && replayFrames.size < 500) {
             replayAccum = 0f
             val a = fighters[0]!!
             val b = fighters[1]!!
             replayFrames.add(
                 ReplayFrame(
                     t = elapsed,
-                    p1 = ReplayFighterFrame(a.x, a.y, a.hp, a.maxHp, a.energy, a.facing, a.action),
-                    p2 = ReplayFighterFrame(b.x, b.y, b.hp, b.maxHp, b.energy, b.facing, b.action),
+                    p1 = toReplayFighter(a),
+                    p2 = toReplayFighter(b),
+                    p3 = fighters[2]?.let { toReplayFighter(it) },
+                    p4 = fighters[3]?.let { toReplayFighter(it) },
                     isUltMoment = ultOverlayTimer > 0f,
-                    banner = if (ultOverlayTimer > 0f) ultTitle else ""
+                    banner = if (ultOverlayTimer > 0f) ultTitle else "",
+                    ultCasterSlot = ultCasterSlot,
+                    ultCasterChar = ultCasterChar,
+                    ultTitle = if (ultOverlayTimer > 0f) ultTitle else ""
                 )
             )
         }
+        snapshotAccum += dt
+        if (snapshotAccum >= 0.06f && mode != GameMode.TRAINING && recordedSnapshots.size < 1000) {
+            snapshotAccum = 0f
+            recordedSnapshots.add(snapshot)
+        }
 
-        // Mark dead fighters
+        // Mark dead fighters (and disappear Caca summons if Caca dies! If Fusion dies, both stay dead!)
         for (s in 0..3) {
             val f = fighters[s] ?: continue
             if (f.hp <= 0f && !f.isDead && mode != GameMode.TRAINING) {
                 fighters[s] = f.copy(isDead = true, hp = 0f, action = FighterAction.FALL, vx = -f.facing * 180f, vy = 220f)
+                if (f.characterId == CharacterId.CACA) {
+                    clones.removeAll { it.ownerSlot == s && it.kind == "CACA_SUMMON" }
+                }
                 f.monsterId?.let { monstersDefeatedThisMatch++; defeatedMonsterIds.add(it) }
                 if (s == 0 && isDuoMode && fighters[2]?.isDead == false) isSpectating = true
             }
@@ -952,7 +1132,15 @@ class BattleEngine(
             particles = particles,
             slashes = slashes,
             floatingTexts = texts,
-            desks = desks
+            desks = desks,
+            inkWalls = inkWalls,
+            blackHoles = blackHoles,
+            sandHands = sandHands,
+            dalangPuppets = HeroKitExtensions.buildDalangPuppets(fighters, elapsed),
+            canFuseTeam0 = isDuoMode && !fusionUsedTeam0 && fighters[0]?.isDead == false && fighters[2]?.isDead == false && (fighters[0]?.energy ?: 0f) >= 100f && (fighters[2]?.energy ?: 0f) >= 100f,
+            canFuseTeam1 = isDuoMode && !fusionUsedTeam1 && fighters[1]?.isDead == false && fighters[3]?.isDead == false && (fighters[1]?.energy ?: 0f) >= 100f && (fighters[3]?.energy ?: 0f) >= 100f,
+            fusionUsedTeam0 = fusionUsedTeam0,
+            fusionUsedTeam1 = fusionUsedTeam1
         )
     }
 
@@ -1185,26 +1373,41 @@ class BattleEngine(
         val clIter = clones.listIterator()
         while (clIter.hasNext()) {
             val cl = clIter.next(); val life = cl.life - dt
-            if (life <= 0f) clIter.remove() else {
-                val nx = (cl.x + cl.vx * dt).coerceIn(worldMinX, worldMaxX)
+            if (life <= 0f || cl.hp <= 0f) clIter.remove() else {
+                val targetSlot = fighters.indices.filter { s ->
+                    val f = fighters[s]; f != null && !f.isDead && f.team != cl.ownerTeam
+                }.minByOrNull { s -> abs((fighters[s]?.x ?: 0f) - cl.x) }
+                val tgt = targetSlot?.let { fighters[it] }
+                val isPersistent = cl.kind == "CACA_SUMMON" || cl.kind == "KIRA_MIRROR" || cl.kind == "INK_WOLF" || (cl.isNaruto && cl.maxLife > 3f)
+                val nextVx = if (isPersistent && tgt != null) {
+                    val d = tgt.x - cl.x
+                    if (abs(d) > 46f) (if (d >= 0) 1f else -1f) * 210f else 0f
+                } else cl.vx
+                val nextFacing = if (tgt != null) (if (tgt.x >= cl.x) 1 else -1) else cl.facing
+                val nx = (cl.x + nextVx * dt).coerceIn(worldMinX, worldMaxX)
                 val ny = max(0f, cl.y + cl.vy * dt)
+                var atkCd = max(0f, cl.attackCooldown - dt)
                 var hitApplied = cl.hitApplied
-                if (!hitApplied) {
+                val ctrlTimer = max(0f, cl.controlledTimer - dt)
+                val canAttack = if (isPersistent) atkCd <= 0f else !hitApplied
+                if (canAttack) {
                     val casterMult = fighters.getOrNull(cl.ownerSlot)?.damageBonusMult ?: 1f
                     for (s in 0..3) {
                         val t = fighters[s] ?: continue
                         if (t.isDead || t.team == cl.ownerTeam) continue
-                        if (abs(nx - t.x) < 58f && abs(ny - t.y) < 76f) {
+                        if (abs(nx - t.x) < 62f && abs(ny - t.y) < 78f) {
                             hitApplied = true
+                            atkCd = if (isPersistent) 1.05f else 99f
                             val dmg = cl.damage * casterMult
-                            fighters[s] = applyDamage(t, dmg, cl.facing, false, particles, texts, "BUNSHIN -${dmg.toInt()}", customColor = cl.color)
+                            val tag = if (cl.displayName.isNotEmpty()) "${cl.displayName.uppercase()} -${dmg.toInt()}" else "BUNSHIN -${dmg.toInt()}"
+                            fighters[s] = applyDamage(t, dmg, nextFacing, false, particles, texts, tag, customColor = cl.color)
                             fighters.getOrNull(cl.ownerSlot)?.let { fighters[cl.ownerSlot] = addComboAndDamage(it, dmg.toInt(), texts) }
-                            slashes.add(SlashEffect(t.x, t.y + 56f, cl.facing, cl.color, false, false, 0.2f, 0.2f, scale = 0.85f))
+                            slashes.add(SlashEffect(t.x, t.y + 56f, nextFacing, cl.color, false, false, 0.2f, 0.2f, scale = 0.85f))
                             sfx?.playPunch(); break
                         }
                     }
                 }
-                clIter.set(cl.copy(x = nx, y = ny, life = life, hitApplied = hitApplied))
+                clIter.set(cl.copy(x = nx, y = ny, vx = nextVx, facing = nextFacing, life = life, attackCooldown = atkCd, hitApplied = hitApplied, controlledTimer = ctrlTimer, hitFlashTimer = max(0f, cl.hitFlashTimer - dt)))
             }
         }
         val prIter = projectiles.listIterator()
@@ -1979,6 +2182,12 @@ class BattleEngine(
             newDefender = applyDamage(newDefender, finalDmg, attacker.facing, isKick, particles, texts, label, blocked = blocked)
             if (!blocked && attacker.bossPhase == 3) newDefender = newDefender.copy(burnTimer = max(newDefender.burnTimer, 5.0f))
 
+            if (!blocked) {
+                val (pa, pd) = HeroKitExtensions.applyPassiveOnMeleeHit(newAttacker, newDefender, isKick, texts) { nextId++ }
+                newAttacker = pa
+                newDefender = pd
+            }
+
             newAttacker = addComboAndDamage(newAttacker.copy(energy = (newAttacker.energy + 9f * newAttacker.energyGainMult).coerceAtMost(100f)), finalDmg.toInt(), texts)
             shake = if (isKick) 9.5f else 5f
         } else sfx?.playMiss()
@@ -1992,8 +2201,20 @@ class BattleEngine(
         maxCap: Float = if (isUltimate) 500f else 400f
     ): FighterState {
         // Kian super armor: -50% damage taken & uninterruptible!
+        // Pasir sandBodyTimer: intangible evade!
+        if (defender.sandBodyTimer > 0f && !isUltimate) {
+            texts.add(FloatingText(nextId++, "PASIR!", defender.x, defender.y + 124f, Color(0xFFFDE047), 0.9f))
+            return defender
+        }
         var adjDmg = dmg.coerceAtMost(maxCap)
         if (defender.armorTimer > 0f) adjDmg *= 0.5f
+        if (defender.kuramaModeTimer > 0f) adjDmg *= 0.85f
+        if (defender.susanooTimer > 0f) adjDmg *= 0.75f
+        if (defender.characterId == CharacterId.BESI && !isUltimate) adjDmg *= 1.10f
+
+        // Dalang mind-control break if taking >= 150 dmg
+        val nextDalangDmg = if (defender.dalangControllingTimer > 0f) defender.dalangControlDmgTaken + adjDmg else 0f
+        val brokeControl = defender.dalangControllingTimer > 0f && nextDalangDmg >= 150f
 
         // Bimo 200 HP brown shield absorbs damage before HP!
         var shieldLeft = defender.bimoShieldHp
@@ -2020,7 +2241,9 @@ class BattleEngine(
             hitstunTimer = max(defender.hitstunTimer, hitstun),
             hitWobbleTimer = if (blocked) 0.08f else 0.22f,
             hitFlashTimer = 0.15f,
-            comboCount = if (!blocked && defender.armorTimer <= 0f) 0 else defender.comboCount
+            comboCount = if (!blocked && defender.armorTimer <= 0f) 0 else defender.comboCount,
+            dalangControlDmgTaken = if (brokeControl) 0f else nextDalangDmg,
+            dalangControllingTimer = if (brokeControl) 0f else defender.dalangControllingTimer
         )
     }
 

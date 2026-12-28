@@ -202,8 +202,13 @@ class GameStorage(context: Context) {
                                     t = f.getDouble("t").toFloat(),
                                     p1 = decodeFighterFrame(f.getJSONObject("p1")),
                                     p2 = decodeFighterFrame(f.getJSONObject("p2")),
+                                    p3 = f.optJSONObject("p3")?.let { decodeFighterFrame(it) },
+                                    p4 = f.optJSONObject("p4")?.let { decodeFighterFrame(it) },
                                     isUltMoment = f.optBoolean("ult", false),
-                                    banner = f.optString("b", "")
+                                    banner = f.optString("b", ""),
+                                    ultCasterSlot = f.optInt("uc", -1),
+                                    ultCasterChar = runCatching { CharacterId.valueOf(f.optString("ucc", "EZA")) }.getOrDefault(CharacterId.EZA),
+                                    ultTitle = f.optString("ut", "")
                                 )
                             )
                         }
@@ -216,8 +221,11 @@ class GameStorage(context: Context) {
                             arenaId = runCatching { ArenaId.valueOf(o.getString("arena")) }.getOrDefault(ArenaId.SEKOLAH),
                             p1Char = runCatching { CharacterId.valueOf(o.getString("p1Char")) }.getOrDefault(CharacterId.EZA),
                             p2Char = runCatching { CharacterId.valueOf(o.getString("p2Char")) }.getOrDefault(CharacterId.RAKA),
+                            p3Char = o.optString("p3Char").takeIf { it.isNotBlank() }?.let { runCatching { CharacterId.valueOf(it) }.getOrNull() },
+                            p4Char = o.optString("p4Char").takeIf { it.isNotBlank() }?.let { runCatching { CharacterId.valueOf(it) }.getOrNull() },
                             p1MonsterId = o.optString("p1M").ifBlank { null },
                             p2MonsterId = o.optString("p2M").ifBlank { null },
+                            is2v2 = o.optBoolean("is2v2", false),
                             winnerName = o.getString("winner"),
                             durationSec = o.getInt("dur"),
                             frames = frames
@@ -240,8 +248,11 @@ class GameStorage(context: Context) {
                 o.put("arena", r.arenaId.name)
                 o.put("p1Char", r.p1Char.name)
                 o.put("p2Char", r.p2Char.name)
+                if (r.p3Char != null) o.put("p3Char", r.p3Char.name)
+                if (r.p4Char != null) o.put("p4Char", r.p4Char.name)
                 o.put("p1M", r.p1MonsterId ?: "")
                 o.put("p2M", r.p2MonsterId ?: "")
+                if (r.is2v2) o.put("is2v2", true)
                 o.put("winner", r.winnerName)
                 o.put("dur", r.durationSec)
                 val framesArr = JSONArray()
@@ -250,8 +261,15 @@ class GameStorage(context: Context) {
                     fo.put("t", f.t.toDouble())
                     fo.put("p1", encodeFighterFrame(f.p1))
                     fo.put("p2", encodeFighterFrame(f.p2))
+                    if (f.p3 != null) fo.put("p3", encodeFighterFrame(f.p3))
+                    if (f.p4 != null) fo.put("p4", encodeFighterFrame(f.p4))
                     if (f.isUltMoment) fo.put("ult", true)
                     if (f.banner.isNotEmpty()) fo.put("b", f.banner)
+                    if (f.ultCasterSlot >= 0) {
+                        fo.put("uc", f.ultCasterSlot)
+                        fo.put("ucc", f.ultCasterChar.name)
+                        fo.put("ut", f.ultTitle)
+                    }
                     framesArr.put(fo)
                 }
                 o.put("frames", framesArr)
@@ -269,6 +287,23 @@ class GameStorage(context: Context) {
         put("en", ff.energy.toDouble())
         put("fc", ff.facing)
         put("ac", ff.action.name)
+        put("cid", ff.charId.name)
+        if (!ff.monsterId.isNullOrBlank()) put("mid", ff.monsterId)
+        if (ff.skinId.isNotBlank()) put("sk", ff.skinId)
+        if (ff.skillSlotActive != 0) put("ss", ff.skillSlotActive)
+        if (ff.skillPhase != SkillPhase.NONE) put("sp", ff.skillPhase.name)
+        if (ff.isBlocking) put("bl", true)
+        if (ff.isKneeling) put("kn", true)
+        if (ff.isDead) put("dd", true)
+        if (ff.hitFlash) put("hf", true)
+        put("au", ff.auraHex)
+        put("sc", ff.scarfHex)
+        put("ey", ff.eyeHex)
+        if (ff.displayName.isNotBlank()) put("dn", ff.displayName)
+        if (ff.isFusion) put("fu", true)
+        if (ff.fusionPartner != null) put("fp", ff.fusionPartner.name)
+        if (ff.kuramaActive) put("ku", true)
+        if (ff.susanooActive) put("su", true)
     }
 
     private fun decodeFighterFrame(o: JSONObject): ReplayFighterFrame = ReplayFighterFrame(
@@ -278,7 +313,24 @@ class GameStorage(context: Context) {
         maxHp = o.getDouble("mhp").toFloat(),
         energy = o.getDouble("en").toFloat(),
         facing = o.getInt("fc"),
-        action = runCatching { FighterAction.valueOf(o.getString("ac")) }.getOrDefault(FighterAction.IDLE)
+        action = runCatching { FighterAction.valueOf(o.getString("ac")) }.getOrDefault(FighterAction.IDLE),
+        charId = runCatching { CharacterId.valueOf(o.optString("cid", "EZA")) }.getOrDefault(CharacterId.EZA),
+        monsterId = o.optString("mid").ifBlank { null },
+        skinId = o.optString("sk", ""),
+        skillSlotActive = o.optInt("ss", 0),
+        skillPhase = runCatching { SkillPhase.valueOf(o.optString("sp", "NONE")) }.getOrDefault(SkillPhase.NONE),
+        isBlocking = o.optBoolean("bl", false),
+        isKneeling = o.optBoolean("kn", false),
+        isDead = o.optBoolean("dd", false),
+        hitFlash = o.optBoolean("hf", false),
+        auraHex = o.optLong("au", 0xFF9333EA),
+        scarfHex = o.optLong("sc", 0xFF7B3FE4),
+        eyeHex = o.optLong("ey", 0xFFFFFFFF),
+        displayName = o.optString("dn", ""),
+        isFusion = o.optBoolean("fu", false),
+        fusionPartner = o.optString("fp").takeIf { it.isNotBlank() }?.let { runCatching { CharacterId.valueOf(it) }.getOrNull() },
+        kuramaActive = o.optBoolean("ku", false),
+        susanooActive = o.optBoolean("su", false)
     )
 
     fun resetProgress(): PlayerProfile {

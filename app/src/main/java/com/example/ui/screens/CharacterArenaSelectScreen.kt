@@ -209,6 +209,15 @@ fun CharacterSelectScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (selectedDef.passiveName.isNotEmpty()) {
+                        Text(
+                            text = "Pasif [${selectedDef.passiveName}]: ${selectedDef.passiveDesc}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldCoin,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Skin:", style = MaterialTheme.typography.labelSmall, color = TextMuted)

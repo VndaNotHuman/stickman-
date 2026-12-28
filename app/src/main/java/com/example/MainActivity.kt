@@ -1170,6 +1170,7 @@ class MainActivity : ComponentActivity() {
                             lastGachaResult = null
                             replays = emptyList()
                             storage.saveReplays(emptyList())
+                            com.example.game.ReplayMemoryCache.clear()
                             profile = storage.resetProgress()
                         },
                         onDismiss = { showSettings = false }

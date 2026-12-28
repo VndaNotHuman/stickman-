@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import com.example.game.CharacterId
 import com.example.game.FighterAction
 import com.example.game.FighterState
+import com.example.game.GameData
 import com.example.game.MinionEntity
 import com.example.game.SkillPhase
 import com.example.game.SkinRarity
@@ -65,6 +66,15 @@ fun DrawScope.drawSegmentedFighter(
         CharacterId.NARUTO -> 0.96f
         CharacterId.SASUKE -> 1.02f
         CharacterId.SAKURA -> 0.94f
+        CharacterId.LUNA -> 0.97f
+        CharacterId.TIKO -> 0.90f
+        CharacterId.MELODI -> 0.95f
+        CharacterId.KIRA -> 0.98f
+        CharacterId.INKA -> 1.00f
+        CharacterId.BESI -> 1.02f
+        CharacterId.PASIR -> 1.00f
+        CharacterId.DALANG -> 0.99f
+        CharacterId.CACA -> 0.92f
         CharacterId.KECOA_RAKSASA -> 0.72f
         CharacterId.TIKUS_GOT -> 0.80f
         CharacterId.GOLEM_BATU -> 1.34f
@@ -180,6 +190,27 @@ fun DrawScope.drawSegmentedFighter(
             val a = animTime * 7.5f + i * (2f * PI.toFloat() / 6f)
             drawCircle(GoldCoin.copy(alpha = 0.85f), radius = 6.5f * u, center = Offset(cx + cos(a) * shieldR, (drawFeetY - 50f * u) + sin(a) * shieldR * 0.78f))
         }
+    }
+    // Naruto Mode Kurama yellow chakra cloak!
+    if (f.kuramaModeTimer > 0f) {
+        drawCircle(
+            brush = Brush.radialGradient(listOf(Color(0xFFFACC15).copy(alpha = 0.42f), Color.Transparent), center = Offset(cx, drawFeetY - 54f * u), radius = 78f * u),
+            radius = 78f * u, center = Offset(cx, drawFeetY - 54f * u)
+        )
+        drawCircle(Color(0xFFFDE047).copy(alpha = 0.75f), radius = 58f * u * auraPulse, center = Offset(cx, drawFeetY - 54f * u), style = Stroke(width = 4f * u))
+    }
+    // Sasuke Jubah Susanoo purple ribcage!
+    if (f.susanooTimer > 0f) {
+        for (r in -1..1) {
+            val ry = drawFeetY - (42f + r * 14f) * u
+            drawArc(Color(0xFFA855F7).copy(alpha = 0.78f), 190f, 160f, false, Offset(cx - 42f * u, ry - 18f * u), Size(84f * u, 36f * u), style = Stroke(width = 6f * u, cap = StrokeCap.Round))
+        }
+    }
+    // Fusion Duo dual-color glowing ring!
+    if (f.isFusion && f.fusionPartnerChar != null) {
+        val partnerColor = GameData.getCharacter(f.fusionPartnerChar).glowColor
+        drawCircle(partnerColor.copy(alpha = 0.65f), radius = 66f * u * auraPulse, center = Offset(cx, drawFeetY - 52f * u), style = Stroke(width = 5f * u))
+        drawCircle(f.auraColor.copy(alpha = 0.55f), radius = 74f * u, center = Offset(cx, drawFeetY - 52f * u), style = Stroke(width = 3f * u))
     }
 
     // Hexagonal Light Shield bubble (Fajar S2)
@@ -798,11 +829,47 @@ private fun DrawScope.drawHumanSegmentedRig(
                     close()
                 }
                 drawPath(ph, Color(0xFFFF6BB5))
-                if (f.sealTimer > 0f) {
+                if (f.sealTimer > 0f || f.byakugouHits >= 3) {
                     // Glowing dark Byakugo diamond on forehead!
                     drawCircle(Color(0xFF1A0526), radius = 4f * u, center = Offset(head.x + dir * 2f * u, head.y - 9f * u))
                     drawCircle(Color(0xFF00F5D4), radius = 2f * u, center = Offset(head.x + dir * 2f * u, head.y - 9f * u))
                 }
+            }
+            CharacterId.LUNA -> {
+                drawArc(Color(0xFF1E1B4B), 180f, 180f, true, Offset(head.x - 24f * u, head.y - 28f * u), Size(48f * u, 22f * u))
+                drawArc(Color(0xFFC084FC), 180f, 180f, false, Offset(head.x - 24f * u, head.y - 28f * u), Size(48f * u, 22f * u), style = Stroke(width = 2.4f * u))
+            }
+            CharacterId.TIKO -> {
+                drawArc(Color(0xFF334155), 180f, 180f, true, Offset(head.x - headR * 1.1f, head.y - headR * 1.15f), Size(headR * 2.2f, headR * 1.3f))
+                drawLine(GoldCoin, Offset(head.x - 12f * u, head.y - 8f * u), Offset(head.x + 12f * u, head.y - 8f * u), strokeWidth = 3f * u)
+            }
+            CharacterId.MELODI -> {
+                drawOval(Color(0xFFF472B6), Offset(head.x - 20f * u, head.y - 20f * u), Size(40f * u, 18f * u))
+            }
+            CharacterId.KIRA -> {
+                drawPath(Path().apply { moveTo(head.x - 14f * u, head.y + 4f * u); lineTo(head.x - 10f * u, head.y - 24f * u); lineTo(head.x + 10f * u, head.y - 24f * u); lineTo(head.x + 14f * u, head.y + 4f * u); close() }, Color(0xFFE2E8F0))
+            }
+            CharacterId.INKA -> {
+                drawOval(Color(0xFF0F172A), Offset(head.x - 18f * u, head.y - 24f * u), Size(36f * u, 14f * u))
+                drawOval(Color(0xFF818CF8), Offset(head.x - 18f * u, head.y - 24f * u), Size(36f * u, 14f * u), style = Stroke(width = 2f * u))
+            }
+            CharacterId.BESI -> {
+                drawRect(Color(0xFF64748B), Offset(head.x - 14f * u, head.y - 10f * u), Size(28f * u, 6f * u))
+                drawCircle(Color(0xFF60A5FA), radius = 4f * u, center = Offset(head.x + dir * 4f * u, head.y - 7f * u))
+            }
+            CharacterId.PASIR -> {
+                drawOval(Color(0xFFD97706), Offset(head.x - 18f * u, head.y - 20f * u), Size(36f * u, 16f * u))
+            }
+            CharacterId.DALANG -> {
+                drawPath(Path().apply { moveTo(head.x - 17f * u, head.y + 4f * u); lineTo(head.x, head.y - 28f * u); lineTo(head.x + 17f * u, head.y + 4f * u); close() }, Color(0xFF3B0764))
+                drawPath(Path().apply { moveTo(head.x - 17f * u, head.y + 4f * u); lineTo(head.x, head.y - 28f * u); lineTo(head.x + 17f * u, head.y + 4f * u); close() }, Color(0xFFC084FC), style = Stroke(width = 2f * u))
+            }
+            CharacterId.CACA -> {
+                drawCircle(Color(0xFFFACC15), radius = 6f * u, center = Offset(head.x - 13f * u, head.y - 12f * u))
+                drawCircle(Color(0xFF38BDF8), radius = 6f * u, center = Offset(head.x + 13f * u, head.y - 12f * u))
+                // Capsule backpack behind shoulder
+                drawRoundRect(Color(0xFF0284C7), Offset(head.x - dir * 34f * u, head.y + 18f * u), Size(18f * u, 26f * u), CornerRadius(6f, 6f))
+                drawCircle(Color(0xFFFACC15), radius = 4.5f * u, center = Offset(head.x - dir * 25f * u, head.y + 27f * u))
             }
             else -> Unit
         }
@@ -915,6 +982,60 @@ private fun DrawScope.drawFighterWeapon(
                 drawCircle(Color(0xFFDC2626), radius = 9.5f * u, center = h)
                 drawCircle(Color(0xFFFF8A8A), radius = 4f * u, center = h + Offset(0f, -2f * u))
             }
+        }
+        CharacterId.LUNA -> {
+            // Magic black umbrella held forward
+            val tip = Offset(frontHand.x + dir * 34f * u, frontHand.y - 26f * u)
+            drawLine(Color(0xFF3B0764), frontHand, tip, strokeWidth = 5f * u, cap = StrokeCap.Round)
+            drawArc(Color(0xFF1E1B4B), -180f, 180f, true, Offset(tip.x - 24f * u, tip.y - 12f * u), Size(48f * u, 24f * u))
+            drawArc(c, -180f, 180f, false, Offset(tip.x - 24f * u, tip.y - 12f * u), Size(48f * u, 24f * u), style = Stroke(width = 2.6f * u))
+        }
+        CharacterId.TIKO -> {
+            // Golden pocket watch glowing in hand
+            val wp = Offset(frontHand.x + dir * 12f * u, frontHand.y - 4f * u)
+            drawCircle(GoldCoin, radius = 10f * u, center = wp)
+            drawCircle(Color(0xFF1E293B), radius = 7f * u, center = wp)
+            drawLine(GoldCoin, wp, Offset(wp.x, wp.y - 5f * u), strokeWidth = 2f * u)
+        }
+        CharacterId.MELODI -> {
+            // Electric guitar body & neck!
+            val neckEnd = Offset(frontHand.x + dir * 38f * u, frontHand.y - 22f * u)
+            drawLine(Color(0xFF0F172A), backHand, neckEnd, strokeWidth = 6f * u, cap = StrokeCap.Round)
+            drawOval(Color(0xFFEC4899), Offset(frontHand.x - 14f * u, frontHand.y - 10f * u), Size(28f * u, 20f * u))
+            drawOval(Color.White, Offset(frontHand.x - 14f * u, frontHand.y - 10f * u), Size(28f * u, 20f * u), style = Stroke(width = 2f * u))
+        }
+        CharacterId.KIRA -> {
+            // Glowing hand mirror!
+            drawOval(Color(0xFFE2E8F0), Offset(frontHand.x + dir * 4f * u, frontHand.y - 16f * u), Size(14f * u, 24f * u))
+            drawOval(Color(0xFF38BDF8), Offset(frontHand.x + dir * 6f * u, frontHand.y - 14f * u), Size(10f * u, 20f * u), style = Stroke(width = 2f * u))
+        }
+        CharacterId.INKA -> {
+            // Giant Ink Brush!
+            val tip = Offset(frontHand.x + dir * 48f * u, frontHand.y - 20f * u)
+            drawLine(Color(0xFF78350F), frontHand - Offset(dir * 10f * u, -10f * u), tip, strokeWidth = 6f * u, cap = StrokeCap.Round)
+            drawCircle(Color(0xFF0F172A), radius = 11f * u, center = tip)
+            drawCircle(Color(0xFF818CF8), radius = 5f * u, center = tip)
+        }
+        CharacterId.BESI -> {
+            // Floating iron magnet horseshoe orbs
+            drawArc(Color(0xFFEF4444), 180f, 180f, false, Offset(frontHand.x - 8f * u, frontHand.y - 12f * u), Size(22f * u, 22f * u), style = Stroke(width = 6f * u))
+            drawCircle(Color(0xFF94A3B8), radius = 6f * u, center = Offset(backHand.x - dir * 10f * u, backHand.y - 22f * u + sin(animTime * 8f) * 6f * u))
+        }
+        CharacterId.PASIR -> {
+            // Sand bottle glowing on hip/hand
+            drawRoundRect(Color(0xFFD97706), Offset(frontHand.x - 6f * u, frontHand.y - 12f * u), Size(14f * u, 22f * u), CornerRadius(5f, 5f))
+            drawRoundRect(GoldCoin, Offset(frontHand.x - 6f * u, frontHand.y - 12f * u), Size(14f * u, 22f * u), CornerRadius(5f, 5f), style = Stroke(width = 2f * u))
+        }
+        CharacterId.DALANG -> {
+            // Purple cross control bar + dangling threads
+            drawLine(Color(0xFFC084FC), Offset(frontHand.x - 10f * u, frontHand.y - 8f * u), Offset(frontHand.x + 14f * u, frontHand.y - 8f * u), strokeWidth = 4f * u, cap = StrokeCap.Round)
+            drawLine(Color(0xFFE879F9).copy(alpha = 0.8f), Offset(frontHand.x, frontHand.y - 8f * u), Offset(frontHand.x + dir * 24f * u, frontHand.y + 18f * u), strokeWidth = 1.8f * u)
+        }
+        CharacterId.CACA -> {
+            // Glowing gacha capsule in hand
+            val cp = Offset(frontHand.x + dir * 6f * u, frontHand.y)
+            drawCircle(Color(0xFFFACC15), radius = 8f * u, center = cp)
+            drawArc(Color(0xFF38BDF8), 180f, 180f, true, Offset(cp.x - 8f * u, cp.y - 8f * u), Size(16f * u, 16f * u))
         }
         else -> Unit
     }

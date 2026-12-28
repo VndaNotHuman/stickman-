@@ -153,6 +153,37 @@ fun ArenaCanvas(
                 drawIceWall(wall, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
             }
 
+            // Ink walls (Inka Skill 2)
+            for (iw in snapshot.inkWalls) {
+                val ix = iw.x * scaleX + shakeX
+                val alpha = (iw.life / iw.maxLife).coerceIn(0.25f, 1f)
+                val hpRatio = (iw.hp / iw.maxHp).coerceIn(0f, 1f)
+                val wh = 128f * scaleY * (0.4f + 0.6f * hpRatio)
+                drawRoundRect(Color(0xFF0F172A).copy(alpha = alpha * 0.94f), Offset(ix - 18f * scaleX, groundY - wh + shakeY), Size(36f * scaleX, wh), CornerRadius(8f, 8f))
+                drawRoundRect(Color(0xFF818CF8).copy(alpha = alpha), Offset(ix - 18f * scaleX, groundY - wh + shakeY), Size(36f * scaleX, wh), CornerRadius(8f, 8f), style = Stroke(width = 3f))
+            }
+
+            // Black holes (Luna Ultimate)
+            for (bh in snapshot.blackHoles) {
+                val bx = bh.x * scaleX + shakeX
+                val by = groundY - bh.y * scaleY + shakeY
+                val pulse = 1f + sin(animTime * 14f) * 0.12f
+                drawCircle(Brush.radialGradient(listOf(Color.Black, Color(0xFF6B21A8).copy(alpha = 0.85f), Color.Transparent), center = Offset(bx, by), radius = 110f * scaleY * pulse), radius = 110f * scaleY * pulse, center = Offset(bx, by))
+                drawCircle(Color(0xFFE879F9), radius = 38f * scaleY * pulse, center = Offset(bx, by), style = Stroke(width = 4f))
+                drawCircle(Color.Black, radius = 28f * scaleY, center = Offset(bx, by))
+            }
+
+            // Sand hands (Pasir Skill 2)
+            for (sh in snapshot.sandHands) {
+                val sx = sh.x * scaleX + shakeX
+                val alpha = (sh.life / sh.maxLife).coerceIn(0f, 1f)
+                val hHand = 88f * scaleY * alpha
+                drawOval(Color(0xFFD97706).copy(alpha = alpha * 0.9f), Offset(sx - 28f * scaleX, groundY - hHand + shakeY), Size(56f * scaleX, hHand))
+                for (i in -2..2) {
+                    drawLine(Color(0xFFFDE047).copy(alpha = alpha), Offset(sx + i * 10f * scaleX, groundY - hHand * 0.7f + shakeY), Offset(sx + i * 12f * scaleX, groundY - hHand * 1.15f + shakeY), strokeWidth = 8f * scaleX, cap = StrokeCap.Round)
+                }
+            }
+
             // Desks
             for (desk in snapshot.desks) {
                 drawDesk(desk, scaleX, groundY, scaleY, shakeX, shakeY)
@@ -193,6 +224,22 @@ fun ArenaCanvas(
                         scaleY = scaleY
                     )
                 }
+            }
+
+            // Dalang's 2 floating puppets — always visible while Dalang is alive!
+            for (pup in snapshot.dalangPuppets) {
+                val owner = allFighters.firstOrNull { it.slot == pup.ownerSlot }
+                val px = pup.x * scaleX + shakeX
+                val py = groundY - pup.y * scaleY + shakeY
+                val sc = (if (pup.giant) 1.75f else 1.0f) * scaleY
+                if (owner != null && !owner.isDead) {
+                    drawLine(Color(0xFFE879F9).copy(alpha = 0.65f), Offset(owner.x * scaleX + shakeX, groundY - (owner.y + 72f) * scaleY + shakeY), Offset(px, py), strokeWidth = 2f)
+                }
+                drawCircle(pup.color.copy(alpha = 0.45f), radius = 24f * sc, center = Offset(px, py))
+                drawCircle(Color(0xFF1E1B4B), radius = 14f * sc, center = Offset(px, py))
+                drawCircle(Color(0xFFE879F9), radius = 14f * sc, center = Offset(px, py), style = Stroke(width = 2.6f))
+                drawCircle(Color(0xFFFEF08A), radius = 3.2f * sc, center = Offset(px + pup.facing * 5f * sc, py - 2f * sc))
+                drawLine(Color(0xFFE879F9), Offset(px, py + 14f * sc), Offset(px, py + 34f * sc), strokeWidth = 4f * sc, cap = StrokeCap.Round)
             }
 
             // Rising purple spiked chains (Eza BERLUTUT!)
@@ -631,23 +678,78 @@ private fun DrawScope.drawIceWall(wall: IceWallEffect, scaleX: Float, groundY: F
 }
 
 private fun DrawScope.drawCloneEntity(clone: CloneEntity, scaleX: Float, groundY: Float, scaleY: Float, animTime: Float, ox: Float, oy: Float) {
-    val alpha = (clone.life / clone.maxLife).coerceIn(0f, 1f) * 0.78f
+    val alpha = (clone.life / clone.maxLife).coerceIn(0.25f, 1f)
     val cx = clone.x * scaleX + ox
     val baseY = groundY - clone.y * scaleY + oy
     val u = scaleY.coerceIn(0.65f, 1.35f)
     val f = clone.facing.toFloat()
-    val suitCol = if (clone.isNaruto) Color(0xFFFF6D00) else clone.color
+
+    // Caca random 50:50 summon -> render ACTUAL character or monster sprite!
+    if (clone.kind == "CACA_SUMMON" && clone.summonCharId != null) {
+        val fake = com.example.game.FighterState(
+            slot = clone.ownerSlot,
+            team = clone.ownerTeam,
+            characterId = clone.summonCharId,
+            monsterId = clone.summonMonsterId,
+            skinId = GameData.getDefaultSkin(clone.summonCharId).id,
+            auraColor = clone.color,
+            scarfColor = clone.color,
+            eyeColor = Color.White,
+            x = clone.x,
+            y = clone.y,
+            facing = clone.facing,
+            hp = clone.hp,
+            maxHp = clone.maxHp,
+            action = FighterAction.WALK,
+            walkPhase = animTime * 8f,
+            hitFlashTimer = clone.hitFlashTimer
+        )
+        if (clone.summonMonsterId != null) {
+            drawMonsterFighter(fake, scaleX, groundY, scaleY, animTime, ox, oy)
+        } else {
+            drawSegmentedFighter(fake, scaleX, groundY, scaleY, animTime, ox, oy, false)
+        }
+        // Small HP bar above summon
+        val ratio = (clone.hp / clone.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        drawRect(Color.Black.copy(alpha = 0.7f), Offset(cx - 26f * u, baseY - 122f * u), Size(52f * u, 6f * u))
+        drawRect(if (clone.controlledTimer > 0f) Color(0xFFE879F9) else Color(0xFF4ADE80), Offset(cx - 26f * u, baseY - 122f * u), Size(52f * u * ratio, 6f * u))
+        return
+    }
+
+    // Inka Ink Wolf summon!
+    if (clone.kind == "INK_WOLF") {
+        val bodyCol = Color(0xFF0F172A).copy(alpha = alpha * 0.94f)
+        drawOval(bodyCol, Offset(cx - 32f * u, baseY - 46f * u), Size(64f * u, 28f * u))
+        drawOval(Color(0xFF818CF8).copy(alpha = alpha), Offset(cx - 32f * u, baseY - 46f * u), Size(64f * u, 28f * u), style = Stroke(width = 3f * u))
+        drawCircle(bodyCol, radius = 16f * u, center = Offset(cx + f * 28f * u, baseY - 48f * u))
+        drawPath(Path().apply {
+            moveTo(cx + f * 18f * u, baseY - 58f * u)
+            lineTo(cx + f * 24f * u, baseY - 76f * u)
+            lineTo(cx + f * 32f * u, baseY - 58f * u)
+            close()
+        }, bodyCol)
+        drawCircle(Color(0xFF818CF8), radius = 3.5f * u, center = Offset(cx + f * 34f * u, baseY - 50f * u))
+        drawLine(bodyCol, Offset(cx - 18f * u, baseY - 22f * u), Offset(cx - 22f * u, baseY), strokeWidth = 7f * u, cap = StrokeCap.Round)
+        drawLine(bodyCol, Offset(cx + 18f * u, baseY - 22f * u), Offset(cx + 22f * u, baseY), strokeWidth = 7f * u, cap = StrokeCap.Round)
+        return
+    }
+
+    val suitCol = when {
+        clone.isKurama -> Color(0xFFFACC15)
+        clone.isNaruto -> Color(0xFFFF6D00)
+        clone.kind == "KIRA_MIRROR" -> Color(0xFFCBD5E1)
+        else -> clone.color
+    }
     val headY = baseY - 76f * u
     val hipY = baseY - 34f * u
 
-    drawCircle(clone.color.copy(alpha = alpha * 0.32f), radius = 40f * u, center = Offset(cx, baseY - 46f * u))
-    drawLine(suitCol.copy(alpha = alpha), Offset(cx, hipY), Offset(cx + f * 12f * u, baseY - 46f * u), strokeWidth = 10f * u, cap = StrokeCap.Round)
-    drawLine(suitCol.copy(alpha = alpha), Offset(cx, hipY), Offset(cx - f * 14f * u, baseY - 4f * u), strokeWidth = 8f * u, cap = StrokeCap.Round)
-    drawLine(suitCol.copy(alpha = alpha), Offset(cx, hipY), Offset(cx + f * 14f * u, baseY - 4f * u), strokeWidth = 8f * u, cap = StrokeCap.Round)
-    // Lunging punch arm
-    drawLine(suitCol.copy(alpha = alpha), Offset(cx + f * 6f * u, baseY - 58f * u), Offset(cx + f * 38f * u, baseY - 54f * u), strokeWidth = 7f * u, cap = StrokeCap.Round)
+    drawCircle(clone.color.copy(alpha = alpha * 0.36f), radius = 44f * u, center = Offset(cx, baseY - 46f * u))
+    drawLine(suitCol.copy(alpha = alpha * 0.85f), Offset(cx, hipY), Offset(cx + f * 12f * u, baseY - 46f * u), strokeWidth = 10f * u, cap = StrokeCap.Round)
+    drawLine(suitCol.copy(alpha = alpha * 0.85f), Offset(cx, hipY), Offset(cx - f * 14f * u, baseY - 4f * u), strokeWidth = 8f * u, cap = StrokeCap.Round)
+    drawLine(suitCol.copy(alpha = alpha * 0.85f), Offset(cx, hipY), Offset(cx + f * 14f * u, baseY - 4f * u), strokeWidth = 8f * u, cap = StrokeCap.Round)
+    drawLine(suitCol.copy(alpha = alpha * 0.85f), Offset(cx + f * 6f * u, baseY - 58f * u), Offset(cx + f * 38f * u, baseY - 54f * u), strokeWidth = 7f * u, cap = StrokeCap.Round)
     drawCircle(Color(0xFF0E0918).copy(alpha = alpha), radius = 14f * u, center = Offset(cx + f * 4f * u, headY))
-    drawCircle(clone.color.copy(alpha = alpha), radius = 14f * u, center = Offset(cx + f * 4f * u, headY), style = Stroke(width = 2.4f * u))
+    drawCircle(suitCol.copy(alpha = alpha), radius = 14f * u, center = Offset(cx + f * 4f * u, headY), style = Stroke(width = 2.6f * u))
     if (clone.isNaruto) {
         val sp = Path().apply {
             moveTo(cx - 10f * u, headY - 10f * u)
@@ -655,7 +757,12 @@ private fun DrawScope.drawCloneEntity(clone: CloneEntity, scaleX: Float, groundY
             lineTo(cx + 18f * u, headY - 10f * u)
             close()
         }
-        drawPath(sp, Color(0xFFFFD600).copy(alpha = alpha))
+        drawPath(sp, (if (clone.isKurama) Color(0xFFFDE047) else Color(0xFFFFD600)).copy(alpha = alpha))
+    }
+    if (clone.maxHp > 0f && (clone.kind == "KIRA_MIRROR" || clone.isNaruto)) {
+        val ratio = (clone.hp / clone.maxHp).coerceIn(0f, 1f)
+        drawRect(Color.Black.copy(alpha = 0.6f), Offset(cx - 20f * u, baseY - 106f * u), Size(40f * u, 5f * u))
+        drawRect(suitCol, Offset(cx - 20f * u, baseY - 106f * u), Size(40f * u * ratio, 5f * u))
     }
     if (sin(animTime * 20f) > 0f) {
         drawCircle(Color.White.copy(alpha = alpha * 0.7f), radius = 6f * u, center = Offset(cx + f * 42f * u, baseY - 54f * u))
@@ -986,6 +1093,42 @@ private fun DrawScope.drawProjectile(pr: ArenaProjectile, scaleX: Float, groundY
                 }
             }
             drawCircle(Color.White, radius = r * 0.68f, center = Offset(cx, cy))
+        }
+        ProjectileKind.BIJUU_RASENGAN -> {
+            drawCircle(brush = Brush.radialGradient(listOf(Color.White, Color(0xFFFACC15), Color(0xFFFF6D00).copy(alpha = 0.65f), Color.Transparent), center = Offset(cx, cy), radius = r * 2.5f), radius = r * 2.5f, center = Offset(cx, cy))
+            rotate(degrees = animTime * 1100f, pivot = Offset(cx, cy)) {
+                drawArc(Color.White, 0f, 220f, false, Offset(cx - r, cy - r), Size(r * 2f, r * 2f), style = Stroke(width = 5f, cap = StrokeCap.Round))
+            }
+        }
+        ProjectileKind.SOUND_WAVE -> {
+            for (i in 0..2) {
+                drawArc(pr.color.copy(alpha = 0.9f - i * 0.25f), if (dir > 0) -60f else 120f, 120f, false, Offset(cx - (r + i * 10f), cy - (r + i * 10f)), Size((r + i * 10f) * 2f, (r + i * 10f) * 2f), style = Stroke(width = 5f, cap = StrokeCap.Round))
+            }
+        }
+        ProjectileKind.IRON_SHARD -> {
+            val p = Path().apply {
+                moveTo(cx + dir * r * 1.4f, cy)
+                lineTo(cx - dir * r, cy - r * 0.7f)
+                lineTo(cx - dir * r, cy + r * 0.7f)
+                close()
+            }
+            drawPath(p, Color(0xFF94A3B8))
+            drawPath(p, Color.White, style = Stroke(width = 2f))
+        }
+        ProjectileKind.SAND_BLAST -> {
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFFDE047), Color(0xFFD97706).copy(alpha = 0.6f), Color.Transparent), center = Offset(cx, cy), radius = r * 1.9f), radius = r * 1.9f, center = Offset(cx, cy))
+        }
+        ProjectileKind.INK_SLASH -> {
+            drawArc(Color(0xFF0F172A), if (dir > 0) -75f else 105f, 150f, false, Offset(cx - r * 1.5f, cy - r * 1.5f), Size(r * 3f, r * 3f), style = Stroke(width = 16f, cap = StrokeCap.Round))
+            drawArc(Color(0xFF818CF8), if (dir > 0) -65f else 115f, 130f, false, Offset(cx - r * 1.5f, cy - r * 1.5f), Size(r * 3f, r * 3f), style = Stroke(width = 5f, cap = StrokeCap.Round))
+        }
+        ProjectileKind.THREAD_SHOT -> {
+            drawLine(pr.color, Offset(cx - dir * r * 1.8f, cy), Offset(cx + dir * r * 1.8f, cy), strokeWidth = 4f, cap = StrokeCap.Round)
+        }
+        ProjectileKind.CAPSULE -> {
+            drawCircle(Color(0xFFFACC15), radius = r, center = Offset(cx, cy))
+            drawArc(Color(0xFF38BDF8), 180f, 180f, true, Offset(cx - r, cy - r), Size(r * 2f, r * 2f))
+            drawCircle(Color.White, radius = r, center = Offset(cx, cy), style = Stroke(width = 2.2f))
         }
     }
 }
