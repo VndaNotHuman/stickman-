@@ -75,6 +75,14 @@ fun CharacterPortraitBadge(
                 CharacterId.PASIR -> if (isSilhouette) bodyCol else Color(0xFF92400E)
                 CharacterId.DALANG -> if (isSilhouette) bodyCol else Color(0xFF4C1D95)
                 CharacterId.CACA -> if (isSilhouette) bodyCol else Color(0xFF0284C7)
+                CharacterId.MORVA -> if (isSilhouette) bodyCol else Color(0xFF18181B)
+                CharacterId.JUSIN -> if (isSilhouette) bodyCol else Color(0xFFCBD5E1)
+                CharacterId.SERA -> if (isSilhouette) bodyCol else Color(0xFFFDE047)
+                CharacterId.DAMAR -> if (isSilhouette) bodyCol else Color(0xFF7F1D1D)
+                CharacterId.OBITO -> if (isSilhouette) bodyCol else Color(0xFF111827)
+                CharacterId.MADARA -> if (isSilhouette) bodyCol else Color(0xFFB91C1C)
+                CharacterId.KAKASHI -> if (isSilhouette) bodyCol else Color(0xFF15803D)
+                CharacterId.HASHIRAMA -> if (isSilhouette) bodyCol else Color(0xFF991B1B)
                 else -> bodyCol
             }
             drawOval(shoulderCol, Offset(cx - 22f * u, cy + 8f * u), Size(44f * u, 28f * u))
@@ -293,25 +301,80 @@ fun CharacterPortraitBadge(
                         drawCircle(Color(0xFFFACC15), radius = 6f * u, center = Offset(cx - 14f * u, headC.y - 11f * u))
                         drawCircle(Color(0xFF38BDF8), radius = 6f * u, center = Offset(cx + 14f * u, headC.y - 11f * u))
                     }
+                    CharacterId.MORVA -> {
+                        // Long black tattered cloak hair + crimson scythe tip accent
+                        drawArc(Color(0xFF09090B), 180f, 180f, true, Offset(headC.x - 16f * u, headC.y - 16f * u), Size(32f * u, 26f * u))
+                        drawLine(Color(0xFFEF4444), Offset(cx + 15f * u, cy - 18f * u), Offset(cx + 22f * u, cy + 12f * u), strokeWidth = 2.2f * u)
+                    }
+                    CharacterId.JUSIN -> {
+                        // Closed-eye serene blindfold/band + cracked floating mirror
+                        drawRect(Color(0xFF475569), Offset(cx - 14f * u, headC.y - 3f * u), Size(28f * u, 5f * u))
+                        drawCircle(Color(0xFF38BDF8).copy(alpha = 0.7f), radius = 5f * u, center = Offset(cx - 18f * u, cy - 14f * u), style = Stroke(width = 1.6f * u))
+                    }
+                    CharacterId.SERA -> {
+                        // Golden halo/gate crown + soul lantern spark
+                        drawArc(Color(0xFFFDE047), 180f, 180f, false, Offset(cx - 16f * u, headC.y - 22f * u), Size(32f * u, 16f * u), style = Stroke(width = 2.6f * u))
+                        drawCircle(Color.White, radius = 4f * u, center = Offset(cx + 16f * u, cy + 6f * u))
+                    }
+                    CharacterId.DAMAR -> {
+                        // Tiny left red horn devil & right white angel halo!
+                        drawCircle(Color(0xFFEF4444), radius = 5.5f * u, center = Offset(cx - 17f * u, headC.y - 10f * u))
+                        drawCircle(Color(0xFFF8FAFC), radius = 5.5f * u, center = Offset(cx + 17f * u, headC.y - 10f * u))
+                    }
+                    CharacterId.OBITO -> {
+                        // Orange swirl mask covering full face!
+                        drawCircle(Color(0xFFEA580C), radius = headR - 1f * u, center = headC)
+                        drawCircle(Color(0xFF111827), radius = 9f * u, center = headC, style = Stroke(width = 1.8f * u))
+                        drawCircle(Color(0xFF111827), radius = 4.5f * u, center = Offset(cx + 5f * u, headC.y + 1f * u))
+                    }
+                    CharacterId.MADARA -> {
+                        // Wild spiky long dark hair + red armor collar
+                        drawPath(Path().apply {
+                            moveTo(cx - 16f * u, headC.y + 8f * u); lineTo(cx - 22f * u, headC.y - 12f * u)
+                            lineTo(cx - 6f * u, headC.y - 22f * u); lineTo(cx + 14f * u, headC.y - 18f * u)
+                            lineTo(cx + 22f * u, headC.y + 6f * u); close()
+                        }, Color(0xFF09090B))
+                    }
+                    CharacterId.KAKASHI -> {
+                        // Spiky silver hair + slanted headband + face mask
+                        drawPath(Path().apply {
+                            moveTo(cx - 14f * u, headC.y - 6f * u); lineTo(cx - 6f * u, headC.y - 24f * u)
+                            lineTo(cx + 8f * u, headC.y - 22f * u); lineTo(cx + 16f * u, headC.y - 6f * u); close()
+                        }, Color(0xFFE2E8F0))
+                        drawRect(Color(0xFF1E293B), Offset(cx - 13f * u, headC.y + 3f * u), Size(26f * u, 11f * u))
+                        drawRect(Color(0xFF475569), Offset(cx - 14f * u, headC.y - 7f * u), Size(28f * u, 5f * u))
+                    }
+                    CharacterId.HASHIRAMA -> {
+                        // Straight long dark hair + Konoha red headband
+                        drawRect(Color(0xFF09090B), Offset(cx - 15f * u, headC.y - 8f * u), Size(5f * u, 28f * u))
+                        drawRect(Color(0xFF09090B), Offset(cx + 10f * u, headC.y - 8f * u), Size(5f * u, 28f * u))
+                        drawRect(Color(0xFF991B1B), Offset(cx - 14f * u, headC.y - 11f * u), Size(28f * u, 5f * u))
+                    }
                     else -> Unit
                 }
 
                 // Glowing eyes
                 val eyeCol = when (characterId) {
-                    CharacterId.SASUKE -> Color(0xFFFF2E63)
-                    CharacterId.NARUTO -> Color(0xFF38BDF8)
-                    CharacterId.SAKURA -> Color(0xFF4ADE80)
-                    CharacterId.LUNA, CharacterId.DALANG -> Color(0xFFC084FC)
-                    CharacterId.TIKO, CharacterId.PASIR -> GoldCoin
+                    CharacterId.SASUKE, CharacterId.OBITO -> Color(0xFFFF2E63)
+                    CharacterId.NARUTO, CharacterId.JUSIN, CharacterId.KAKASHI -> Color(0xFF38BDF8)
+                    CharacterId.SAKURA, CharacterId.HASHIRAMA -> Color(0xFF4ADE80)
+                    CharacterId.LUNA, CharacterId.DALANG, CharacterId.MADARA -> Color(0xFFC084FC)
+                    CharacterId.TIKO, CharacterId.PASIR, CharacterId.SERA -> GoldCoin
                     CharacterId.MELODI -> Color(0xFFF472B6)
                     CharacterId.KIRA -> Color(0xFFE2E8F0)
                     CharacterId.INKA -> Color(0xFF818CF8)
                     CharacterId.BESI -> Color(0xFF60A5FA)
                     CharacterId.CACA -> Color(0xFF38BDF8)
+                    CharacterId.MORVA, CharacterId.DAMAR -> Color(0xFFEF4444)
                     else -> borderColor
                 }
-                drawCircle(eyeCol, radius = 2.6f * u, center = Offset(cx - 5f * u, headC.y + 1f * u))
-                drawCircle(eyeCol, radius = 2.6f * u, center = Offset(cx + 5f * u, headC.y + 1f * u))
+                if (characterId == CharacterId.OBITO) {
+                    // Single Sharingan eye in right mask hole!
+                    drawCircle(eyeCol, radius = 2.8f * u, center = Offset(cx + 5f * u, headC.y + 1f * u))
+                } else if (characterId != CharacterId.JUSIN) {
+                    drawCircle(eyeCol, radius = 2.6f * u, center = Offset(cx - 5f * u, headC.y + 1f * u))
+                    drawCircle(eyeCol, radius = 2.6f * u, center = Offset(cx + 5f * u, headC.y + 1f * u))
+                }
             }
         }
     }

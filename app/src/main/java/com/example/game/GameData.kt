@@ -520,6 +520,168 @@ object GameData {
             passiveDesc = "Saat panggilannya mati, cooldown Skill 1 berkurang 3 dtk."
         ),
 
+        // === 8 NEW CHARACTERS: MORVA, JUSIN, SERA, DAMAR, OBITO, MADARA, KAKASHI, HASHIRAMA ===
+        CharacterDef(
+            id = CharacterId.MORVA,
+            name = "Morva",
+            spiritName = "Malaikat Maut",
+            weaponName = "Sabit Kecil",
+            roleSummary = "HP 1000 • Damage % Max HP • Eksekusi & Bangkit",
+            ultimateName = "VONIS KEMATIAN",
+            ultimateDesc = "35% Max HP (tanpa batas). Musuh ≤35% HP langsung dieksekusi mati!",
+            skills = listOf(
+                SkillDef(1, "Tangan Kubur", 5.0f, "20% Max HP musuh (maks 350 dmg)"),
+                SkillDef(2, "Malaikat Maut", 7.0f, "2 malaikat 180 HP, 2%/hit (maks 18%)"),
+                SkillDef(3, "Sedot Nyawa", 6.0f, "220 dmg ke musuh, Morva sembuh 350 HP")
+            ),
+            maxHp = 1000, damageMultiplier = 1.0f, speedMultiplier = 1.02f, jumpMultiplier = 1.06f,
+            blockDamageFactor = 0.48f, healPerSec = 0f, isPlayable = true,
+            primaryColor = Color(0xFF1F2937), glowColor = Color(0xFFEF4444), portraitRes = R.drawable.char_sinta,
+            element = "SHADOW",
+            passiveName = "Bangkit Dari Kubur",
+            passiveDesc = "Mati 1x bangkit 100% HP (1.5 dtk), ledak 100 dmg & lambat 40%; lalu dmg +30%, kena +25%."
+        ),
+        CharacterDef(
+            id = CharacterId.JUSIN,
+            name = "Jusin",
+            spiritName = "Cermin Retak",
+            weaponName = "Pecahan Cermin",
+            roleSummary = "HP 1150 • Counter & Pantul 100% Damage",
+            ultimateName = "CERMIN KARMA",
+            ultimateDesc = "10 dtk meditasi: pantul 100% semua dmg & efek! Sembuh 20 HP/dtk.",
+            skills = listOf(
+                SkillDef(1, "Pecahan Cermin", 4.0f, "170 dmg (220 + mark +3 dtk jika kena mark)"),
+                SkillDef(2, "Tarikan Karma", 7.0f, "Tarik musuh, 80 dmg, mark 6 dtk (dmg bagi 50/50)"),
+                SkillDef(3, "Langkah Cermin", 7.0f, "Teleport + bayangan 80 dmg + perisai 180 HP")
+            ),
+            maxHp = 1150, damageMultiplier = 1.0f, speedMultiplier = 1.0f, jumpMultiplier = 1.04f,
+            blockDamageFactor = 0.42f, healPerSec = 0f, isPlayable = true,
+            primaryColor = Color(0xFFCBD5E1), glowColor = Color(0xFF38BDF8), portraitRes = R.drawable.char_sinta,
+            element = "LIGHT",
+            passiveName = "Pemulihan Karma",
+            passiveDesc = "Kena dmg >80 pulih 50% dari dmg itu (CD 4 dtk)."
+        ),
+        CharacterDef(
+            id = CharacterId.SERA,
+            name = "Sera",
+            spiritName = "Gerbang Cahaya",
+            weaponName = "Lentera & Rantai",
+            roleSummary = "HP 1100 • Anti Eksekusi, Segel & Hapus Summon",
+            ultimateName = "RANTAI GERBANG",
+            ultimateDesc = "100 dmg + stun keras 2 dtk + racun 45/dtk (6 dtk), segel & kunci summon 10 dtk!",
+            skills = listOf(
+                SkillDef(1, "Rantai Segel", 6.0f, "160 dmg + segel anti-sembuh & anti-chakra 7 dtk"),
+                SkillDef(2, "Lentera Jiwa", 9.0f, "170 dmg + slow 50% + hapus summon (+80 HP/summon)"),
+                SkillDef(3, "Kunci Kubur", 10.0f, "Mark 10 dtk: +30% dmg, matikan bangkit & Kamui")
+            ),
+            maxHp = 1100, damageMultiplier = 1.0f, speedMultiplier = 1.04f, jumpMultiplier = 1.06f,
+            blockDamageFactor = 0.44f, healPerSec = 0f, isPlayable = true,
+            primaryColor = Color(0xFFFDE047), glowColor = Color(0xFFFFFFFF), portraitRes = R.drawable.char_dewi,
+            element = "LIGHT",
+            passiveName = "Anti Vonis",
+            passiveDesc = "Dmg % maks 100, kebal eksekusi; kena >150 dmg dapat perisai 120 HP (CD 5 dtk)."
+        ),
+        CharacterDef(
+            id = CharacterId.DAMAR,
+            name = "Damar",
+            spiritName = "Rangga & Sinta",
+            weaponName = "Dua Kodam",
+            roleSummary = "HP 1100 • Tukar Mode Jahat (DPS) & Baik (Heal)",
+            ultimateName = "DUA IBLIS BERSATU",
+            ultimateDesc = "10 dtk gabung dua kodam: bakar+sedot 30%+40 HP/dtk+perisai 250+kebal CC!",
+            skills = listOf(
+                SkillDef(1, "Kodam Serang", 5.0f, "Jahat: 210+bakar | Baik: 140+sembuh 150 HP"),
+                SkillDef(2, "Amuk / Lindung", 8.0f, "Jahat: 180+takut 2 dtk | Baik: perisai 280 HP"),
+                SkillDef(3, "Ganti Kodam", 2.0f, "Tukar kodam, skill berikut +50% & kebal stun 1 dtk")
+            ),
+            maxHp = 1100, damageMultiplier = 1.0f, speedMultiplier = 1.08f, jumpMultiplier = 1.08f,
+            blockDamageFactor = 0.44f, healPerSec = 0f, isPlayable = true,
+            primaryColor = Color(0xFFDC2626), glowColor = Color(0xFFF8FAFC), portraitRes = R.drawable.char_raka,
+            element = "FIRE",
+            passiveName = "Dua Suara",
+            passiveDesc = "Kodam pasif bantu: bakar 10/dtk (Jahat) atau sembuh 15 HP/dtk (Baik)."
+        ),
+        CharacterDef(
+            id = CharacterId.OBITO,
+            name = "Obito",
+            spiritName = "Pohon Shinju",
+            weaponName = "Kamui & Zetsu",
+            roleSummary = "HP 1150 • Kabur Kamui 3x, Sedot Chakra & Zetsu",
+            ultimateName = "POHON SHINJU",
+            ultimateDesc = "7 dtk akar 50 dmg/dtk + slow 40%, sedot habis chakra jadi sembuh (maks 400 HP)!",
+            skills = listOf(
+                SkillDef(1, "Kamui Sedot", 5.0f, "150 dmg + sedot 40% chakra (atau 150 HP)"),
+                SkillDef(2, "Zetsu Putih", 6.0f, "80 self-dmg, panggil Zetsu 150 HP (tap lagi: serap)"),
+                SkillDef(3, "Bakufu Ranbu", 5.0f, "Api pusaran 180 dmg + bakar 30/dtk (3 dtk)")
+            ),
+            maxHp = 1150, damageMultiplier = 1.02f, speedMultiplier = 1.08f, jumpMultiplier = 1.08f,
+            blockDamageFactor = 0.44f, healPerSec = 0f, isPlayable = true, isCollab = true,
+            primaryColor = Color(0xFFEA580C), glowColor = Color(0xFFFF2E63), portraitRes = R.drawable.char_eza,
+            element = "FIRE",
+            passiveName = "Kamui Kabur",
+            passiveDesc = "3x/match: stun/mati/HP<50 kabur 1.5 dtk, bersih efek, perisai 100 & +30% dmg."
+        ),
+        CharacterDef(
+            id = CharacterId.MADARA,
+            name = "Madara",
+            spiritName = "Susanoo Biru",
+            weaponName = "Kipas Gunbai",
+            roleSummary = "HP 1250 • Sel Hashirama, Susanoo & Juubi",
+            ultimateName = "JINCHURIKI JUUBI",
+            ultimateDesc = "Mugen Tsukuyomi tidur 3.5 dtk + kosong chakra! Mode Juubi 12 dtk (+40% dmg, 35 HP/dtk).",
+            skills = listOf(
+                SkillDef(1, "Akar / Gudodama", 5.0f, "180 dmg+ikat 1.5 dtk (Juubi: 220 tembus perisai)"),
+                SkillDef(2, "Kloning Kayu", 6.0f, "Kloning 250 HP, 70/hit + Susanoo kecil -40% dmg"),
+                SkillDef(3, "Susanoo Biru", 6.0f, "6 dtk: dmg masuk -40%, pukulan biasa +40%")
+            ),
+            maxHp = 1250, damageMultiplier = 1.04f, speedMultiplier = 1.0f, jumpMultiplier = 1.04f,
+            blockDamageFactor = 0.38f, healPerSec = 0f, isPlayable = true, isCollab = true,
+            primaryColor = Color(0xFFB91C1C), glowColor = Color(0xFF3B82F6), portraitRes = R.drawable.char_raka,
+            element = "SHADOW",
+            passiveName = "Sel Hashirama",
+            passiveDesc = "Chakra +2%/dtk & sembuh 12 HP/dtk terus-menerus."
+        ),
+        CharacterDef(
+            id = CharacterId.KAKASHI,
+            name = "Kakashi",
+            spiritName = "Susanoo Kamui",
+            weaponName = "Raikiri & Sharingan",
+            roleSummary = "HP 1150 • Copy Ninja, Kamui & Upgrade 12 dtk",
+            ultimateName = "SUSANOO KAKASHI",
+            ultimateDesc = "Kamui Shuriken 380 dmg + slow 70%, upgrade Skill 1-3 selama 12 dtk!",
+            skills = listOf(
+                SkillDef(1, "Raikiri", 4.0f, "200 dmg+stun 1 dtk (Upg: 260 tembus perisai)"),
+                SkillDef(2, "Anjing Ninja", 7.0f, "120 dmg+ikat 2 dtk (Upg: 180 stun keras 3 dtk)"),
+                SkillDef(3, "Kamui", 7.0f, "Sedot 2.5 dtk, 180 dmg (Upg: 3.5 dtk, 250 AoE)")
+            ),
+            maxHp = 1150, damageMultiplier = 1.02f, speedMultiplier = 1.12f, jumpMultiplier = 1.10f,
+            blockDamageFactor = 0.44f, healPerSec = 0f, isPlayable = true, isCollab = true,
+            primaryColor = Color(0xFF15803D), glowColor = Color(0xFF38BDF8), portraitRes = R.drawable.char_eza,
+            element = "LIGHTNING",
+            passiveName = "Copy Ninja",
+            passiveDesc = "Salin skill S1-S3 musuh yang dipakai ke arah Kakashi (+20% dmg)!"
+        ),
+        CharacterDef(
+            id = CharacterId.HASHIRAMA,
+            name = "Hashirama",
+            spiritName = "Seribu Tangan Buddha",
+            weaponName = "Mokuton Sage",
+            roleSummary = "HP 1200 • Kebal Genjutsu, Penekan Juubi & Buddha",
+            ultimateName = "SERIBU TANGAN BUDDHA",
+            ultimateDesc = "350 dmg bertubi-tubi tembus Susanoo/perisai + Sage Mode 10 dtk!",
+            skills = listOf(
+                SkillDef(1, "Hutan Kayu", 6.0f, "140 dmg+ikat 1.5 dtk (Sage: 180 dmg, 2 dtk)"),
+                SkillDef(2, "Naga Kayu", 7.0f, "130 dmg+sedot 20% chakra+potong mode 3 dtk!"),
+                SkillDef(3, "Golem Kayu", 9.0f, "Tameng 250 HP, 60/hit (Sage: 350 HP, 80/hit)")
+            ),
+            maxHp = 1200, damageMultiplier = 1.03f, speedMultiplier = 1.02f, jumpMultiplier = 1.05f,
+            blockDamageFactor = 0.40f, healPerSec = 0f, isPlayable = true, isCollab = true,
+            primaryColor = Color(0xFF991B1B), glowColor = Color(0xFFD97706), portraitRes = R.drawable.char_bimo,
+            element = "NATURE",
+            passiveName = "Sel Asli & Kebal Genjutsu",
+            passiveDesc = "Sembuh 20 HP/dtk, chakra +1.5%/dtk, kebal Mugen Tsukuyomi & tidur."
+        ),
+
         // === SECRET PLAYABLE: BAYANGAN EZA (HP 1200) ===
         CharacterDef(
             id = CharacterId.BAYANGAN_EZA,
@@ -739,6 +901,39 @@ object GameData {
         SkinDef("caca_pelangi", CharacterId.CACA, "Caca Kapsul Pelangi", SkinRarity.RARE, Color(0xFF38BDF8), Color(0xFFEC4899), Color(0xFFFDE047), Color(0xFF4ADE80), unlockPriceCoins = 900),
         SkinDef("caca_jackpot", CharacterId.CACA, "Caca Jackpot Emas", SkinRarity.ELITE, Color(0xFFFFD600), Color(0xFF9333EA), Color(0xFFFFFFFF), Color(0xFFFF2E93), achievementLabel = "Gacha 10x / Pencapaian"),
 
+        // === 8 NEW CHARACTERS SKINS: Biasa + Skin Koin + Skin Pencapaian ===
+        SkinDef("morva_default", CharacterId.MORVA, "Morva Asli", SkinRarity.COMMON, Color(0xFF334155), Color(0xFFEF4444), Color(0xFFFCA5A5), isDefault = true),
+        SkinDef("morva_darah", CharacterId.MORVA, "Morva Bulan Darah", SkinRarity.RARE, Color(0xFF991B1B), Color(0xFF09090B), Color(0xFFFF2E63), Color(0xFFF87171), unlockPriceCoins = 1000),
+        SkinDef("morva_ratu", CharacterId.MORVA, "Morva Ratu Kubur", SkinRarity.ELITE, Color(0xFF9333EA), Color(0xFF00F5D4), Color(0xFFFFFFFF), Color(0xFFE879F9), achievementLabel = "Menang 20x / Gacha"),
+
+        SkinDef("jusin_default", CharacterId.JUSIN, "Jusin Asli", SkinRarity.COMMON, Color(0xFFCBD5E1), Color(0xFF38BDF8), Color(0xFFFFFFFF), isDefault = true),
+        SkinDef("jusin_emas", CharacterId.JUSIN, "Jusin Cermin Emas", SkinRarity.RARE, Color(0xFFFACC15), Color(0xFF1E293B), Color(0xFFFFFFFF), Color(0xFFFDE047), unlockPriceCoins = 1000),
+        SkinDef("jusin_hampa", CharacterId.JUSIN, "Jusin Karma Agung", SkinRarity.ELITE, Color(0xFF00F5D4), Color(0xFF4C1D95), Color(0xFFFFFFFF), Color(0xFFC084FC), achievementLabel = "Combo 15x / Gacha"),
+
+        SkinDef("sera_default", CharacterId.SERA, "Sera Asli", SkinRarity.COMMON, Color(0xFFFDE047), Color(0xFFFFFFFF), Color(0xFFFFFBEB), isDefault = true),
+        SkinDef("sera_biru", CharacterId.SERA, "Sera Lentera Biru", SkinRarity.RARE, Color(0xFF38BDF8), Color(0xFF0F172A), Color(0xFFFFFFFF), Color(0xFF7DD3FC), unlockPriceCoins = 1000),
+        SkinDef("sera_seraph", CharacterId.SERA, "Sera Malaikat Cahaya", SkinRarity.ELITE, Color(0xFFFFC93C), Color(0xFFFF2E93), Color(0xFFFFFFFF), Color(0xFFFEF08A), achievementLabel = "Juara Turnamen / Gacha"),
+
+        SkinDef("damar_default", CharacterId.DAMAR, "Damar Asli", SkinRarity.COMMON, Color(0xFFEF4444), Color(0xFFF8FAFC), Color(0xFFFACC15), isDefault = true),
+        SkinDef("damar_ungu", CharacterId.DAMAR, "Damar Hoodie Neon", SkinRarity.RARE, Color(0xFFA855F7), Color(0xFF00F5D4), Color(0xFFFFFFFF), Color(0xFFE879F9), unlockPriceCoins = 1000),
+        SkinDef("damar_raja", CharacterId.DAMAR, "Damar Raja Dua Jiwa", SkinRarity.ELITE, Color(0xFFFF3B4E), Color(0xFFFFEA00), Color(0xFFFFFFFF), Color(0xFF38BDF8), achievementLabel = "Survival Gelombang 8 / Gacha"),
+
+        SkinDef("obito_default", CharacterId.OBITO, "Obito Asli", SkinRarity.COMMON, Color(0xFFEA580C), Color(0xFF111827), Color(0xFFFF2E63), isDefault = true),
+        SkinDef("obito_putih", CharacterId.OBITO, "Obito Topeng Putih", SkinRarity.RARE, Color(0xFFE2E8F0), Color(0xFF7C3AED), Color(0xFFFF2E63), Color(0xFFC084FC), unlockPriceCoins = 1200),
+        SkinDef("obito_juubi", CharacterId.OBITO, "Obito Rikudo", SkinRarity.ELITE, Color(0xFFF8FAFC), Color(0xFF09090B), Color(0xFFFACC15), Color(0xFF38BDF8), achievementLabel = "Tamat Cerita Bab 10 / Gacha"),
+
+        SkinDef("madara_default", CharacterId.MADARA, "Madara Asli", SkinRarity.COMMON, Color(0xFFB91C1C), Color(0xFF3B82F6), Color(0xFFC084FC), isDefault = true),
+        SkinDef("madara_edo", CharacterId.MADARA, "Madara Edo Tensei", SkinRarity.RARE, Color(0xFF475569), Color(0xFF9333EA), Color(0xFFC084FC), Color(0xFF60A5FA), unlockPriceCoins = 1200),
+        SkinDef("madara_rikudo", CharacterId.MADARA, "Madara Dewa Bulan", SkinRarity.ELITE, Color(0xFFFFFFFF), Color(0xFFFF2E63), Color(0xFFFACC15), Color(0xFF38BDF8), achievementLabel = "Menang Boss Rush / Gacha"),
+
+        SkinDef("kakashi_default", CharacterId.KAKASHI, "Kakashi Asli", SkinRarity.COMMON, Color(0xFF15803D), Color(0xFF38BDF8), Color(0xFFFF2E63), isDefault = true),
+        SkinDef("kakashi_anbu", CharacterId.KAKASHI, "Kakashi ANBU", SkinRarity.RARE, Color(0xFFE2E8F0), Color(0xFFEF4444), Color(0xFFFF2E63), Color(0xFF94A3B8), unlockPriceCoins = 1200),
+        SkinDef("kakashi_hokage", CharacterId.KAKASHI, "Kakashi Hokage VI", SkinRarity.ELITE, Color(0xFF00F5D4), Color(0xFFFFFFFF), Color(0xFFFF2E63), Color(0xFFFACC15), achievementLabel = "Menang 25x / Gacha"),
+
+        SkinDef("hashirama_default", CharacterId.HASHIRAMA, "Hashirama Asli", SkinRarity.COMMON, Color(0xFF991B1B), Color(0xFF16A34A), Color(0xFFFACC15), isDefault = true),
+        SkinDef("hashirama_emas", CharacterId.HASHIRAMA, "Hashirama Sage Emas", SkinRarity.RARE, Color(0xFFD97706), Color(0xFF15803D), Color(0xFFFDE047), Color(0xFF4ADE80), unlockPriceCoins = 1200),
+        SkinDef("hashirama_dewa", CharacterId.HASHIRAMA, "Hashirama Dewa Shinobi", SkinRarity.ELITE, Color(0xFF10B981), Color(0xFFFFC93C), Color(0xFFFFFFFF), Color(0xFF86EFAC), achievementLabel = "Juara Turnamen 3x / Gacha"),
+
         // === SECRET CHAR SKINS ===
         SkinDef("bayangan_eza_ungu", CharacterId.BAYANGAN_EZA, "Bayangan Ungu Gelap", SkinRarity.ELITE, Color(0xFF7C3AED), Color(0xFF09090B), Color(0xFFFF2E93), Color(0xFFA855F7), unlockPriceCoins = 1500),
         SkinDef("boss_emas", CharacterId.KEPALA_SEKOLAH_IBLIS, "Kepsek Neraka Emas", SkinRarity.ELITE, Color(0xFFFF9F1C), Color(0xFF7A0026), Color(0xFFFFFFFF), Color(0xFFFFEA00), unlockPriceCoins = 1500)
@@ -767,6 +962,12 @@ object GameData {
                 FusionInfo("DALCA (WAYANG GACHA)", "DALANG_CACA", "Gacha Wayang 50:50", Color(0xFFA855F7), Color(0xFFFACC15))
             pair == setOf(CharacterId.KIRA, CharacterId.INKA) ->
                 FusionInfo("KIRINKA (CERMIN TINTA)", "KIRA_INKA", "Bayangan Cermin Tinta", Color(0xFF94A3B8), Color(0xFF38BDF8))
+            pair == setOf(CharacterId.MADARA, CharacterId.HASHIRAMA) ->
+                FusionInfo("MADARAMA (BUDDHA JUUBI)", "MADARA_HASHIRAMA", "Susanoo Buddha", Color(0xFF3B82F6), Color(0xFF16A34A))
+            pair == setOf(CharacterId.OBITO, CharacterId.KAKASHI) ->
+                FusionInfo("OBIKASHI (DUAL KAMUI)", "OBITO_KAKASHI", "Raikiri Kamui Ganda", Color(0xFFEA580C), Color(0xFF38BDF8))
+            pair == setOf(CharacterId.MORVA, CharacterId.SERA) ->
+                FusionInfo("MOSERA (VONIS CAHAYA)", "MORVA_SERA", "Rantai Malaikat Maut", Color(0xFFEF4444), Color(0xFFFDE047))
             else -> {
                 val n1 = def1.name.take(3).uppercase()
                 val n2 = def2.name.takeLast(3).uppercase()

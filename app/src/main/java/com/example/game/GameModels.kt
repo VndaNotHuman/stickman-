@@ -108,6 +108,15 @@ enum class CharacterId(val displayName: String, val isMonster: Boolean = false, 
     PASIR("Pasir"),
     DALANG("Dalang"),
     CACA("Caca"),
+    // 8 New Characters (Total 30 regular playable heroes + 2 secrets!)
+    MORVA("Morva"),
+    JUSIN("Jusin"),
+    SERA("Sera"),
+    DAMAR("Damar"),
+    OBITO("Obito"),
+    MADARA("Madara"),
+    KAKASHI("Kakashi"),
+    HASHIRAMA("Hashirama"),
     // Secret Playable Characters (unlocked via defeating them or cheat!)
     BAYANGAN_EZA("Bayangan Eza", isMonster = false, isSecretPlayable = true),
     // Monsters & Boss
@@ -293,7 +302,14 @@ enum class ProjectileKind {
     SAND_BLAST,
     INK_SLASH,
     THREAD_SHOT,
-    CAPSULE
+    CAPSULE,
+    // 8 New Characters Projectiles
+    MIRROR_SHARD,
+    BAKUFU_FIRE,
+    GUDODAMA_ORB,
+    KAMUI_SHURIKEN,
+    WOOD_DRAGON_HEAD,
+    SEAL_CHAIN_PROJ
 }
 
 data class ArenaProjectile(
@@ -402,7 +418,8 @@ data class CloneEntity(
     val damage: Float = 15f,
     val summonCharId: CharacterId? = null,
     val summonMonsterId: String? = null,
-    val displayName: String = ""
+    val displayName: String = "",
+    val miniSusanooTimer: Float = 0f
 )
 
 data class InkWallEffect(
@@ -601,7 +618,65 @@ data class FighterState(
     val fusionPartnerSkinId: String = "",
     val fusionTimer: Float = 0f,
     val fusionName: String = "",
-    val fusionSpecialTag: String = "" // "NARUTO_SASUKE", "RAKA_SINTA", "NADIA_EZA", "DALANG_CACA", "KIRA_INKA", "AUTO"
+    val fusionSpecialTag: String = "", // "NARUTO_SASUKE", "RAKA_SINTA", "NADIA_EZA", "DALANG_CACA", "KIRA_INKA", "AUTO"
+    // === 8 New Characters Fields (Morva, Jusin, Sera, Damar, Obito, Madara, Kakashi, Hashirama) ===
+    // Shared shields & status
+    val genericShieldHp: Float = 0f,
+    val genericShieldMaxHp: Float = 0f,
+    val genericShieldTimer: Float = 0f,
+    val fearTimer: Float = 0f,
+    val sleepTimer: Float = 0f,
+    val banishTimer: Float = 0f, // Kakashi Kamui banish
+    val kamuiHideTimer: Float = 0f, // Obito passive Kamui vanish
+    val kamuiNextDmgBoost: Boolean = false,
+    // Morva
+    val morvaRevived: Boolean = false,
+    val morvaRevivingTimer: Float = 0f,
+    val morvaAngelCdPending: Boolean = false,
+    val morvaAngelDmgDealtPct: Float = 0f,
+    // Jusin
+    val karmaPassiveCd: Float = 0f,
+    val karmaMarkTimer: Float = 0f,
+    val karmaUltTimer: Float = 0f,
+    val karmaHealAcc: Float = 0f,
+    // Sera
+    val seraSealTimer: Float = 0f,
+    val graveLockTimer: Float = 0f,
+    val graveLockBySlot: Int = -1,
+    val seraChainTimer: Float = 0f,
+    val seraChainTickAcc: Float = 0f,
+    val seraChainBySlot: Int = -1,
+    val summonLockTimer: Float = 0f,
+    val seraShieldCd: Float = 0f,
+    // Damar
+    val kodamMode: Int = 0, // 0 = Rangga (Evil/Red), 1 = Sinta (Good/White)
+    val kodamEmpowered: Boolean = false,
+    val kodamSavedModeBeforeUlt: Int = 0,
+    val damarUltTimer: Float = 0f,
+    val damarUltStrikeAcc: Float = 0f,
+    // Obito
+    val obitoKamuiCharges: Int = 3,
+    val obitoLowHpKamuiUsed: Boolean = false,
+    val obitoZetsuCdPending: Boolean = false,
+    val shinjuUltTimer: Float = 0f,
+    val shinjuTickAcc: Float = 0f,
+    val shinjuHealedTotal: Float = 0f,
+    // Madara
+    val blueSusanooTimer: Float = 0f,
+    val juubiModeTimer: Float = 0f,
+    val juubiGudodamaAcc: Float = 0f,
+    val mugenMoonTimer: Float = 0f,
+    // Kakashi
+    val copiedSkillCharId: CharacterId? = null,
+    val copiedSkillSlot: Int = 0,
+    val copiedSkillName: String = "",
+    val kakashiUpgradeTimer: Float = 0f,
+    // Hashirama
+    val sageModeTimer: Float = 0f,
+    val buddhaHitsLeft: Int = 0,
+    val buddhaHitAcc: Float = 0f,
+    val passiveEnergyAcc: Float = 0f,
+    val passiveHealAcc: Float = 0f
 )
 
 data class MinionEntity(
@@ -942,6 +1017,9 @@ data class BattleSnapshot(
     val canFuseTeam1: Boolean = false,
     val fusionUsedTeam0: Boolean = false,
     val fusionUsedTeam1: Boolean = false,
+    val mugenMoonGlobalTimer: Float = 0f,
+    val shinjuBgGlobalTimer: Float = 0f,
+    val buddhaBgGlobalTimer: Float = 0f,
     val isPaused: Boolean = false,
     val matchResult: MatchResult? = null
 )

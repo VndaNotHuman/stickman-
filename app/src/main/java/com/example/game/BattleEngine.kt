@@ -184,6 +184,28 @@ class BattleEngine(
         }
     }
 
+    fun triggerKakashiCopy(slot: Int = 0) {
+        if (snapshot.roundPhase != RoundPhase.FIGHT) return
+        val fighters = arrayOf(snapshot.p1, snapshot.p2, snapshot.p3, snapshot.p4)
+        val clones = snapshot.clones.toMutableList()
+        val projectiles = snapshot.projectiles.toMutableList()
+        val beams = snapshot.beams.toMutableList()
+        val particles = snapshot.particles.toMutableList()
+        val texts = snapshot.floatingTexts.toMutableList()
+        val cast = NewEightHeroesKit.castKakashiCopiedSkill(
+            slot = slot, fighters = fighters, clones = clones, projectiles = projectiles,
+            beams = beams, particles = particles, texts = texts, nextId = { nextId++ }
+        )
+        if (cast) {
+            sfx?.playDash()
+            snapshot = snapshot.copy(
+                p1 = fighters[0]!!, p2 = fighters[1]!!, p3 = fighters[2], p4 = fighters[3],
+                clones = clones, projectiles = projectiles, beams = beams,
+                particles = particles, floatingTexts = texts, screenShake = 12f
+            )
+        }
+    }
+
     fun setTrainingBehavior(behavior: TrainingBehavior) {
         snapshot = snapshot.copy(trainingBehavior = behavior)
     }
@@ -646,6 +668,10 @@ class BattleEngine(
                 }
             }
         }
+        // Tick 8 new characters' passives, shields, revives, chains, Gudodama, Shinju, Buddha!
+        for (s in 0..3) {
+            NewEightHeroesKit.tickAllNewEffects(s, fighters, clones, particles, texts, beams, dt) { nextId++ }
+        }
         if (isDuoMode) {
             HeroKitExtensions.splitExpiredFusion(0, fighters, texts) { nextId++ }
             HeroKitExtensions.splitExpiredFusion(1, fighters, texts) { nextId++ }
@@ -759,6 +785,16 @@ class BattleEngine(
                 val dirToAlly = if (allyTarget != null && allyTarget.x >= f.x) 1f else -1f
                 inputs[s] = BattleInput(moveX = dirToAlly, punchPressed = Random.nextFloat() < 0.08f)
             }
+            // Fear (Damar Evil S2): run away from nearest enemy, cannot attack!
+            if (f.fearTimer > 0f && !f.isDead && f.bossPhase <= 1) {
+                val nearest = findNearestEnemySlot(s, fighters)?.let { fighters[it] }
+                val away = if (nearest != null && f.x < nearest.x) -1f else 1f
+                inputs[s] = BattleInput(moveX = away)
+            }
+            // Hard locks: sleep (Mugen Tsukuyomi), banish (Kakashi Kamui), kamuiHide (Obito passive), morvaReviving, Jusin meditating Ult!
+            if (f.sleepTimer > 0f || f.banishTimer > 0f || f.kamuiHideTimer > 0f || f.morvaRevivingTimer > 0f || f.karmaUltTimer > 0f) {
+                inputs[s] = BattleInput()
+            }
         }
         // AI Auto-Fusion in 2v2!
         if (isDuoMode) {
@@ -807,6 +843,18 @@ class BattleEngine(
                 else -> 0 to 0f
             }
             if (skillSlot > 0) {
+                // Kakashi Copy Ninja passive: notify enemy Kakashi whenever S1-S3 is used!
+                NewEightHeroesKit.notifyEnemySkillUsed(s, skillSlot, fighters, texts) { nextId++ }
+                val handledNew = NewEightHeroesKit.handleNewHeroSkill(
+                    slot = s, skillSlot = skillSlot, fighters = fighters,
+                    clones = clones, projectiles = projectiles, beams = beams,
+                    particles = particles, texts = texts, nextId = { nextId++ }
+                )
+                if (handledNew) {
+                    shake = max(shake, 10f)
+                    sfx?.playDash()
+                    continue
+                }
                 val allySlot = if (isDuoMode) when (s) { 0 -> 2; 2 -> 0; 1 -> 3; else -> 1 } else -1
                 val ally = if (allySlot in 0..3) fighters[allySlot] else null
                 val extRes = HeroKitExtensions.handleExtendedSkill(
@@ -896,6 +944,28 @@ class BattleEngine(
             val allySlot = if (isDuoMode) when (s) { 0 -> 2; 2 -> 0; 1 -> 3; else -> 1 } else -1
             val ally = if (allySlot in 0..3) fighters[allySlot] else null
             val def = GameData.getCharacter(f.characterId)
+            if (f.characterId in NewEightHeroesKit.NEW_EIGHT_SET) {
+                fighters[s] = f.copy(
+                    energy = 0f, action = FighterAction.ULTIMATE, actionTimer = 0f,
+                    actionDuration = 0.78f, ultCutsceneTimer = 1.25f, usedUltimateThisMatch = true,
+                    vx = 0f
+                )
+                NewEightHeroesKit.handleNewHeroUltimate(
+                    slot = s, fighters = fighters, clones = clones, projectiles = projectiles,
+                    beams = beams, particles = particles, texts = texts, nextId = { nextId++ }
+                )
+                sfx?.playElementUlt(def.element)
+                if (s == 0 && mode != GameMode.AI_VS_AI && mode != GameMode.DUO_AI_VS_AI) totalUltimatesByPlayer++
+                ultOverlayTimer = 1.25f
+                ultCasterSlot = s
+                ultCasterChar = f.characterId
+                ultCasterRarity = f.skinRarity
+                ultCasterColor = f.auraColor
+                ultTitle = def.ultimateName
+                shake = 22f
+                bannerText = def.ultimateName
+                break
+            }
             val extUlt = HeroKitExtensions.handleExtendedUltimate(
                 cStart = f.copy(
                     energy = 0f, action = FighterAction.ULTIMATE, actionTimer = 0f,
@@ -1140,7 +1210,10 @@ class BattleEngine(
             canFuseTeam0 = isDuoMode && !fusionUsedTeam0 && fighters[0]?.isDead == false && fighters[2]?.isDead == false && (fighters[0]?.energy ?: 0f) >= 100f && (fighters[2]?.energy ?: 0f) >= 100f,
             canFuseTeam1 = isDuoMode && !fusionUsedTeam1 && fighters[1]?.isDead == false && fighters[3]?.isDead == false && (fighters[1]?.energy ?: 0f) >= 100f && (fighters[3]?.energy ?: 0f) >= 100f,
             fusionUsedTeam0 = fusionUsedTeam0,
-            fusionUsedTeam1 = fusionUsedTeam1
+            fusionUsedTeam1 = fusionUsedTeam1,
+            mugenMoonGlobalTimer = fighters.maxOfOrNull { it?.mugenMoonTimer ?: 0f } ?: 0f,
+            shinjuBgGlobalTimer = fighters.maxOfOrNull { it?.shinjuUltTimer ?: 0f } ?: 0f,
+            buddhaBgGlobalTimer = fighters.maxOfOrNull { if ((it?.buddhaHitsLeft ?: 0) > 0) 1.5f else 0f } ?: 0f
         )
     }
 
@@ -1150,8 +1223,9 @@ class BattleEngine(
         var bestDist = Float.MAX_VALUE
         for (i in 0..3) {
             val other = fighters[i] ?: continue
-            if (other.isDead || other.team == me.team) continue
-            val d = abs(other.x - me.x)
+            if (other.isDead || other.team == me.team || NewEightHeroesKit.isUntargetable(other)) continue
+            // Deprioritize meditating Jusin if another teammate is alive!
+            val d = abs(other.x - me.x) + if (other.characterId == CharacterId.JUSIN && other.karmaUltTimer > 0f) 9000f else 0f
             if (d < bestDist) { bestDist = d; bestSlot = i }
         }
         return bestSlot
@@ -1375,18 +1449,23 @@ class BattleEngine(
             val cl = clIter.next(); val life = cl.life - dt
             if (life <= 0f || cl.hp <= 0f) clIter.remove() else {
                 val targetSlot = fighters.indices.filter { s ->
-                    val f = fighters[s]; f != null && !f.isDead && f.team != cl.ownerTeam
+                    val f = fighters[s]; f != null && !f.isDead && f.team != cl.ownerTeam && !NewEightHeroesKit.isUntargetable(f)
                 }.minByOrNull { s -> abs((fighters[s]?.x ?: 0f) - cl.x) }
                 val tgt = targetSlot?.let { fighters[it] }
-                val isPersistent = cl.kind == "CACA_SUMMON" || cl.kind == "KIRA_MIRROR" || cl.kind == "INK_WOLF" || (cl.isNaruto && cl.maxLife > 3f)
+                val ownerDead = fighters.getOrNull(cl.ownerSlot)?.isDead == true
+                if (ownerDead && cl.kind in NewEightHeroesKit.SUMMON_KINDS) { clIter.remove(); continue }
+                val isPersistent = cl.kind == "CACA_SUMMON" || cl.kind == "KIRA_MIRROR" || cl.kind == "INK_WOLF" ||
+                    cl.kind == "MORVA_ANGEL" || cl.kind == "ZETSU_PUTIH" || cl.kind == "MADARA_CLONE" ||
+                    cl.kind == "WOOD_GOLEM" || (cl.isNaruto && cl.maxLife > 3f)
                 val nextVx = if (isPersistent && tgt != null) {
                     val d = tgt.x - cl.x
-                    if (abs(d) > 46f) (if (d >= 0) 1f else -1f) * 210f else 0f
+                    if (abs(d) > 46f) (if (d >= 0) 1f else -1f) * (if (cl.kind == "MORVA_ANGEL") 245f else 210f) else 0f
                 } else cl.vx
                 val nextFacing = if (tgt != null) (if (tgt.x >= cl.x) 1 else -1) else cl.facing
                 val nx = (cl.x + nextVx * dt).coerceIn(worldMinX, worldMaxX)
-                val ny = max(0f, cl.y + cl.vy * dt)
+                val ny = if (cl.kind == "MORVA_ANGEL") 72f + sin((life * 5f + cl.id).toDouble()).toFloat() * 14f else max(0f, cl.y + cl.vy * dt)
                 var atkCd = max(0f, cl.attackCooldown - dt)
+                var skCd = max(0f, cl.skillCooldown - dt)
                 var hitApplied = cl.hitApplied
                 val ctrlTimer = max(0f, cl.controlledTimer - dt)
                 val canAttack = if (isPersistent) atkCd <= 0f else !hitApplied
@@ -1394,20 +1473,62 @@ class BattleEngine(
                     val casterMult = fighters.getOrNull(cl.ownerSlot)?.damageBonusMult ?: 1f
                     for (s in 0..3) {
                         val t = fighters[s] ?: continue
-                        if (t.isDead || t.team == cl.ownerTeam) continue
-                        if (abs(nx - t.x) < 62f && abs(ny - t.y) < 78f) {
+                        if (t.isDead || t.team == cl.ownerTeam || NewEightHeroesKit.isUntargetable(t)) continue
+                        if (abs(nx - t.x) < 68f && (cl.kind == "MORVA_ANGEL" || abs(ny - t.y) < 78f)) {
+                            // Hashirama Wood Golem shields Hashirama from enemy summons!
+                            val golemIdx = if (t.characterId == CharacterId.HASHIRAMA && cl.kind != "WOOD_GOLEM") {
+                                clones.indexOfFirst { it.ownerSlot == s && it.kind == "WOOD_GOLEM" && abs(it.x - t.x) < 120f }
+                            } else -1
+                            if (golemIdx >= 0 && cl.kind != "MORVA_ANGEL") {
+                                val g = clones[golemIdx]
+                                clones[golemIdx] = g.copy(hp = g.hp - cl.damage, hitFlashTimer = 0.14f)
+                                atkCd = 1.05f
+                                break
+                            }
                             hitApplied = true
-                            atkCd = if (isPersistent) 1.05f else 99f
-                            val dmg = cl.damage * casterMult
-                            val tag = if (cl.displayName.isNotEmpty()) "${cl.displayName.uppercase()} -${dmg.toInt()}" else "BUNSHIN -${dmg.toInt()}"
-                            fighters[s] = applyDamage(t, dmg, nextFacing, false, particles, texts, tag, customColor = cl.color)
-                            fighters.getOrNull(cl.ownerSlot)?.let { fighters[cl.ownerSlot] = addComboAndDamage(it, dmg.toInt(), texts) }
+                            atkCd = if (isPersistent) (if (cl.kind == "MORVA_ANGEL") 0.85f else 1.05f) else 99f
+                            when (cl.kind) {
+                                "MORVA_ANGEL" -> {
+                                    val owner = fighters.getOrNull(cl.ownerSlot)
+                                    if (owner != null && owner.morvaAngelDmgDealtPct < 18f) {
+                                        fighters[cl.ownerSlot] = owner.copy(morvaAngelDmgDealtPct = owner.morvaAngelDmgDealtPct + 2f)
+                                        val pctDmg = t.maxHp * 0.02f
+                                        NewEightHeroesKit.applySmartDamage(cl.ownerSlot, s, fighters, pctDmg, isPercentDamage = true, showPercentLabel = true, pctLabelValue = 2, texts = texts, particles = particles, nextId = { nextId++ })
+                                    }
+                                }
+                                "ZETSU_PUTIH" -> {
+                                    if (skCd <= 0f) {
+                                        skCd = 6.0f
+                                        fighters[s] = HeroKitExtensions.applySlowSafe(t, 3.0f)
+                                        clIter.set(cl.copy(hp = (cl.hp + 70f).coerceAtMost(cl.maxHp), skillCooldown = skCd, attackCooldown = atkCd))
+                                        fighters.getOrNull(cl.ownerSlot)?.let { fighters[cl.ownerSlot] = NewEightHeroesKit.healSafe(it, 70f) }
+                                        texts.add(FloatingText(nextId++, "ZETSU TEMPEL +70 HP", t.x, 152f, Color(0xFF4ADE80), 0.9f))
+                                    } else {
+                                        val drained = min(t.energy, 15f)
+                                        fighters[s] = t.copy(energy = (t.energy - drained).coerceAtLeast(0f))
+                                        fighters.getOrNull(cl.ownerSlot)?.let { fighters[cl.ownerSlot] = NewEightHeroesKit.addEnergySafe(it, drained) }
+                                        NewEightHeroesKit.applySmartDamage(cl.ownerSlot, s, fighters, 80f, texts = texts, particles = particles, nextId = { nextId++ })
+                                    }
+                                }
+                                "JUSIN_CLONE" -> {
+                                    NewEightHeroesKit.applySmartDamage(cl.ownerSlot, s, fighters, cl.damage, texts = texts, particles = particles, nextId = { nextId++ })
+                                    clIter.remove()
+                                    break
+                                }
+                                else -> {
+                                    val dmg = cl.damage * casterMult
+                                    NewEightHeroesKit.applySmartDamage(cl.ownerSlot, s, fighters, dmg, texts = texts, particles = particles, nextId = { nextId++ })
+                                    fighters.getOrNull(cl.ownerSlot)?.let { fighters[cl.ownerSlot] = addComboAndDamage(it, dmg.toInt(), texts) }
+                                }
+                            }
                             slashes.add(SlashEffect(t.x, t.y + 56f, nextFacing, cl.color, false, false, 0.2f, 0.2f, scale = 0.85f))
                             sfx?.playPunch(); break
                         }
                     }
                 }
-                clIter.set(cl.copy(x = nx, y = ny, vx = nextVx, facing = nextFacing, life = life, attackCooldown = atkCd, hitApplied = hitApplied, controlledTimer = ctrlTimer, hitFlashTimer = max(0f, cl.hitFlashTimer - dt)))
+                if (cl.kind != "JUSIN_CLONE" || !hitApplied) {
+                    clIter.set(cl.copy(x = nx, y = ny, vx = nextVx, facing = nextFacing, life = life, attackCooldown = atkCd, skillCooldown = skCd, hitApplied = hitApplied, controlledTimer = ctrlTimer, miniSusanooTimer = max(0f, cl.miniSusanooTimer - dt), hitFlashTimer = max(0f, cl.hitFlashTimer - dt)))
+                }
             }
         }
         val prIter = projectiles.listIterator()
@@ -2167,7 +2288,11 @@ class BattleEngine(
             val ezaBonus = if ((attacker.characterId == CharacterId.EZA || attacker.characterId == CharacterId.BAYANGAN_EZA) && (defender.stunTimer > 0f || attacker.ezaBuffTimer > 0f)) 1.30f else 1.0f
             val sealBonus = if (attacker.sealTimer > 0f) 1.30f else 1.0f
             val bossPhase3Bonus = if (attacker.bossPhase == 3) 1.30f else 1.0f
-            var dmg = baseDmg * atkDef.damageMultiplier * attacker.damageBonusMult * comboBonus * ezaBonus * sealBonus * bossPhase3Bonus
+            val madaraSusanooBasicBonus = if (attacker.blueSusanooTimer > 0f) 1.40f else 1.0f
+            val juubiBonus = if (attacker.juubiModeTimer > 0f) 1.40f else 1.0f
+            val sageBonus = if (attacker.sageModeTimer > 0f) 1.30f else 1.0f
+            val morvaBonus = if (attacker.morvaRevived && attacker.characterId == CharacterId.MORVA) 1.30f else 1.0f
+            var dmg = baseDmg * atkDef.damageMultiplier * attacker.damageBonusMult * comboBonus * ezaBonus * sealBonus * bossPhase3Bonus * madaraSusanooBasicBonus * juubiBonus * sageBonus * morvaBonus
 
             val blocked = newDefender.isBlocking
             if (blocked) { dmg *= GameData.getCharacter(newDefender.characterId).blockDamageFactor; sfx?.playBlock() }
@@ -2206,17 +2331,35 @@ class BattleEngine(
             texts.add(FloatingText(nextId++, "PASIR!", defender.x, defender.y + 124f, Color(0xFFFDE047), 0.9f))
             return defender
         }
+        // Untargetable states (Kamui vanish, Banish, Morva reviving) take 0 damage!
+        if (NewEightHeroesKit.isUntargetable(defender)) return defender
         var adjDmg = dmg.coerceAtMost(maxCap)
         if (defender.armorTimer > 0f) adjDmg *= 0.5f
         if (defender.kuramaModeTimer > 0f) adjDmg *= 0.85f
         if (defender.susanooTimer > 0f) adjDmg *= 0.75f
+        if (defender.blueSusanooTimer > 0f) adjDmg *= 0.60f
+        if (defender.morvaRevived && defender.characterId == CharacterId.MORVA) adjDmg *= 1.25f
+        if (defender.characterId == CharacterId.DAMAR && defender.kodamMode == 0 && defender.damarUltTimer <= 0f) adjDmg *= 1.10f
         if (defender.characterId == CharacterId.BESI && !isUltimate) adjDmg *= 1.10f
+
+        // Jusin Ulti Cermin Karma: blocks damage completely!
+        if (defender.characterId == CharacterId.JUSIN && defender.karmaUltTimer > 0f) {
+            texts.add(FloatingText(nextId++, "PANTUL!", defender.x, defender.y + 126f, Color(0xFF38BDF8), 1.15f))
+            return defender
+        }
 
         // Dalang mind-control break if taking >= 150 dmg
         val nextDalangDmg = if (defender.dalangControllingTimer > 0f) defender.dalangControlDmgTaken + adjDmg else 0f
         val brokeControl = defender.dalangControllingTimer > 0f && nextDalangDmg >= 150f
 
-        // Bimo 200 HP brown shield absorbs damage before HP!
+        // Generic Shield (Jusin/Sera/Damar/Obito) & Bimo 200 HP brown shield absorb damage before HP!
+        var genShieldLeft = defender.genericShieldHp
+        if (genShieldLeft > 0f) {
+            val absorbed = min(genShieldLeft, adjDmg)
+            genShieldLeft -= absorbed
+            adjDmg -= absorbed
+            if (absorbed > 0f) texts.add(FloatingText(nextId++, "PERISAI -${absorbed.toInt()}", defender.x, defender.y + 104f, Color(0xFF38BDF8), 0.9f))
+        }
         var shieldLeft = defender.bimoShieldHp
         if (shieldLeft > 0f) {
             val absorbed = min(shieldLeft, adjDmg)
@@ -2225,8 +2368,28 @@ class BattleEngine(
             if (absorbed > 0f) texts.add(FloatingText(nextId++, "PERISAI -${absorbed.toInt()}", defender.x, defender.y + 104f, Color(0xFFB45309), 0.9f))
         }
 
-        val nextHp = (defender.hp - adjDmg).coerceAtLeast(0f)
-        val noKnock = defender.rootTimer > 0f || defender.armorTimer > 0f || defender.freezeTimer > 0f
+        var nextHp = (defender.hp - adjDmg).coerceAtLeast(0f)
+        var nextRevived = defender.morvaRevived
+        var nextReviving = defender.morvaRevivingTimer
+        var obitoCharges = defender.obitoKamuiCharges
+        var obitoLowUsed = defender.obitoLowHpKamuiUsed
+        var kamuiHide = defender.kamuiHideTimer
+        // Obito Kamui Escape on lethal or HP < 50!
+        if (defender.characterId == CharacterId.OBITO && obitoCharges > 0 && !NewEightHeroesKit.isAntiKamuiLocked(defender)) {
+            if (nextHp <= 0f) {
+                obitoCharges--; kamuiHide = 1.5f; nextHp = defender.hp
+                texts.add(FloatingText(nextId++, "KAMUI KABUR! ($obitoCharges/3)", defender.x, 168f, Color(0xFFEA580C), 1.25f))
+            } else if (nextHp < 50f && !obitoLowUsed) {
+                obitoCharges--; obitoLowUsed = true; kamuiHide = 1.5f; nextHp = 300f.coerceAtMost(defender.maxHp)
+                texts.add(FloatingText(nextId++, "KAMUI +300 HP!", defender.x, 168f, Color(0xFFEA580C), 1.25f))
+            }
+        }
+        // Morva 1st death revive!
+        if (nextHp <= 0f && defender.characterId == CharacterId.MORVA && !nextRevived && !defender.isFusion && !defender.isCacaSummon && !NewEightHeroesKit.isAntiReviveLocked(defender)) {
+            nextHp = 1f; nextRevived = true; nextReviving = 1.5f
+            texts.add(FloatingText(nextId++, "BANGKIT DARI KUBUR!", defender.x, 178f, Color(0xFFEF4444), 1.3f))
+        }
+        val noKnock = defender.rootTimer > 0f || defender.armorTimer > 0f || defender.freezeTimer > 0f || defender.sageModeTimer > 0f || defender.juubiModeTimer > 0f
         val kbVx = if (noKnock) 0f else if (blocked) knockDir * 90f else if (isHeavy) knockDir * 290f else knockDir * 130f
         val kbVy = if (!blocked && isHeavy && !noKnock) 200f else defender.vy
         val hitstun = if (defender.armorTimer > 0f) 0f else if (blocked) 0.10f else 0.20f
@@ -2234,17 +2397,29 @@ class BattleEngine(
         val textCol = when { blocked -> SintaCyan; isUltimate -> HpRed; adjDmg >= 100f -> GoldCoin; customColor != null -> customColor; else -> Color.White }
         texts.add(FloatingText(nextId++, label, defender.x + (Random.nextFloat() - 0.5f) * 24f, defender.y + 120f, textCol, if (isUltimate) 1.45f else if (adjDmg >= 100f) 1.25f else 1.0f, 0.85f, 0.85f))
         if (!blocked) spawnBurst(particles, defender.x, defender.y + 58f, Color.White, 6)
-        return defender.copy(
-            hp = nextHp, bimoShieldHp = shieldLeft,
-            energy = (defender.energy + 5f * defender.energyGainMult).coerceAtMost(100f),
+        val energyAdd = if (NewEightHeroesKit.isEnergyGainSealed(defender)) 0f else 5f * defender.energyGainMult
+        var resDef = defender.copy(
+            hp = nextHp, bimoShieldHp = shieldLeft, genericShieldHp = genShieldLeft,
+            energy = (defender.energy + energyAdd).coerceAtMost(100f),
             vx = kbVx, vy = kbVy,
             hitstunTimer = max(defender.hitstunTimer, hitstun),
             hitWobbleTimer = if (blocked) 0.08f else 0.22f,
             hitFlashTimer = 0.15f,
             comboCount = if (!blocked && defender.armorTimer <= 0f) 0 else defender.comboCount,
             dalangControlDmgTaken = if (brokeControl) 0f else nextDalangDmg,
-            dalangControllingTimer = if (brokeControl) 0f else defender.dalangControllingTimer
+            dalangControllingTimer = if (brokeControl) 0f else defender.dalangControllingTimer,
+            morvaRevived = nextRevived, morvaRevivingTimer = nextReviving,
+            obitoKamuiCharges = obitoCharges, obitoLowHpKamuiUsed = obitoLowUsed, kamuiHideTimer = kamuiHide
         )
+        // Jusin Passive heal on >80 dmg
+        if (resDef.characterId == CharacterId.JUSIN && resDef.karmaUltTimer <= 0f && resDef.karmaPassiveCd <= 0f && adjDmg > 80f && nextHp > 0f) {
+            resDef = NewEightHeroesKit.healSafe(resDef, adjDmg * 0.5f).copy(karmaPassiveCd = 4.0f)
+        }
+        // Sera Passive 120 shield on >150 dmg
+        if (resDef.characterId == CharacterId.SERA && resDef.seraShieldCd <= 0f && adjDmg > 150f && nextHp > 0f) {
+            resDef = NewEightHeroesKit.addGenericShield(resDef, 120f, 5.0f).copy(seraShieldCd = 5.0f)
+        }
+        return resDef
     }
 
     private fun applyItemEffect(
@@ -2316,6 +2491,24 @@ class BattleEngine(
             return AiResult(aiInputs[slot].copy(punchPressed = false, kickPressed = false, jumpPressed = false, skill1Pressed = false, skill2Pressed = false, skill3Pressed = false, ultimatePressed = false, dashDir = 0), newBot)
         }
         aiThinkTimers[slot] = diff.thinkInterval
+
+        // Smart AI vs Jusin Ulti Cermin Karma: stop attacking Jusin!
+        if (target.characterId == CharacterId.JUSIN && target.karmaUltTimer > 0f) {
+            val away = if (bot.x < target.x) -0.6f else 0.6f
+            return AiResult(BattleInput(moveX = away, blockHeld = true), newBot)
+        }
+        // Smart AI for Damar: switch to Good when low HP, Evil when healthy!
+        if (bot.characterId == CharacterId.DAMAR && bot.damarUltTimer <= 0f && bot.skill3Cooldown <= 0f) {
+            val hr = bot.hp / bot.maxHp.coerceAtLeast(1f)
+            if ((hr < 0.45f && bot.kodamMode == 0) || (hr > 0.72f && bot.kodamMode == 1)) {
+                aiInputs[slot] = BattleInput(skill3Pressed = true)
+                return AiResult(aiInputs[slot], newBot)
+            }
+        }
+        // Smart AI for Kakashi: cast copied skill before it gets overwritten!
+        if (bot.characterId == CharacterId.KAKASHI && bot.copiedSkillCharId != null && Random.nextFloat() < 0.35f) {
+            triggerKakashiCopy(slot)
+        }
 
         if (bot.energy >= 100f) { aiInputs[slot] = BattleInput(ultimatePressed = true); return AiResult(aiInputs[slot], newBot) }
 

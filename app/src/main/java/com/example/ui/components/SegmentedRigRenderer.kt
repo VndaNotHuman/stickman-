@@ -75,6 +75,14 @@ fun DrawScope.drawSegmentedFighter(
         CharacterId.PASIR -> 1.00f
         CharacterId.DALANG -> 0.99f
         CharacterId.CACA -> 0.92f
+        CharacterId.MORVA -> 1.00f
+        CharacterId.JUSIN -> 1.02f
+        CharacterId.SERA -> 0.98f
+        CharacterId.DAMAR -> 1.00f
+        CharacterId.OBITO -> 1.03f
+        CharacterId.MADARA -> 1.06f
+        CharacterId.KAKASHI -> 1.02f
+        CharacterId.HASHIRAMA -> 1.05f
         CharacterId.KECOA_RAKSASA -> 0.72f
         CharacterId.TIKUS_GOT -> 0.80f
         CharacterId.GOLEM_BATU -> 1.34f
@@ -86,10 +94,22 @@ fun DrawScope.drawSegmentedFighter(
     val isElite = f.skinRarity == SkinRarity.ELITE && !f.characterId.isMonster
     val isEpic = f.skinRarity == SkinRarity.EPIC && !f.characterId.isMonster
     val isRare = f.skinRarity == SkinRarity.RARE && !f.characterId.isMonster
-    val hoverOffset = if (isElite && f.action != FighterAction.FALL && !f.isKneeling) {
-        (13f + sin(animTime * 5.2f + f.slot) * 4.5f) * u
-    } else 0f
+    val hoverOffset = when {
+        f.characterId == CharacterId.JUSIN && f.karmaUltTimer > 0f -> (22f + sin(animTime * 4f) * 5f) * u
+        f.characterId == CharacterId.JUSIN -> (8f + sin(animTime * 3.5f + f.slot) * 3.5f) * u
+        f.characterId == CharacterId.MADARA && f.juubiModeTimer > 0f -> (18f + sin(animTime * 4.5f) * 4f) * u
+        isElite && f.action != FighterAction.FALL && !f.isKneeling -> (13f + sin(animTime * 5.2f + f.slot) * 4.5f) * u
+        else -> 0f
+    }
     val drawFeetY = feetY - hoverOffset
+    // Untargetable states: Kamui vanish / Banish!
+    if (f.banishTimer > 0f || f.kamuiHideTimer > 0f) {
+        val swirlR = (28f + sin(animTime * 18f) * 6f) * u
+        val sc = Offset(cx, drawFeetY - 46f * u)
+        drawCircle(Color(0xFF0F172A).copy(alpha = 0.65f), radius = swirlR, center = sc)
+        drawCircle(if (f.kamuiHideTimer > 0f) Color(0xFFEA580C) else Color(0xFF38BDF8), radius = swirlR, center = sc, style = Stroke(width = 3.5f * u))
+        return
+    }
 
     // Strong grounded contact shadow beneath feet
     val shadowScale = (1f - ((f.y + hoverOffset / scaleY.coerceAtLeast(0.5f)) / 300f)).coerceIn(0.32f, 1f)
@@ -211,6 +231,76 @@ fun DrawScope.drawSegmentedFighter(
         val partnerColor = GameData.getCharacter(f.fusionPartnerChar).glowColor
         drawCircle(partnerColor.copy(alpha = 0.65f), radius = 66f * u * auraPulse, center = Offset(cx, drawFeetY - 52f * u), style = Stroke(width = 5f * u))
         drawCircle(f.auraColor.copy(alpha = 0.55f), radius = 74f * u, center = Offset(cx, drawFeetY - 52f * u), style = Stroke(width = 3f * u))
+    }
+    // Madara BLUE Susanoo giant ribcage + aura!
+    if (f.blueSusanooTimer > 0f) {
+        for (r in -1..2) {
+            val ry = drawFeetY - (40f + r * 16f) * u
+            drawArc(Color(0xFF3B82F6).copy(alpha = 0.85f), 185f, 170f, false, Offset(cx - 56f * u, ry - 22f * u), Size(112f * u, 44f * u), style = Stroke(width = 8f * u, cap = StrokeCap.Round))
+        }
+    }
+    // Madara Juubi floating black Gudodama orbs!
+    if (f.juubiModeTimer > 0f) {
+        drawCircle(Color.White.copy(alpha = 0.35f), radius = 64f * u * auraPulse, center = Offset(cx, drawFeetY - 54f * u))
+        for (i in 0..5) {
+            val ang = animTime * 2.4f + i * (2f * PI.toFloat() / 6f)
+            drawCircle(Color(0xFF09090B), radius = 7.5f * u, center = Offset(cx + cos(ang) * 48f * u, drawFeetY - 58f * u + sin(ang) * 32f * u))
+        }
+    }
+    // Damar twin kodams floating behind shoulders!
+    if (f.characterId == CharacterId.DAMAR) {
+        val evilActive = f.kodamMode == 0 || f.damarUltTimer > 0f
+        val goodActive = f.kodamMode == 1 || f.damarUltTimer > 0f
+        if (f.damarUltTimer > 0f) {
+            // Giant merged half-red half-white demon behind Damar!
+            drawArc(Color(0xFFEF4444).copy(alpha = 0.72f), 90f, 180f, true, Offset(cx - 52f * u, drawFeetY - 126f * u), Size(104f * u, 88f * u))
+            drawArc(Color(0xFFF8FAFC).copy(alpha = 0.72f), 270f, 180f, true, Offset(cx - 52f * u, drawFeetY - 126f * u), Size(104f * u, 88f * u))
+        } else {
+            val rEvil = if (evilActive) 18f * u else 10f * u
+            val rGood = if (goodActive) 18f * u else 10f * u
+            val bob = sin(animTime * 4.5f) * 4f * u
+            drawCircle(Color(0xFFEF4444).copy(alpha = 0.88f), radius = rEvil, center = Offset(cx - 32f * u, drawFeetY - 78f * u + bob))
+            drawCircle(Color(0xFFF8FAFC).copy(alpha = 0.88f), radius = rGood, center = Offset(cx + 32f * u, drawFeetY - 78f * u - bob))
+        }
+    }
+    // Jusin cracked floating mirror behind + Cermin Karma golden barrier!
+    if (f.characterId == CharacterId.JUSIN) {
+        val mc = Offset(cx - f.facing * 26f * u, drawFeetY - 62f * u)
+        drawOval(Color(0xFFE2E8F0).copy(alpha = 0.45f), Offset(mc.x - 16f * u, mc.y - 26f * u), Size(32f * u, 52f * u))
+        drawOval(Color(0xFF38BDF8), Offset(mc.x - 16f * u, mc.y - 26f * u), Size(32f * u, 52f * u), style = Stroke(width = 2.6f * u))
+        if (f.karmaUltTimer > 0f) {
+            drawCircle(Color(0xFF38BDF8).copy(alpha = 0.25f), radius = 64f * u * auraPulse, center = Offset(cx, drawFeetY - 52f * u))
+            drawCircle(Color.White, radius = 64f * u * auraPulse, center = Offset(cx, drawFeetY - 52f * u), style = Stroke(width = 4.5f * u))
+        }
+    }
+    // Generic Shield bubble (Jusin/Sera/Damar/Obito)
+    if (f.genericShieldHp > 0f) {
+        drawCircle(Color(0xFF7DD3FC).copy(alpha = 0.18f), radius = 56f * u, center = Offset(cx, drawFeetY - 50f * u))
+        drawCircle(Color(0xFFE0F2FE).copy(alpha = 0.85f), radius = 56f * u, center = Offset(cx, drawFeetY - 50f * u), style = Stroke(width = 3.5f * u))
+    }
+    // Sera golden gate halo behind
+    if (f.characterId == CharacterId.SERA) {
+        drawArc(GoldCoin.copy(alpha = 0.65f), 180f, 180f, false, Offset(cx - 44f * u, drawFeetY - 122f * u), Size(88f * u, 88f * u), style = Stroke(width = 6f * u))
+    }
+    // Hashirama Sage Mode green-gold aura
+    if (f.sageModeTimer > 0f) {
+        drawCircle(Color(0xFF4ADE80).copy(alpha = 0.25f), radius = 68f * u * auraPulse, center = Offset(cx, drawFeetY - 54f * u))
+        drawCircle(Color(0xFFD97706), radius = 60f * u, center = Offset(cx, drawFeetY - 54f * u), style = Stroke(width = 4f * u))
+    }
+    // Status markers above head!
+    val markY = drawFeetY - 126f * u
+    if (f.karmaMarkTimer > 0f) {
+        drawCircle(Color(0xFF38BDF8), radius = 8f * u, center = Offset(cx, markY), style = Stroke(width = 2.5f * u))
+    }
+    if (f.graveLockTimer > 0f || f.seraChainTimer > 0f) {
+        drawRect(GoldCoin, Offset(cx - 6f * u, markY - 8f * u), Size(12f * u, 14f * u), style = Stroke(width = 2.5f * u))
+    }
+    if (f.summonLockTimer > 0f) {
+        drawLine(Color(0xFFEF4444), Offset(cx + 12f * u, markY - 6f * u), Offset(cx + 24f * u, markY + 6f * u), strokeWidth = 3f * u)
+        drawLine(Color(0xFFEF4444), Offset(cx + 24f * u, markY - 6f * u), Offset(cx + 12f * u, markY + 6f * u), strokeWidth = 3f * u)
+    }
+    if (f.morvaRevivingTimer > 0f) {
+        drawRect(Color(0xFF334155), Offset(cx - 32f * u, drawFeetY - 16f * u), Size(64f * u, 20f * u))
     }
 
     // Hexagonal Light Shield bubble (Fajar S2)
@@ -871,6 +961,35 @@ private fun DrawScope.drawHumanSegmentedRig(
                 drawRoundRect(Color(0xFF0284C7), Offset(head.x - dir * 34f * u, head.y + 18f * u), Size(18f * u, 26f * u), CornerRadius(6f, 6f))
                 drawCircle(Color(0xFFFACC15), radius = 4.5f * u, center = Offset(head.x - dir * 25f * u, head.y + 27f * u))
             }
+            CharacterId.MORVA -> {
+                // Dark hood + tattered long hair
+                drawArc(Color(0xFF09090B), 180f, 180f, true, Offset(head.x - 16f * u, head.y - 16f * u), Size(32f * u, 26f * u))
+                drawLine(Color(0xFFEF4444).copy(alpha = 0.7f), Offset(head.x - dir * 12f * u, head.y + 8f * u), Offset(head.x - dir * 26f * u, head.y + 42f * u), strokeWidth = 6f * u)
+            }
+            CharacterId.JUSIN -> {
+                // Blindfold band
+                drawRect(Color(0xFF475569), Offset(head.x - 13f * u, head.y - 4f * u), Size(26f * u, 6f * u))
+            }
+            CharacterId.SERA -> {
+                drawArc(GoldCoin, 180f, 180f, false, Offset(head.x - 15f * u, head.y - 22f * u), Size(30f * u, 14f * u), style = Stroke(width = 2.6f * u))
+            }
+            CharacterId.OBITO -> {
+                // Full orange swirl mask!
+                drawCircle(Color(0xFFEA580C), radius = 14f * u, center = head)
+                drawCircle(Color(0xFF111827), radius = 9f * u, center = head, style = Stroke(width = 2f * u))
+            }
+            CharacterId.MADARA -> {
+                val hairCol = if (f.juubiModeTimer > 0f) Color(0xFFF8FAFC) else Color(0xFF09090B)
+                drawPath(Path().apply { moveTo(head.x - 18f * u, head.y + 12f * u); lineTo(head.x - dir * 28f * u, head.y - 10f * u); lineTo(head.x, head.y - 24f * u); lineTo(head.x + dir * 14f * u, head.y - 14f * u); close() }, hairCol)
+            }
+            CharacterId.KAKASHI -> {
+                drawPath(Path().apply { moveTo(head.x - 12f * u, head.y - 8f * u); lineTo(head.x - dir * 10f * u, head.y - 26f * u); lineTo(head.x + dir * 14f * u, head.y - 20f * u); lineTo(head.x + 12f * u, head.y - 6f * u); close() }, Color(0xFFE2E8F0))
+                drawRect(Color(0xFF1E293B), Offset(head.x - 12f * u, head.y + 2f * u), Size(24f * u, 10f * u))
+            }
+            CharacterId.HASHIRAMA -> {
+                drawRect(Color(0xFF09090B), Offset(head.x - 14f * u, head.y - 6f * u), Size(5f * u, 28f * u))
+                drawRect(Color(0xFF991B1B), Offset(head.x - 13f * u, head.y - 12f * u), Size(26f * u, 5f * u))
+            }
             else -> Unit
         }
 
@@ -1036,6 +1155,31 @@ private fun DrawScope.drawFighterWeapon(
             val cp = Offset(frontHand.x + dir * 6f * u, frontHand.y)
             drawCircle(Color(0xFFFACC15), radius = 8f * u, center = cp)
             drawArc(Color(0xFF38BDF8), 180f, 180f, true, Offset(cp.x - 8f * u, cp.y - 8f * u), Size(16f * u, 16f * u))
+        }
+        CharacterId.MORVA -> {
+            // Small dark scythe w/ crimson blade!
+            drawLine(Color(0xFF475569), Offset(frontHand.x, frontHand.y + 18f * u), Offset(frontHand.x + dir * 18f * u, frontHand.y - 22f * u), strokeWidth = 4f * u)
+            drawArc(Color(0xFFEF4444), 190f, 120f, false, Offset(frontHand.x + dir * 4f * u - 14f * u, frontHand.y - 30f * u), Size(32f * u, 24f * u), style = Stroke(width = 5f * u, cap = StrokeCap.Round))
+        }
+        CharacterId.SERA -> {
+            // Glowing soul lantern!
+            val lp = Offset(frontHand.x + dir * 10f * u, frontHand.y + 6f * u)
+            drawCircle(Color(0xFFFDE047), radius = 9f * u, center = lp)
+            drawCircle(Color.White, radius = 4.5f * u, center = lp)
+        }
+        CharacterId.MADARA -> {
+            // Large Gunbai war fan or Rikudo black staff in Juubi mode!
+            if (f.juubiModeTimer > 0f) {
+                drawLine(Color(0xFF09090B), Offset(frontHand.x - dir * 16f * u, frontHand.y + 26f * u), Offset(frontHand.x + dir * 24f * u, frontHand.y - 30f * u), strokeWidth = 4.5f * u)
+            } else {
+                drawOval(Color(0xFFF8FAFC), Offset(frontHand.x + dir * 4f * u - 12f * u, frontHand.y - 26f * u), Size(24f * u, 30f * u))
+                drawOval(Color(0xFFB91C1C), Offset(frontHand.x + dir * 4f * u - 12f * u, frontHand.y - 26f * u), Size(24f * u, 30f * u), style = Stroke(width = 2.5f * u))
+            }
+        }
+        CharacterId.KAKASHI -> {
+            // Blue crackling Raikiri orb on hand!
+            drawCircle(Color(0xFF38BDF8).copy(alpha = 0.72f), radius = 10f * u, center = frontHand)
+            drawCircle(Color.White, radius = 5f * u, center = frontHand)
         }
         else -> Unit
     }

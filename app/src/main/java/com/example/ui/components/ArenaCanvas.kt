@@ -128,6 +128,34 @@ fun ArenaCanvas(
                 )
             }
 
+            // === Global Ultimate Backdrops: Mugen Tsukuyomi Moon, Pohon Shinju, Seribu Tangan Buddha ===
+            if (snapshot.mugenMoonGlobalTimer > 0f) {
+                val mx = w * 0.5f; val my = h * 0.24f; val mr = (h * 0.22f)
+                drawRect(Color(0xFF7F1D1D).copy(alpha = 0.28f), size = Size(w, h))
+                drawCircle(Color(0xFFDC2626), radius = mr, center = Offset(mx, my))
+                drawCircle(Color(0xFF09090B), radius = mr * 0.72f, center = Offset(mx, my), style = Stroke(width = 4f))
+                drawCircle(Color(0xFF09090B), radius = mr * 0.44f, center = Offset(mx, my), style = Stroke(width = 3.5f))
+                drawCircle(Color(0xFF09090B), radius = mr * 0.16f, center = Offset(mx, my))
+            }
+            if (snapshot.shinjuBgGlobalTimer > 0f) {
+                val tx = w * 0.5f
+                drawRoundRect(Color(0xFF3F2E21).copy(alpha = 0.85f), Offset(tx - w * 0.05f, h * 0.15f), Size(w * 0.10f, groundY - h * 0.15f), CornerRadius(12f, 12f))
+                drawCircle(Color(0xFF15803D).copy(alpha = 0.55f), radius = w * 0.20f, center = Offset(tx, h * 0.18f))
+                for (r in -2..2) {
+                    drawLine(Color(0xFF5C4033), Offset(tx, groundY - 22f), Offset(tx + r * w * 0.16f, groundY + 6f), strokeWidth = 10f, cap = StrokeCap.Round)
+                }
+            }
+            if (snapshot.buddhaBgGlobalTimer > 0f) {
+                val bx = w * 0.5f; val by = groundY - h * 0.34f
+                for (i in 0..14) {
+                    val ang = -PI.toFloat() * 0.92f + i * (PI.toFloat() * 0.84f / 14f)
+                    val len = h * (0.40f + (i % 3) * 0.06f)
+                    drawLine(Color(0xFFD97706).copy(alpha = 0.70f), Offset(bx, by), Offset(bx + cos(ang) * len, by + sin(ang) * len), strokeWidth = 12f, cap = StrokeCap.Round)
+                }
+                drawCircle(Color(0xFFFDE047).copy(alpha = 0.45f), radius = h * 0.20f, center = Offset(bx, by))
+                drawCircle(Color(0xFF92400E).copy(alpha = 0.85f), radius = h * 0.10f, center = Offset(bx, by - h * 0.12f))
+            }
+
             // Ground cracks
             for (crack in snapshot.cracks) {
                 drawGroundCrack(crack, scaleX, groundY, shakeX, shakeY)
@@ -733,6 +761,53 @@ private fun DrawScope.drawCloneEntity(clone: CloneEntity, scaleX: Float, groundY
         drawLine(bodyCol, Offset(cx + 18f * u, baseY - 22f * u), Offset(cx + 22f * u, baseY), strokeWidth = 7f * u, cap = StrokeCap.Round)
         return
     }
+    // Morva Mini Reaper Angel (flying!)
+    if (clone.kind == "MORVA_ANGEL") {
+        val wingFlap = sin(animTime * 16f + clone.id) * 14f * u
+        drawPath(Path().apply { moveTo(cx, baseY - 12f * u); lineTo(cx - 28f * u, baseY - 26f * u + wingFlap); lineTo(cx - 14f * u, baseY); close() }, Color(0xFF09090B).copy(alpha = 0.9f))
+        drawPath(Path().apply { moveTo(cx, baseY - 12f * u); lineTo(cx + 28f * u, baseY - 26f * u + wingFlap); lineTo(cx + 14f * u, baseY); close() }, Color(0xFF09090B).copy(alpha = 0.9f))
+        drawCircle(Color(0xFF1F2937), radius = 14f * u, center = Offset(cx, baseY - 14f * u))
+        drawCircle(Color(0xFFEF4444), radius = 4f * u, center = Offset(cx + f * 5f * u, baseY - 16f * u))
+        drawRect(Color.Black.copy(alpha = 0.65f), Offset(cx - 18f * u, baseY - 38f * u), Size(36f * u, 5f * u))
+        drawRect(Color(0xFFEF4444), Offset(cx - 18f * u, baseY - 38f * u), Size(36f * u * (clone.hp / clone.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f), 5f * u))
+        return
+    }
+    // Obito White Zetsu summon
+    if (clone.kind == "ZETSU_PUTIH") {
+        drawRoundRect(Color(0xFFE2E8F0), Offset(cx - 12f * u, baseY - 62f * u), Size(24f * u, 42f * u), CornerRadius(8f, 8f))
+        drawCircle(Color(0xFFF8FAFC), radius = 13f * u, center = Offset(cx, baseY - 74f * u))
+        drawCircle(Color(0xFF4ADE80), radius = 15f * u, center = Offset(cx, baseY - 74f * u), style = Stroke(width = 3f * u))
+        drawRect(Color.Black.copy(alpha = 0.65f), Offset(cx - 20f * u, baseY - 98f * u), Size(40f * u, 5f * u))
+        drawRect(Color(0xFF4ADE80), Offset(cx - 20f * u, baseY - 98f * u), Size(40f * u * (clone.hp / clone.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f), 5f * u))
+        return
+    }
+    // Madara Wood Clone (with optional mini blue Susanoo!)
+    if (clone.kind == "MADARA_CLONE") {
+        if (clone.miniSusanooTimer > 0f) {
+            drawCircle(Color(0xFF3B82F6).copy(alpha = 0.32f), radius = 38f * u, center = Offset(cx, baseY - 46f * u))
+            drawCircle(Color(0xFF3B82F6), radius = 38f * u, center = Offset(cx, baseY - 46f * u), style = Stroke(width = 3.5f * u))
+        }
+        drawRoundRect(Color(0xFF991B1B), Offset(cx - 14f * u, baseY - 66f * u), Size(28f * u, 46f * u), CornerRadius(8f, 8f))
+        drawCircle(Color(0xFF1E293B), radius = 13f * u, center = Offset(cx, baseY - 78f * u))
+        drawRect(Color.Black.copy(alpha = 0.65f), Offset(cx - 22f * u, baseY - 102f * u), Size(44f * u, 5f * u))
+        drawRect(Color(0xFF3B82F6), Offset(cx - 22f * u, baseY - 102f * u), Size(44f * u * (clone.hp / clone.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f), 5f * u))
+        return
+    }
+    // Hashirama Wood Golem (large wooden shield guardian!)
+    if (clone.kind == "WOOD_GOLEM") {
+        drawRoundRect(Color(0xFF92400E), Offset(cx - 26f * u, baseY - 88f * u), Size(52f * u, 70f * u), CornerRadius(12f, 12f))
+        drawCircle(Color(0xFFB45309), radius = 20f * u, center = Offset(cx, baseY - 102f * u))
+        drawCircle(Color(0xFF4ADE80), radius = 4f * u, center = Offset(cx + f * 7f * u, baseY - 104f * u))
+        drawRect(Color.Black.copy(alpha = 0.7f), Offset(cx - 28f * u, baseY - 130f * u), Size(56f * u, 6f * u))
+        drawRect(Color(0xFF4ADE80), Offset(cx - 28f * u, baseY - 130f * u), Size(56f * u * (clone.hp / clone.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f), 6f * u))
+        return
+    }
+    // Jusin Mirror Clone
+    if (clone.kind == "JUSIN_CLONE") {
+        drawOval(Color(0xFFE2E8F0).copy(alpha = 0.65f * alpha), Offset(cx - 16f * u, baseY - 84f * u), Size(32f * u, 80f * u))
+        drawOval(Color(0xFF38BDF8).copy(alpha = alpha), Offset(cx - 16f * u, baseY - 84f * u), Size(32f * u, 80f * u), style = Stroke(width = 3f * u))
+        return
+    }
 
     val suitCol = when {
         clone.isKurama -> Color(0xFFFACC15)
@@ -1129,6 +1204,35 @@ private fun DrawScope.drawProjectile(pr: ArenaProjectile, scaleX: Float, groundY
             drawCircle(Color(0xFFFACC15), radius = r, center = Offset(cx, cy))
             drawArc(Color(0xFF38BDF8), 180f, 180f, true, Offset(cx - r, cy - r), Size(r * 2f, r * 2f))
             drawCircle(Color.White, radius = r, center = Offset(cx, cy), style = Stroke(width = 2.2f))
+        }
+        ProjectileKind.MIRROR_SHARD -> {
+            rotate(degrees = animTime * 420f, pivot = Offset(cx, cy)) {
+                val p = Path().apply { moveTo(cx, cy - r * 1.3f); lineTo(cx + r * 0.8f, cy); lineTo(cx, cy + r * 1.3f); lineTo(cx - r * 0.8f, cy); close() }
+                drawPath(p, Color(0xFFE0F2FE))
+                drawPath(p, Color(0xFF38BDF8), style = Stroke(width = 2.5f))
+            }
+        }
+        ProjectileKind.BAKUFU_FIRE -> {
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFEA00), Color(0xFFFF4D00), Color.Transparent), center = Offset(cx, cy), radius = r * 2.1f), radius = r * 2.1f, center = Offset(cx, cy))
+            drawCircle(Color(0xFFFF4D00), radius = r, center = Offset(cx, cy), style = Stroke(width = 5f))
+        }
+        ProjectileKind.GUDODAMA_ORB -> {
+            drawCircle(Color(0xFF09090B), radius = r, center = Offset(cx, cy))
+            drawCircle(Color.White, radius = r, center = Offset(cx, cy), style = Stroke(width = 2.8f))
+        }
+        ProjectileKind.KAMUI_SHURIKEN -> {
+            rotate(degrees = animTime * 720f, pivot = Offset(cx, cy)) {
+                for (i in 0..3) {
+                    rotate(degrees = i * 90f, pivot = Offset(cx, cy)) {
+                        drawPath(Path().apply { moveTo(cx, cy); lineTo(cx + r * 1.5f, cy - r * 0.35f); lineTo(cx + r * 0.6f, cy + r * 0.3f); close() }, Color(0xFF38BDF8))
+                    }
+                }
+                drawCircle(Color(0xFF09090B), radius = r * 0.4f, center = Offset(cx, cy))
+            }
+        }
+        ProjectileKind.WOOD_DRAGON_HEAD, ProjectileKind.SEAL_CHAIN_PROJ -> {
+            drawCircle(pr.color, radius = r, center = Offset(cx, cy))
+            drawCircle(Color.White, radius = r * 0.45f, center = Offset(cx, cy))
         }
     }
 }

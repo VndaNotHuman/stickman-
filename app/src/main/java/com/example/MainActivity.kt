@@ -1098,7 +1098,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         )
                                         sfx.playGachaWin()
-                                        true to "Semua arena, bab, skin & karakter rahasia terbuka!"
+                                        true to "Semua 30+ karakter (termasuk Morva, Jusin, Sera, Damar, Obito, Madara, Kakashi, Hashirama), skin & bab terbuka!"
                                     }
                                     "LEVELMAX" -> {
                                         val maxUpg = GameData.playableCharacters.associate { it.id to StatUpgrade.MAX }
@@ -1116,16 +1116,25 @@ class MainActivity : ComponentActivity() {
                                         val nextUpg = profile.upgrades.toMutableMap().apply {
                                             put(CharacterId.EZA, StatUpgrade.MAX)
                                         }
+                                        val allSecrets = setOf(CharacterId.BAYANGAN_EZA, CharacterId.KEPALA_SEKOLAH_IBLIS)
+                                        val newHeroSkins = GameData.skins.filter {
+                                            it.characterId in listOf(
+                                                CharacterId.MORVA, CharacterId.JUSIN, CharacterId.SERA, CharacterId.DAMAR,
+                                                CharacterId.OBITO, CharacterId.MADARA, CharacterId.KAKASHI, CharacterId.HASHIRAMA
+                                            )
+                                        }.map { it.id }.toSet()
                                         updateProfile(
                                             profile.copy(
                                                 selectedCharacter = CharacterId.EZA,
                                                 coins = profile.coins + 50000,
                                                 upgrades = nextUpg,
+                                                unlockedSecretChars = profile.unlockedSecretChars + allSecrets,
+                                                unlockedSkinIds = profile.unlockedSkinIds + newHeroSkins,
                                                 usedCheatCodes = profile.usedCheatCodes + code
                                             )
                                         )
                                         sfx.playGachaWin()
-                                        true to "Eza MAX + 50.000 Koin ditambahkan!"
+                                        true to "Eza MAX + 50K Koin + Morva, Jusin, Sera, Damar, Obito, Madara, Kakashi, Hashirama & skinnya terbuka!"
                                     }
                                     "SKINSEMUA" -> {
                                         val allSkins = GameData.skins.map { it.id }.toSet()

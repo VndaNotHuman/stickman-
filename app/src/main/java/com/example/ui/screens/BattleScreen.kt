@@ -613,6 +613,72 @@ fun BattleScreen(
                         }
                     }
 
+                    // === Hero Special Controls & Status Badges (8 New Characters) ===
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = if (mode == GameMode.DUO_2V2 && snapshot.canFuseTeam0) 76.dp else 14.dp)
+                    ) {
+                        if (snapshot.p1.characterId == CharacterId.KAKASHI && snapshot.p1.copiedSkillCharId != null) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Brush.horizontalGradient(listOf(Color(0xFF0284C7), Color(0xFF38BDF8))))
+                                    .border(2.dp, Color.White, RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        engine.triggerKakashiCopy(0)
+                                        snapshot = engine.getSnapshot()
+                                    }
+                                    .padding(horizontal = 16.dp)
+                                    .testTag("btn_kakashi_copy")
+                            ) {
+                                Text(
+                                    "COPY: ${snapshot.p1.copiedSkillName.uppercase()}",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (snapshot.p1.characterId == CharacterId.OBITO) {
+                                StatusMiniBadge("KAMUI ${snapshot.p1.obitoKamuiCharges}/3", Color(0xFFEA580C))
+                            }
+                            if (snapshot.p1.characterId == CharacterId.KAKASHI && snapshot.p1.kakashiUpgradeTimer > 0f) {
+                                StatusMiniBadge("★ UPG ${snapshot.p1.kakashiUpgradeTimer.toInt() + 1}s", GoldCoin)
+                            }
+                            if (snapshot.p1.characterId == CharacterId.DAMAR) {
+                                val label = when {
+                                    snapshot.p1.damarUltTimer > 0f -> "DUA IBLIS ${snapshot.p1.damarUltTimer.toInt() + 1}s"
+                                    snapshot.p1.kodamMode == 0 -> "KODAM: RANGGA"
+                                    else -> "KODAM: SINTA"
+                                }
+                                val col = when {
+                                    snapshot.p1.damarUltTimer > 0f -> GoldCoin
+                                    snapshot.p1.kodamMode == 0 -> Color(0xFFEF4444)
+                                    else -> Color(0xFFE2E8F0)
+                                }
+                                StatusMiniBadge(label, col)
+                            }
+                            if (snapshot.p1.characterId == CharacterId.MORVA) {
+                                StatusMiniBadge(
+                                    if (snapshot.p1.morvaRevived) "DMG +30% • KENA +25%" else "BANGKIT SIAP",
+                                    if (snapshot.p1.morvaRevived) Color(0xFFEF4444) else Color(0xFF4ADE80)
+                                )
+                            }
+                            if (snapshot.p1.summonLockTimer > 0f) {
+                                StatusMiniBadge("SUMMON KUNCI ${snapshot.p1.summonLockTimer.toInt() + 1}s", Color(0xFFEF4444))
+                            }
+                            if (snapshot.p2.summonLockTimer > 0f) {
+                                StatusMiniBadge("MUSUH KUNCI ${snapshot.p2.summonLockTimer.toInt() + 1}s", GoldCoin)
+                            }
+                        }
+                    }
+
                     val p1Skills = remember(p1CharId) { GameData.getCharacter(p1CharId).skills }
                     ActionCluster1P(
                         energyReady = snapshot.p1.energy >= 100f,
@@ -926,5 +992,24 @@ private fun PauseButton(
         Icon(icon, contentDescription = label, tint = TextWhite, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, color = TextWhite)
+    }
+}
+
+@Composable
+private fun StatusMiniBadge(text: String, accent: Color) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = 0.72f))
+            .border(1.2.dp, accent, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = text,
+            color = accent,
+            fontWeight = FontWeight.Black,
+            fontSize = 10.sp
+        )
     }
 }
