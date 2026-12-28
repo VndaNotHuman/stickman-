@@ -21,6 +21,17 @@ jobs:
           java-version: 17
           cache: gradle
 
+      - name: Pasang debug keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "Secret DEBUG_KEYSTORE_BASE64 belum diisi"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > debug.keystore
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey
+
       - name: Build APK Debug
         run: |
           chmod +x gradlew
