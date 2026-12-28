@@ -19,18 +19,17 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-
-      - name: Siapkan Android SDK
-        uses: android-actions/setup-android@v3
+          cache: gradle
 
       - name: Build APK Debug
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: stickman-roh-v${{ github.run_number }}
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 30
