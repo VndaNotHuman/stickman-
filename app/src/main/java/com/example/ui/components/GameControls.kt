@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -8,9 +9,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,14 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.ElectricBolt
-import androidx.compose.material.icons.filled.Flare
-import androidx.compose.material.icons.filled.FrontHand
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,28 +38,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.game.CharacterId
 import com.example.game.SkillDef
-import com.example.ui.theme.EzaMagentaRift
 import com.example.ui.theme.EzaPurple
 import com.example.ui.theme.EzaPurpleBright
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.SintaCyan
 import com.example.ui.theme.TextWhite
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 data class LiveControlState(
     val moveX: Float = 0f,
@@ -79,7 +80,7 @@ data class LiveControlState(
 )
 
 /**
- * Analog Joystick on bottom-left:
+ * Analog Joystick on bottom-left styled with an arcane rune ring.
  * - Drag Left/Right: Walk
  * - Drag Up: Jump
  * - Drag Down: Crouch / Block
@@ -98,7 +99,7 @@ fun AnalogJoystick(
 
     Box(
         modifier = modifier
-            .size(134.dp)
+            .size(126.dp)
             .testTag("analog_joystick")
             .pointerInput(Unit) {
                 val maxRadius = size.width * 0.36f
@@ -161,26 +162,19 @@ fun AnalogJoystick(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val c = Offset(size.width / 2f, size.height / 2f)
             val r = size.width * 0.45f
-            drawCircle(color = Color(0xFF130B29).copy(alpha = 0.68f), radius = r, center = c)
-            drawCircle(color = EzaPurpleBright.copy(alpha = 0.55f), radius = r, center = c, style = Stroke(width = 3f))
-            // Directional notches
-            val notchR = r * 0.72f
-            drawCircle(Color.White.copy(alpha = 0.25f), radius = 4f, center = Offset(c.x, c.y - notchR))
-            drawCircle(Color.White.copy(alpha = 0.25f), radius = 4f, center = Offset(c.x, c.y + notchR))
-            drawCircle(Color.White.copy(alpha = 0.25f), radius = 4f, center = Offset(c.x - notchR, c.y))
-            drawCircle(Color.White.copy(alpha = 0.25f), radius = 4f, center = Offset(c.x + notchR, c.y))
-
+            drawCircle(color = Color(0xFF140B29).copy(alpha = 0.66f), radius = r, center = c)
+            drawRuneFrame(c, r, EzaPurpleBright.copy(alpha = 0.72f), active = true, tickCount = 8)
             val knobCenter = c + knobOffset
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(EzaPurpleBright.copy(alpha = 0.9f), EzaPurple.copy(alpha = 0.72f)),
+                    colors = listOf(Color(0xFFC4B5FD).copy(alpha = 0.92f), EzaPurple.copy(alpha = 0.80f)),
                     center = knobCenter,
                     radius = r * 0.44f
                 ),
-                radius = r * 0.42f,
+                radius = r * 0.40f,
                 center = knobCenter
             )
-            drawCircle(Color.White.copy(alpha = 0.75f), radius = r * 0.42f, center = knobCenter, style = Stroke(width = 2.5f))
+            drawCircle(Color.White.copy(alpha = 0.78f), radius = r * 0.40f, center = knobCenter, style = Stroke(width = 2.4f))
         }
     }
 }
@@ -189,6 +183,7 @@ fun AnalogJoystick(
 fun ActionCluster1P(
     energyReady: Boolean,
     ultimateColor: Color,
+    characterId: CharacterId = CharacterId.EZA,
     skills: List<SkillDef> = emptyList(),
     s1Cooldown: Float = 0f,
     s2Cooldown: Float = 0f,
@@ -199,15 +194,22 @@ fun ActionCluster1P(
     onPunch: () -> Unit,
     onKick: () -> Unit,
     onBlockChange: (Boolean) -> Unit,
+    onJump: () -> Unit = {},
     onUltimate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "ult_pulse")
+    val infiniteTransition = rememberInfiniteTransition(label = "ult_fx")
     val ultScale by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = if (energyReady) 1.12f else 1f,
+        targetValue = if (energyReady) 1.10f else 1f,
         animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
         label = "ult_scale"
+    )
+    val flamePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart),
+        label = "ult_flame_phase"
     )
 
     Row(
@@ -215,94 +217,108 @@ fun ActionCluster1P(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Left arc of 3 compact circular Skill buttons (3s / 6s / 10s CD)
-        if (skills.size >= 3) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                horizontalAlignment = Alignment.End
-            ) {
+        // Left sub-cluster: Skill 3 & 2 on top, Lompat & Skill 1 on bottom (zero overlap, wide arena!)
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.End
+        ) {
+            if (skills.size >= 3) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SkillCooldownButton(
-                        skill = skills[2],
+                    RuneSkillButton(
+                        characterId = characterId,
+                        slot = 3,
+                        contentDesc = skills[2].name,
                         cooldownRemaining = s3Cooldown,
-                        icon = Icons.Default.Flare,
-                        accentColor = ultimateColor,
-                        size = 48.dp,
+                        size = 60.dp,
                         testTag = "btn_skill_3",
                         onClick = onSkill3
                     )
-                    SkillCooldownButton(
-                        skill = skills[1],
+                    RuneSkillButton(
+                        characterId = characterId,
+                        slot = 2,
+                        contentDesc = skills[1].name,
                         cooldownRemaining = s2Cooldown,
-                        icon = Icons.Default.ElectricBolt,
-                        accentColor = ultimateColor,
-                        size = 48.dp,
+                        size = 60.dp,
                         testTag = "btn_skill_2",
                         onClick = onSkill2
                     )
                 }
-                SkillCooldownButton(
-                    skill = skills[0],
-                    cooldownRemaining = s1Cooldown,
-                    icon = Icons.Default.LocalFireDepartment,
-                    accentColor = ultimateColor,
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                RuneBasicTapButton(
+                    label = "Lompat",
+                    accentColor = Color(0xFF2DD4BF),
                     size = 48.dp,
-                    testTag = "btn_skill_1",
-                    onClick = onSkill1
+                    testTag = "btn_jump",
+                    onClick = onJump,
+                    drawIcon = { c, r, col -> drawUpArrowIcon(c, r, col) }
                 )
+                if (skills.isNotEmpty()) {
+                    RuneSkillButton(
+                        characterId = characterId,
+                        slot = 1,
+                        contentDesc = skills[0].name,
+                        cooldownRemaining = s1Cooldown,
+                        size = 60.dp,
+                        testTag = "btn_skill_1",
+                        onClick = onSkill1
+                    )
+                }
             }
         }
 
-        // Right core cluster: BLOK + largest ULTI on top, PUKUL + TENDANG on bottom
+        // Right core cluster: Blok + glowing flaming Ulti on top, Pukul (56dp) + Tendang (56dp) on bottom
         Column(
             horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
-                HoldActionButton(
-                    label = "BLOK",
-                    icon = Icons.Default.Shield,
+                RuneBlockHoldButton(
+                    size = 48.dp,
                     accentColor = SintaCyan,
-                    size = 56.dp,
                     testTag = "btn_block",
                     onPressChange = onBlockChange
                 )
-                TapActionButton(
-                    label = "ULTI",
-                    icon = Icons.Default.AutoAwesome,
-                    accentColor = if (energyReady) EzaMagentaRift else ultimateColor.copy(alpha = 0.65f),
-                    size = 74.dp,
-                    enabled = energyReady,
+                RuneUltButton(
+                    characterId = characterId,
+                    energyReady = energyReady,
+                    accentColor = if (energyReady) skillIconColor(characterId, 4) else Color(0xFF64748B),
+                    fallbackColor = ultimateColor,
+                    size = 62.dp,
                     pulseScale = ultScale,
+                    flamePhase = flamePhase,
                     testTag = "btn_ultimate",
                     onClick = onUltimate
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TapActionButton(
-                    label = "PUKUL",
-                    icon = Icons.Default.FrontHand,
+                RuneBasicTapButton(
+                    label = "Pukul",
                     accentColor = Color(0xFFFF6E40),
-                    size = 58.dp,
+                    size = 56.dp,
                     testTag = "btn_punch",
-                    onClick = onPunch
+                    onClick = onPunch,
+                    drawIcon = { c, r, col -> drawFistIcon(c, r, col) }
                 )
-                TapActionButton(
-                    label = "TENDANG",
-                    icon = Icons.Default.Bolt,
+                RuneBasicTapButton(
+                    label = "Tendang",
                     accentColor = GoldCoin,
-                    size = 58.dp,
+                    size = 56.dp,
                     testTag = "btn_kick",
-                    onClick = onKick
+                    onClick = onKick,
+                    drawIcon = { c, r, col -> drawKickFootIcon(c, r, col) }
                 )
             }
         }
@@ -310,33 +326,109 @@ fun ActionCluster1P(
 }
 
 @Composable
-private fun SkillCooldownButton(
-    skill: SkillDef,
+private fun RuneSkillButton(
+    characterId: CharacterId,
+    slot: Int,
+    contentDesc: String,
     cooldownRemaining: Float,
-    icon: ImageVector,
-    accentColor: Color,
     size: Dp,
     testTag: String,
     onClick: () -> Unit
 ) {
     val onCd = cooldownRemaining > 0.05f
+    val ringColor = skillIconColor(characterId, slot)
+    var pressed by remember { mutableStateOf(false) }
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(size)
+            .scale(if (pressed) 0.91f else 1f)
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        accentColor.copy(alpha = if (onCd) 0.18f else 0.56f),
-                        Color(0xFF140B2D).copy(alpha = 0.90f)
+                        if (onCd) Color(0xFF1A1626).copy(alpha = 0.88f) else ringColor.copy(alpha = 0.36f),
+                        Color(0xFF0E091C).copy(alpha = 0.94f)
                     )
                 )
             )
-            .border(2.dp, if (onCd) Color.Gray else accentColor, CircleShape)
             .testTag(testTag)
             .pointerInput(onCd) {
                 if (onCd) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    onClick()
+                    waitForUpOrCancellation()
+                    pressed = false
+                }
+            }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(this.size.width / 2f, this.size.height / 2f)
+            val r = this.size.minDimension * 0.47f
+            drawRuneFrame(c, r, if (onCd) Color(0xFF6B7280).copy(alpha = 0.65f) else ringColor, active = !onCd, tickCount = 8)
+        }
+        SkillIconCanvas(
+            characterId = characterId,
+            slot = slot,
+            onCooldown = onCd,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(11.dp)
+        )
+        if (onCd) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.56f), CircleShape)
+            ) {
+                Text(
+                    text = "${ceil(cooldownRemaining).toInt()}",
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Black),
+                    color = TextWhite
+                )
+            }
+        }
+        // Screen-reader semantics carried by Box contentDescription via invisible zero-size icon not needed; testTag present
+        @Suppress("UNUSED_EXPRESSION")
+        contentDesc
+    }
+}
+
+@Composable
+private fun RuneUltButton(
+    characterId: CharacterId,
+    energyReady: Boolean,
+    accentColor: Color,
+    fallbackColor: Color,
+    size: Dp,
+    pulseScale: Float,
+    flamePhase: Float,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val activeCol = if (accentColor.alpha > 0f) accentColor else fallbackColor
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .scale(if (energyReady) pulseScale else 1f)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    colors = if (energyReady) {
+                        listOf(activeCol.copy(alpha = 0.58f), Color(0xFF280D3E).copy(alpha = 0.94f))
+                    } else {
+                        listOf(Color(0xFF1A1626).copy(alpha = 0.80f), Color(0xFF0C0814).copy(alpha = 0.88f))
+                    }
+                )
+            )
+            .testTag(testTag)
+            .pointerInput(energyReady) {
+                if (!energyReady) return@pointerInput
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     onClick()
@@ -344,34 +436,230 @@ private fun SkillCooldownButton(
                 }
             }
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(2.dp)
-        ) {
-            Icon(icon, contentDescription = skill.name, tint = if (onCd) Color.White.copy(alpha = 0.35f) else TextWhite, modifier = Modifier.size(18.dp))
-            Text(
-                text = "S${skill.slot}",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
-                color = if (onCd) Color.White.copy(alpha = 0.35f) else TextWhite,
-                maxLines = 1,
-                overflow = TextOverflow.Clip
-            )
-        }
-        if (onCd) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.66f), CircleShape)
-            ) {
-                Text(
-                    text = "${ceil(cooldownRemaining).toInt()}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                    color = TextWhite
-                )
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(this.size.width / 2f, this.size.height / 2f)
+            val r = this.size.minDimension * 0.46f
+            if (energyReady) {
+                // Animated flickering mana flame arcs around the outer rim!
+                rotate(degrees = flamePhase, pivot = c) {
+                    for (i in 0 until 6) {
+                        val a = i * 60f
+                        drawArc(
+                            color = (if (i % 2 == 0) activeCol else GoldCoin).copy(alpha = 0.88f),
+                            startAngle = a,
+                            sweepAngle = 36f,
+                            useCenter = false,
+                            topLeft = Offset(c.x - r, c.y - r),
+                            size = Size(r * 2f, r * 2f),
+                            style = Stroke(width = 4.6f, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+                // Inner glowing mana spikes
+                for (i in 0 until 8) {
+                    val ang = (flamePhase * 0.6f + i * 45f) * (PI.toFloat() / 180f)
+                    val p0 = Offset(c.x + cos(ang) * r * 0.84f, c.y + sin(ang) * r * 0.84f)
+                    val p1 = Offset(c.x + cos(ang) * r * 0.99f, c.y + sin(ang) * r * 0.99f)
+                    drawLine(Color.White.copy(alpha = 0.72f), p0, p1, strokeWidth = 2.2f, cap = StrokeCap.Round)
+                }
+                drawRuneFrame(c, r * 0.86f, activeCol, active = true, tickCount = 12)
+            } else {
+                // Flat, dim rune frame when charging
+                drawCircle(Color(0xFF475569).copy(alpha = 0.48f), radius = r, center = c, style = Stroke(width = 2.2f))
             }
         }
+        SkillIconCanvas(
+            characterId = characterId,
+            slot = 4,
+            onCooldown = !energyReady,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(11.dp)
+                .alpha(if (energyReady) 1f else 0.42f)
+        )
     }
+}
+
+@Composable
+private fun RuneBasicTapButton(
+    label: String,
+    accentColor: Color,
+    size: Dp,
+    testTag: String,
+    onClick: () -> Unit,
+    drawIcon: DrawScope.(center: Offset, radius: Float, color: Color) -> Unit
+) {
+    var pressed by remember { mutableStateOf(false) }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .scale(if (pressed) 0.90f else 1f)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        accentColor.copy(alpha = if (pressed) 0.65f else 0.34f),
+                        Color(0xFF100A22).copy(alpha = 0.92f)
+                    )
+                )
+            )
+            .testTag(testTag)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    onClick()
+                    waitForUpOrCancellation()
+                    pressed = false
+                }
+            }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(this.size.width / 2f, this.size.height / 2f)
+            val r = this.size.minDimension * 0.47f
+            drawRuneFrame(c, r, accentColor, active = true, tickCount = 6)
+            drawIcon(c, this.size.minDimension * 0.25f, TextWhite)
+        }
+        @Suppress("UNUSED_EXPRESSION")
+        label
+    }
+}
+
+@Composable
+private fun RuneBlockHoldButton(
+    size: Dp,
+    accentColor: Color,
+    testTag: String,
+    onPressChange: (Boolean) -> Unit
+) {
+    var pressed by remember { mutableStateOf(false) }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .scale(if (pressed) 0.91f else 1f)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        accentColor.copy(alpha = if (pressed) 0.72f else 0.34f),
+                        Color(0xFF100A22).copy(alpha = 0.92f)
+                    )
+                )
+            )
+            .testTag(testTag)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    onPressChange(true)
+                    waitForUpOrCancellation()
+                    pressed = false
+                    onPressChange(false)
+                }
+            }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(this.size.width / 2f, this.size.height / 2f)
+            val r = this.size.minDimension * 0.47f
+            drawRuneFrame(c, r, accentColor, active = true, tickCount = 6)
+            drawRuneShieldIcon(c, this.size.minDimension * 0.26f, TextWhite, accentColor)
+        }
+    }
+}
+
+private fun DrawScope.drawRuneFrame(center: Offset, radius: Float, color: Color, active: Boolean, tickCount: Int) {
+    if (active) {
+        drawCircle(color = color.copy(alpha = 0.22f), radius = radius, center = center, style = Stroke(width = 7f))
+    }
+    drawCircle(color = color, radius = radius - 1.5f, center = center, style = Stroke(width = if (active) 2.8f else 2f))
+    drawCircle(color = color.copy(alpha = if (active) 0.55f else 0.25f), radius = radius - 5.5f, center = center, style = Stroke(width = 1.2f))
+    for (i in 0 until tickCount) {
+        val ang = (i * (360f / tickCount) - 90f) * (PI.toFloat() / 180f)
+        val p0 = Offset(center.x + cos(ang) * (radius - 7f), center.y + sin(ang) * (radius - 7f))
+        val p1 = Offset(center.x + cos(ang) * (radius - 1f), center.y + sin(ang) * (radius - 1f))
+        drawLine(if (active) Color.White.copy(alpha = 0.8f) else color.copy(alpha = 0.4f), p0, p1, strokeWidth = 1.8f, cap = StrokeCap.Round)
+    }
+}
+
+private fun DrawScope.drawFistIcon(c: Offset, r: Float, col: Color) {
+    // Stylized closed punch fist silhouette
+    drawRoundRect(
+        color = col,
+        topLeft = Offset(c.x - r * 0.78f, c.y - r * 0.55f),
+        size = Size(r * 1.56f, r * 1.15f),
+        cornerRadius = CornerRadius(r * 0.36f, r * 0.36f)
+    )
+    // Knuckle dividers
+    val dark = Color(0xFF1A0F28)
+    drawLine(dark, Offset(c.x - r * 0.32f, c.y - r * 0.55f), Offset(c.x - r * 0.32f, c.y + r * 0.05f), strokeWidth = r * 0.14f, cap = StrokeCap.Round)
+    drawLine(dark, Offset(c.x + r * 0.05f, c.y - r * 0.55f), Offset(c.x + r * 0.05f, c.y + r * 0.05f), strokeWidth = r * 0.14f, cap = StrokeCap.Round)
+    drawLine(dark, Offset(c.x + r * 0.40f, c.y - r * 0.55f), Offset(c.x + r * 0.40f, c.y + r * 0.05f), strokeWidth = r * 0.14f, cap = StrokeCap.Round)
+    // Wrapped thumb bar across bottom
+    drawLine(dark, Offset(c.x - r * 0.62f, c.y + r * 0.14f), Offset(c.x + r * 0.42f, c.y + r * 0.14f), strokeWidth = r * 0.16f, cap = StrokeCap.Round)
+    // Wrist base
+    drawRoundRect(
+        color = col,
+        topLeft = Offset(c.x - r * 0.45f, c.y + r * 0.48f),
+        size = Size(r * 0.90f, r * 0.36f),
+        cornerRadius = CornerRadius(r * 0.15f, r * 0.15f)
+    )
+}
+
+private fun DrawScope.drawKickFootIcon(c: Offset, r: Float, col: Color) {
+    // Stylized dynamic kicking leg/foot silhouette
+    val leg = Path().apply {
+        moveTo(c.x - r * 0.85f, c.y + r * 0.45f)
+        lineTo(c.x - r * 0.35f, c.y - r * 0.58f)
+        lineTo(c.x + r * 0.08f, c.y - r * 0.42f)
+        lineTo(c.x - r * 0.15f, c.y + r * 0.08f)
+        lineTo(c.x + r * 0.82f, c.y - r * 0.10f)
+        lineTo(c.x + r * 0.90f, c.y + r * 0.25f)
+        lineTo(c.x + r * 0.18f, c.y + r * 0.55f)
+        close()
+    }
+    drawPath(leg, col)
+    // Motion lines behind boot
+    drawLine(col.copy(alpha = 0.7f), Offset(c.x + r * 0.15f, c.y - r * 0.52f), Offset(c.x + r * 0.68f, c.y - r * 0.58f), strokeWidth = r * 0.14f, cap = StrokeCap.Round)
+    drawLine(col.copy(alpha = 0.55f), Offset(c.x + r * 0.28f, c.y - r * 0.78f), Offset(c.x + r * 0.64f, c.y - r * 0.80f), strokeWidth = r * 0.12f, cap = StrokeCap.Round)
+}
+
+private fun DrawScope.drawRuneShieldIcon(c: Offset, r: Float, col: Color, accent: Color) {
+    val shield = Path().apply {
+        moveTo(c.x, c.y - r * 0.85f)
+        lineTo(c.x + r * 0.72f, c.y - r * 0.52f)
+        lineTo(c.x + r * 0.56f, c.y + r * 0.32f)
+        lineTo(c.x, c.y + r * 0.92f)
+        lineTo(c.x - r * 0.56f, c.y + r * 0.32f)
+        lineTo(c.x - r * 0.72f, c.y - r * 0.52f)
+        close()
+    }
+    drawPath(shield, col.copy(alpha = 0.92f), style = Stroke(width = r * 0.20f, join = StrokeJoin.Round))
+    drawPath(shield, accent.copy(alpha = 0.35f))
+    // Inner rune cross diamond
+    val inner = Path().apply {
+        moveTo(c.x, c.y - r * 0.35f)
+        lineTo(c.x + r * 0.24f, c.y)
+        lineTo(c.x, c.y + r * 0.38f)
+        lineTo(c.x - r * 0.24f, c.y)
+        close()
+    }
+    drawPath(inner, col)
+}
+
+private fun DrawScope.drawUpArrowIcon(c: Offset, r: Float, col: Color) {
+    val arrow = Path().apply {
+        moveTo(c.x, c.y - r * 0.78f)
+        lineTo(c.x + r * 0.68f, c.y + r * 0.08f)
+        lineTo(c.x + r * 0.24f, c.y + r * 0.08f)
+        lineTo(c.x + r * 0.24f, c.y + r * 0.72f)
+        lineTo(c.x - r * 0.24f, c.y + r * 0.72f)
+        lineTo(c.x - r * 0.24f, c.y + r * 0.08f)
+        lineTo(c.x - r * 0.68f, c.y + r * 0.08f)
+        close()
+    }
+    drawPath(arrow, col)
 }
 
 @Composable
@@ -393,35 +681,43 @@ fun SplitControls2P(
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom
     ) {
         // Player 1 Side
         Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.Start) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MiniTapBtn("P", Icons.Default.FrontHand, Color(0xFFFF6E40), "p1_punch", onP1Punch)
-                MiniTapBtn("T", Icons.Default.Bolt, GoldCoin, "p1_kick", onP1Kick)
-                MiniHoldBtn("B", Icons.Default.Shield, SintaCyan, "p1_block", onP1Block)
-                MiniTapBtn("U", Icons.Default.AutoAwesome, EzaMagentaRift, "p1_ult", onP1Ult, enabled = p1EnergyReady)
+                RuneBasicTapButton("P", Color(0xFFFF6E40), 48.dp, "p1_punch", onP1Punch) { c, r, col -> drawFistIcon(c, r, col) }
+                RuneBasicTapButton("T", GoldCoin, 48.dp, "p1_kick", onP1Kick) { c, r, col -> drawKickFootIcon(c, r, col) }
+                RuneBlockHoldButton(48.dp, SintaCyan, "p1_block", onP1Block)
+                RuneBasicTapButton("U", Color(0xFFE879F9), 48.dp, "p1_ult", { if (p1EnergyReady) onP1Ult() }) { c, r, col ->
+                    drawCircle(if (p1EnergyReady) col else col.copy(alpha = 0.35f), radius = r * 0.6f, center = c, style = Stroke(width = 3f))
+                    drawCircle(if (p1EnergyReady) GoldCoin else col.copy(alpha = 0.2f), radius = r * 0.28f, center = c)
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MiniHoldBtn("L", Icons.AutoMirrored.Filled.KeyboardArrowLeft, EzaPurpleBright, "p1_left") { held -> onP1Move(if (held) -1f else 0f) }
-                MiniTapBtn("J", Icons.Default.KeyboardArrowUp, EzaPurpleBright, "p1_jump", onP1Jump)
+                RuneBasicTapButton("J", Color(0xFF2DD4BF), 48.dp, "p1_jump", onP1Jump) { c, r, col -> drawUpArrowIcon(c, r, col) }
                 MiniHoldBtn("R", Icons.AutoMirrored.Filled.KeyboardArrowRight, EzaPurpleBright, "p1_right") { held -> onP1Move(if (held) 1f else 0f) }
             }
         }
         // Player 2 Side
         Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MiniTapBtn("U", Icons.Default.AutoAwesome, EzaMagentaRift, "p2_ult", onP2Ult, enabled = p2EnergyReady)
-                MiniHoldBtn("B", Icons.Default.Shield, SintaCyan, "p2_block", onP2Block)
-                MiniTapBtn("T", Icons.Default.Bolt, GoldCoin, "p2_kick", onP2Kick)
-                MiniTapBtn("P", Icons.Default.FrontHand, Color(0xFFFF6E40), "p2_punch", onP2Punch)
+                RuneBasicTapButton("U", Color(0xFFE879F9), 48.dp, "p2_ult", { if (p2EnergyReady) onP2Ult() }) { c, r, col ->
+                    drawCircle(if (p2EnergyReady) col else col.copy(alpha = 0.35f), radius = r * 0.6f, center = c, style = Stroke(width = 3f))
+                    drawCircle(if (p2EnergyReady) GoldCoin else col.copy(alpha = 0.2f), radius = r * 0.28f, center = c)
+                }
+                RuneBlockHoldButton(48.dp, SintaCyan, "p2_block", onP2Block)
+                RuneBasicTapButton("T", GoldCoin, 48.dp, "p2_kick", onP2Kick) { c, r, col -> drawKickFootIcon(c, r, col) }
+                RuneBasicTapButton("P", Color(0xFFFF6E40), 48.dp, "p2_punch", onP2Punch) { c, r, col -> drawFistIcon(c, r, col) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MiniHoldBtn("L", Icons.AutoMirrored.Filled.KeyboardArrowLeft, Color(0xFFFF7B29), "p2_left") { held -> onP2Move(if (held) -1f else 0f) }
-                MiniTapBtn("J", Icons.Default.KeyboardArrowUp, Color(0xFFFF7B29), "p2_jump", onP2Jump)
+                RuneBasicTapButton("J", Color(0xFF2DD4BF), 48.dp, "p2_jump", onP2Jump) { c, r, col -> drawUpArrowIcon(c, r, col) }
                 MiniHoldBtn("R", Icons.AutoMirrored.Filled.KeyboardArrowRight, Color(0xFFFF7B29), "p2_right") { held -> onP2Move(if (held) 1f else 0f) }
             }
         }
@@ -429,135 +725,9 @@ fun SplitControls2P(
 }
 
 @Composable
-private fun TapActionButton(
-    label: String,
-    icon: ImageVector,
-    accentColor: Color,
-    size: Dp,
-    enabled: Boolean = true,
-    pulseScale: Float = 1f,
-    testTag: String,
-    onClick: () -> Unit
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(size)
-            .scale(pulseScale)
-            .alpha(if (enabled) 1f else 0.45f)
-            .clip(CircleShape)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(accentColor.copy(alpha = 0.52f), Color(0xFF140B2D).copy(alpha = 0.88f))
-                )
-            )
-            .border(2.5.dp, accentColor, CircleShape)
-            .testTag(testTag)
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    onClick()
-                    waitForUpOrCancellation()
-                }
-            }
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = label, tint = TextWhite, modifier = Modifier.size(22.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                color = TextWhite,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun HoldActionButton(
-    label: String,
-    icon: ImageVector,
-    accentColor: Color,
-    size: Dp,
-    testTag: String,
-    onPressChange: (Boolean) -> Unit
-) {
-    var pressed by remember { mutableStateOf(false) }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(size)
-            .scale(if (pressed) 0.92f else 1f)
-            .clip(CircleShape)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        accentColor.copy(alpha = if (pressed) 0.8f else 0.42f),
-                        Color(0xFF140B2D).copy(alpha = 0.88f)
-                    )
-                )
-            )
-            .border(2.5.dp, accentColor, CircleShape)
-            .testTag(testTag)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    pressed = true
-                    onPressChange(true)
-                    waitForUpOrCancellation()
-                    pressed = false
-                    onPressChange(false)
-                }
-            }
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = label, tint = TextWhite, modifier = Modifier.size(22.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                color = TextWhite,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun MiniTapBtn(
-    desc: String,
-    icon: ImageVector,
-    accent: Color,
-    tag: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(48.dp)
-            .alpha(if (enabled) 1f else 0.4f)
-            .clip(CircleShape)
-            .background(Color(0xFF140B2D).copy(alpha = 0.82f))
-            .border(2.dp, accent, CircleShape)
-            .testTag(tag)
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    onClick()
-                    waitForUpOrCancellation()
-                }
-            }
-    ) {
-        Icon(icon, contentDescription = desc, tint = TextWhite, modifier = Modifier.size(22.dp))
-    }
-}
-
-@Composable
 private fun MiniHoldBtn(
     desc: String,
-    icon: ImageVector,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     accent: Color,
     tag: String,
     onChange: (Boolean) -> Unit
@@ -567,7 +737,7 @@ private fun MiniHoldBtn(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(Color(0xFF140B2D).copy(alpha = 0.82f))
+            .background(Color(0xFF140B2D).copy(alpha = 0.86f))
             .border(2.dp, accent, CircleShape)
             .testTag(tag)
             .pointerInput(Unit) {

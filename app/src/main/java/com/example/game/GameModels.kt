@@ -194,7 +194,7 @@ data class StatUpgrade(
 
     val damageMult: Float get() = (1f + (damageLv - 1) * 0.025f).coerceAtMost(1.5f)
     val hpBonusRatio: Float get() = ((hpLv - 1) * (0.20f / 19f)).coerceAtMost(0.20f)
-    val bonusHp: Float get() = (hpLv - 1) * 11f // display estimate for 1050-1100 base HP
+    val bonusHp: Float get() = (hpLv - 1) * 110f // display estimate for 10000-13000 base HP
     val speedMult: Float get() = 1f + (speedLv - 1) * 0.01f
     val energyGainMult: Float get() = 1f + (energyLv - 1) * 0.02f
 
@@ -330,7 +330,8 @@ data class ArenaProjectile(
     val phase: Float = 0f,
     val pierce: Boolean = false,
     val knockHeavy: Boolean = false,
-    val applySlow: Boolean = false
+    val applySlow: Boolean = false,
+    val hitSlots: Set<Int> = emptySet()
 )
 
 data class BeamEffect(
@@ -890,6 +891,7 @@ data class PlayerProfile(
     val difficulty: BotDifficulty = BotDifficulty.MEDIUM,
     val soundEnabled: Boolean = true,
     val vibrationEnabled: Boolean = true,
+    val screenShakeEnabled: Boolean = true,
     val musicVolume: Float = 0.55f,
     val sfxVolume: Float = 0.85f,
     val isMuted: Boolean = false,
@@ -979,6 +981,8 @@ data class BattleSnapshot(
     val roundPhase: RoundPhase = RoundPhase.INTRO,
     val phaseTimer: Float = 1.4f,
     val bannerText: String = "RONDE 1",
+    val ultimateCutInTimer: Float = 0f,
+    val ultimateCutInDuration: Float = 0.5f,
     val ultimateOverlayTimer: Float = 0f,
     val ultimateOverlayDuration: Float = 1.2f,
     val ultimateCasterSlot: Int = -1,

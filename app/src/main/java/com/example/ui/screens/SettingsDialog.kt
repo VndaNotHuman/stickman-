@@ -55,6 +55,7 @@ fun SettingsDialog(
     profile: PlayerProfile,
     onToggleSound: (Boolean) -> Unit,
     onToggleVibration: (Boolean) -> Unit,
+    onToggleScreenShake: (Boolean) -> Unit = {},
     onMusicVolumeChange: (Float) -> Unit = {},
     onSfxVolumeChange: (Float) -> Unit = {},
     onToggleMute: (Boolean) -> Unit = {},
@@ -115,6 +116,15 @@ fun SettingsDialog(
                     onCheckedChange = onToggleVibration,
                     colors = SwitchDefaults.colors(checkedThumbColor = TextWhite, checkedTrackColor = EzaPurple),
                     modifier = Modifier.testTag("switch_vibration")
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Getar Layar", color = TextWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Switch(
+                    checked = profile.screenShakeEnabled,
+                    onCheckedChange = onToggleScreenShake,
+                    colors = SwitchDefaults.colors(checkedThumbColor = TextWhite, checkedTrackColor = EzaPurple),
+                    modifier = Modifier.testTag("switch_screen_shake")
                 )
             }
 

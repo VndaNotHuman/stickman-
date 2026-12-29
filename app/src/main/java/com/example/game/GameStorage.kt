@@ -115,6 +115,7 @@ class GameStorage(context: Context) {
             difficulty = difficulty,
             soundEnabled = prefs.getBoolean(KEY_SOUND, true),
             vibrationEnabled = prefs.getBoolean(KEY_VIBRATION, true),
+            screenShakeEnabled = prefs.getBoolean(KEY_SCREEN_SHAKE, true),
             musicVolume = prefs.getFloat(KEY_MUSIC_VOL, 0.55f).coerceIn(0f, 1f),
             sfxVolume = prefs.getFloat(KEY_SFX_VOL, 0.85f).coerceIn(0f, 1f),
             isMuted = prefs.getBoolean(KEY_MUTED, false),
@@ -161,6 +162,7 @@ class GameStorage(context: Context) {
         editor.putString(KEY_DIFFICULTY, profile.difficulty.name)
         editor.putBoolean(KEY_SOUND, profile.soundEnabled)
         editor.putBoolean(KEY_VIBRATION, profile.vibrationEnabled)
+        editor.putBoolean(KEY_SCREEN_SHAKE, profile.screenShakeEnabled)
         editor.putFloat(KEY_MUSIC_VOL, profile.musicVolume)
         editor.putFloat(KEY_SFX_VOL, profile.sfxVolume)
         editor.putBoolean(KEY_MUTED, profile.isMuted)
@@ -359,6 +361,7 @@ class GameStorage(context: Context) {
         private const val KEY_DIFFICULTY = "difficulty"
         private const val KEY_SOUND = "sound_enabled"
         private const val KEY_VIBRATION = "vibration_enabled"
+        private const val KEY_SCREEN_SHAKE = "screen_shake_enabled"
         private const val KEY_MUSIC_VOL = "music_volume"
         private const val KEY_SFX_VOL = "sfx_volume"
         private const val KEY_MUTED = "is_muted"

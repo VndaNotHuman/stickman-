@@ -1,0 +1,194 @@
+ICON SKILL - STICKMAN ROH SIHIR
+Aturan: tiap hero 4 ikon, simbol dan warna tidak boleh sama dalam satu hero, dan tidak boleh sama dengan hero lain.
+
+Eza:
+- Skill 1: petir zigzag, ungu terang
+- Skill 2: pedang cahaya miring, biru elektrik
+- Skill 3: lingkaran rune pecah, violet tua
+- Ulti: naga petir melingkar, putih keunguan menyala
+
+Raka:
+- Skill 1: bola api kecil, oranye
+- Skill 2: pilar api, merah
+- Skill 3: cakar api tiga garis, oranye tua
+- Ulti: phoenix api mengepak, kuning keemasan
+
+Sinta:
+- Skill 1: tetes air, biru muda
+- Skill 2: gelombang ombak, biru laut
+- Skill 3: pusaran air spiral, toska
+- Ulti: naga air, biru tua menyala
+
+Bimo:
+- Skill 1: tinju batu, cokelat
+- Skill 2: dinding tanah retak, cokelat tua
+- Skill 3: gunung kecil, abu kecokelatan
+- Ulti: golem batu kepala saja, keemasan tanah
+
+Dewi:
+- Skill 1: daun melayang, hijau muda
+- Skill 2: bunga mekar, merah muda
+- Skill 3: akar melilit, hijau tua
+- Ulti: pohon roh besar, hijau keemasan
+
+Tania:
+- Skill 1: kepingan salju, putih kebiruan
+- Skill 2: jarum es tiga, biru es
+- Skill 3: mahkota es, perak biru
+- Ulti: serigala es, biru pucat menyala
+
+Gilang:
+- Skill 1: pusaran angin, hijau mint
+- Skill 2: sayap angin dua, putih kehijauan
+- Skill 3: tornado kecil, abu kehijauan
+- Ulti: elang angin, hijau terang menyala
+
+Nadia:
+- Skill 1: bintang kecil, kuning
+- Skill 2: bulan sabit, perak
+- Skill 3: rasi bintang tiga titik, ungu muda
+- Ulti: meteor jatuh, oranye keunguan
+
+Fajar:
+- Skill 1: matahari terbit setengah, oranye muda
+- Skill 2: sinar cahaya lurus, kuning terang
+- Skill 3: lingkaran fajar, merah muda keemasan
+- Ulti: matahari penuh berapi, putih keemasan
+
+Kian:
+- Skill 1: belati bayangan, abu tua
+- Skill 2: asap hitam melingkar, hitam keunguan
+- Skill 3: mata merah satu, merah tua
+- Ulti: sayap bayangan besar, hitam menyala ungu
+
+Naruto:
+- Skill 1: spiral chakra, biru
+- Skill 2: tiga siluet stickman, oranye
+- Skill 3: kepala kodok, oranye tua
+- Ulti: shuriken chakra raksasa, biru menyala putih
+
+Sasuke:
+- Skill 1: bola api uchiha, merah oranye
+- Skill 2: petir di tangan, biru putih
+- Skill 3: mata sharingan, merah hitam
+- Ulti: rusuk susanoo dan panah, ungu tua
+
+Sakura:
+- Skill 1: tinju retak tanah, merah muda tua
+- Skill 2: bunga sakura lima kelopak, merah muda
+- Skill 3: berlian di dahi, ungu muda kemerahan
+- Ulti: slug katsuyu, putih kebiruan
+
+Luna:
+- Skill 1: bulan purnama, perak putih
+- Skill 2: sabit ganda, ungu perak
+- Skill 3: kupu-kupu malam, biru malam
+- Ulti: gerhana bulan, hitam perak menyala
+
+Tiko:
+- Skill 1: roda gigi kecil, abu besi
+- Skill 2: bom bulat, hitam oranye
+- Skill 3: kunci pas miring, kuning besi
+- Ulti: meriam kristal, merah besi menyala
+
+Melodi:
+- Skill 1: not musik satu, merah muda terang
+- Skill 2: gelombang suara, ungu muda
+- Skill 3: harpa kecil, keemasan
+- Ulti: lingkaran not musik besar, pelangi lembut
+
+Kira:
+- Skill 1: kristal tajam, ungu kristal
+- Skill 2: pecahan kaca tiga, biru ungu
+- Skill 3: prisma segitiga, putih pelangi
+- Ulti: mahkota kristal raksasa, violet menyala
+
+Inka:
+- Skill 1: tinta hitam tetes, hitam
+- Skill 2: kuas miring, cokelat hitam
+- Skill 3: gulungan kertas terbuka, krem kecokelatan
+- Ulti: naga tinta, hitam kebiruan
+
+Besi:
+- Skill 1: perisai besi, abu perak
+- Skill 2: rantai besi melingkar, abu tua
+- Skill 3: palu besar, cokelat besi
+- Ulti: zirah besi penuh, perak menyala
+
+Pasir:
+- Skill 1: jam pasir, kuning pasir
+- Skill 2: pusaran pasir, cokelat muda
+- Skill 3: tangan pasir, oranye pasir
+- Ulti: badai pasir melingkar, keemasan tua
+
+Dalang:
+- Skill 1: wayang kulit siluet, cokelat emas
+- Skill 2: benang boneka dari atas, putih
+- Skill 3: gunungan wayang, hijau emas
+- Ulti: dua wayang raksasa berhadapan, merah emas
+
+Caca:
+- Skill 1: permen spiral, merah muda putih
+- Skill 2: gelembung tiga, biru muda kemerahan
+- Skill 3: kue lapis, cokelat merah muda
+- Ulti: hujan permen, pelangi terang
+
+Morva:
+- Skill 1: jamur beracun, ungu hijau
+- Skill 2: kabut racun, hijau racun
+- Skill 3: tengkorak kecil, putih kehijauan
+- Ulti: bunga bangkai raksasa, ungu tua kehijauan
+
+Jusin:
+- Skill 1: segel rune kotak, biru tua
+- Skill 2: rantai segel, emas tua
+- Skill 3: gerbang segel, merah tua
+- Ulti: lingkaran segel raksasa berlapis, putih emas
+
+Sera:
+- Skill 1: bulu sayap satu, putih
+- Skill 2: lingkaran halo, kuning lembut
+- Skill 3: sayap malaikat dua, putih keemasan
+- Ulti: pedang cahaya bersayap, putih menyala
+
+Damar:
+- Skill 1: lentera api kecil, oranye kuning
+- Skill 2: obor menyala, merah kuning
+- Skill 3: kunang-kunang api tiga, kuning hijau
+- Ulti: bola api roh besar bermata, oranye menyala
+
+Obito:
+- Skill 1: pusaran kamui spiral, oranye hitam
+- Skill 2: topeng spiral, oranye
+- Skill 3: mata mangekyou, merah hitam keunguan
+- Ulti: shuriken kamui raksasa, abu hitam
+
+Madara:
+- Skill 1: kipas perang gunbai, cokelat merah
+- Skill 2: api besar menyembur, merah tua
+- Skill 3: mata rinnegan lingkaran, ungu abu
+- Ulti: meteor raksasa jatuh, cokelat menyala
+
+Kakashi:
+- Skill 1: anjing ninja kepala, cokelat muda
+- Skill 2: petir raikiri di tangan, biru putih keabuan
+- Skill 3: mata sharingan tertutup miring, merah abu
+- Ulti: susanoo biru muda dan shuriken kamui, biru muda menyala
+
+Hashirama:
+- Skill 1: tunas kayu, hijau cokelat
+- Skill 2: tangan kayu besar, cokelat kayu
+- Skill 3: bunga racun mekar, merah muda kehijauan
+- Ulti: patung buddha kayu seribu tangan siluet, cokelat keemasan
+
+Rahasia: Bayangan Eza:
+- Skill 1: petir hitam zigzag, hitam ungu
+- Skill 2: pedang bayangan retak, abu ungu
+- Skill 3: wajah bayangan tersenyum, putih hitam
+- Ulti: naga bayangan bermata merah, hitam menyala merah
+
+Rahasia: Kepala Sekolah Iblis:
+- Skill 1: tanduk iblis dua, merah hitam
+- Skill 2: buku mantra terbuka, ungu tua emas
+- Skill 3: mata iblis vertikal, kuning merah
+- Ulti: gerbang neraka sekolah, merah menyala hitam

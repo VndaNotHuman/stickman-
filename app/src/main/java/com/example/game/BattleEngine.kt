@@ -7,6 +7,7 @@ import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.HpRed
 import com.example.ui.theme.RakaFlame
 import com.example.ui.theme.SintaCyan
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -121,6 +122,7 @@ class BattleEngine(
     private var snapshotAccum = 0f
     private var fusionUsedTeam0 = false
     private var fusionUsedTeam1 = false
+    private var pendingUltSlot = -1
 
     private var snapshot: BattleSnapshot
     private val isDuoMode = mode == GameMode.DUO_2V2 || mode == GameMode.DUO_AI_VS_AI
@@ -303,6 +305,7 @@ class BattleEngine(
         snapshotAccum = 0f
         fusionUsedTeam0 = false
         fusionUsedTeam1 = false
+        pendingUltSlot = -1
         trainingHitLog.clear()
         for (i in 0..3) {
             aiThinkTimers[i] = 0.30f + i * 0.04f
@@ -510,6 +513,16 @@ class BattleEngine(
         var phase = snapshot.roundPhase
         var phaseTimer = snapshot.phaseTimer
         var bannerText = snapshot.bannerText
+        var ultCutInTimer = snapshot.ultimateCutInTimer
+        // 0.5s ULTI cut-in FREEZE: timer, cooldowns, bots, physics, and ALL fighters pause completely!
+        if (ultCutInTimer > 0f) {
+            val nextCutIn = max(0f, ultCutInTimer - dt)
+            if (nextCutIn > 0f) {
+                snapshot = snapshot.copy(ultimateCutInTimer = nextCutIn)
+                return
+            }
+            ultCutInTimer = 0f
+        }
         var ultOverlayTimer = max(0f, snapshot.ultimateOverlayTimer - dt)
         val ultDuration = snapshot.ultimateOverlayDuration.coerceAtLeast(0.1f)
         var ultCasterSlot = snapshot.ultimateCasterSlot
@@ -935,15 +948,42 @@ class BattleEngine(
             }
         }
 
-        // Ultimate triggers (respects freezeTimer!)
+        // Ultimate triggers (0.5s freeze cut-in first, then execute!)
         for (s in 0..3) {
             val f = fighters[s] ?: continue
-            if (f.isDead || !inputs[s].ultimatePressed || !canTriggerUltimate(f)) continue
-            val targetSlot = findNearestEnemySlot(s, fighters) ?: continue
+            val executingPending = pendingUltSlot == s
+            if (!executingPending && (f.isDead || !inputs[s].ultimatePressed || !canTriggerUltimate(f))) continue
+            if (executingPending && f.isDead) {
+                pendingUltSlot = -1
+                continue
+            }
+            val targetSlot = findNearestEnemySlot(s, fighters) ?: run {
+                if (executingPending) pendingUltSlot = -1
+                continue
+            }
             val target = fighters[targetSlot] ?: continue
             val allySlot = if (isDuoMode) when (s) { 0 -> 2; 2 -> 0; 1 -> 3; else -> 1 } else -1
             val ally = if (allySlot in 0..3) fighters[allySlot] else null
             val def = GameData.getCharacter(f.characterId)
+
+            // Phase 1: Start 0.5s full-screen freeze cut-in before executing the Ultimate!
+            if (!executingPending && pendingUltSlot == -1) {
+                pendingUltSlot = s
+                sfx?.playElementUlt(def.element)
+                snapshot = snapshot.copy(
+                    ultimateCutInTimer = 0.50f,
+                    ultimateCutInDuration = 0.50f,
+                    ultimateCasterSlot = s,
+                    ultimateCasterChar = f.characterId,
+                    ultimateCasterSkinRarity = f.skinRarity,
+                    ultimateCasterColor = f.auraColor,
+                    ultimateTitle = def.ultimateName
+                )
+                return
+            }
+
+            // Phase 2: Cut-in finished — execute the Ultimate!
+            pendingUltSlot = -1
             if (f.characterId in NewEightHeroesKit.NEW_EIGHT_SET) {
                 fighters[s] = f.copy(
                     energy = 0f, action = FighterAction.ULTIMATE, actionTimer = 0f,
@@ -1093,6 +1133,24 @@ class BattleEngine(
             val f = fighters[s] ?: continue
             if (f.hp <= 0f && !f.isDead && mode != GameMode.TRAINING) {
                 fighters[s] = f.copy(isDead = true, hp = 0f, action = FighterAction.FALL, vx = -f.facing * 180f, vy = 220f)
+                // Defeat spirit smoke puffs & soul sparks (instead of vanishing blankly or lying flat!)
+                for (i in 0..17) {
+                    val ang = Random.nextFloat() * PI.toFloat() * 2f
+                    val spd = 45f + Random.nextFloat() * 145f
+                    val isSoulSpark = i % 3 == 0
+                    particles.add(
+                        Particle(
+                            x = f.x + (Random.nextFloat() - 0.5f) * 32f,
+                            y = f.y + 38f + (Random.nextFloat() - 0.5f) * 46f,
+                            vx = cos(ang) * spd * 0.65f,
+                            vy = 55f + Random.nextFloat() * 120f,
+                            color = if (isSoulSpark) f.auraColor else Color(0xFFC4B5FD),
+                            size = if (isSoulSpark) 5f + Random.nextFloat() * 4f else 11f + Random.nextFloat() * 8f,
+                            life = if (isSoulSpark) 0.72f else 0.95f,
+                            maxLife = if (isSoulSpark) 0.72f else 0.95f
+                        )
+                    )
+                }
                 if (f.characterId == CharacterId.CACA) {
                     clones.removeAll { it.ownerSlot == s && it.kind == "CACA_SUMMON" }
                 }
@@ -1175,6 +1233,7 @@ class BattleEngine(
             bannerText = bannerText,
             ultimateOverlayTimer = ultOverlayTimer,
             ultimateOverlayDuration = if (ultOverlayTimer > 0f) snapshot.ultimateOverlayDuration.coerceAtLeast(ultOverlayTimer) else 1.2f,
+            ultimateCutInTimer = ultCutInTimer,
             ultimateCasterSlot = ultCasterSlot,
             ultimateCasterChar = ultCasterChar,
             ultimateCasterSkinRarity = ultCasterRarity,
@@ -1556,9 +1615,11 @@ class BattleEngine(
                 spawnBurst(particles, nx, ny, Color(0xFFCCF2FF), 10); prIter.remove(); continue
             }
             var hitAny = false
+            var nextHitSlots = pr.hitSlots
             for (s in 0..3) {
                 val t = fighters[s] ?: continue
                 if (t.isDead || t.team == pr.ownerTeam) continue
+                if (s in nextHitSlots) continue
                 if (abs(nx - t.x) < pr.radius + 32f && abs(ny - (t.y + 52f)) < pr.radius + 52f) {
                     val isUlt = pr.kind == ProjectileKind.RASENSHURIKEN
                     val res = applyDamage(t, pr.damage, if (pr.vx >= 0) 1 else -1, pr.knockHeavy, particles, texts, "-${pr.damage.toInt()}", isUltimate = isUlt, customColor = pr.color)
@@ -1566,6 +1627,7 @@ class BattleEngine(
                     fighters[s] = res
                     fighters[pr.ownerSlot] = addComboAndDamage(fighters[pr.ownerSlot]!!, pr.damage.toInt(), texts)
                     hitAny = true
+                    nextHitSlots = nextHitSlots + s
                     shake = max(shake, if (pr.knockHeavy) 9f else 4f)
                     sfx?.playKick()
                     if (!pr.pierce) break
@@ -1573,7 +1635,7 @@ class BattleEngine(
             }
             if (hitAny && !pr.pierce) prIter.remove()
             else if (nx < -60f || nx > 1060f) prIter.remove()
-            else prIter.set(pr.copy(x = nx, y = ny, life = life, phase = pr.phase + dt * 10f))
+            else prIter.set(pr.copy(x = nx, y = ny, life = life, phase = pr.phase + dt * 10f, hitSlots = nextHitSlots))
         }
         return shake
     }
@@ -2208,12 +2270,38 @@ class BattleEngine(
         var vy = f.vy
         if (!rooted && input.jumpPressed && f.y <= 1f) {
             vy = baseJumpVy * def.jumpMultiplier
-            spawnBurst(particles, f.x, 4f, f.auraColor.copy(alpha = 0.7f), 5)
+            spawnManaFootSparks(particles, f.x, f.auraColor, 7)
         }
+        val wasAirborne = f.y > 2f
         val nextAction = when { f.y > 2f || vy > 0f -> FighterAction.JUMP; !rooted && abs(input.moveX) > 0.15f -> FighterAction.WALK; else -> FighterAction.IDLE }
         val walkPhase = if (nextAction == FighterAction.WALK) f.walkPhase + dt * 11f * def.speedMultiplier * boost else f.walkPhase + dt * 2.5f
         val walkLean = if (nextAction == FighterAction.WALK) input.moveX * 8f else 0f
-        return applyPhysicsAndGravity(f.copy(vx = vx, vy = vy, action = nextAction, walkPhase = walkPhase, torsoLeanDeg = walkLean), dt)
+        val moved = applyPhysicsAndGravity(f.copy(vx = vx, vy = vy, action = nextAction, walkPhase = walkPhase, torsoLeanDeg = walkLean), dt)
+        if (wasAirborne && moved.y <= 0.01f && f.vy < -60f) {
+            spawnManaFootSparks(particles, moved.x, f.auraColor, 8)
+        }
+        return moved
+    }
+
+    private fun spawnManaFootSparks(particles: MutableList<Particle>, x: Float, color: Color, count: Int) {
+        if (particles.size > 90) return
+        repeat(count) { i ->
+            val spread = if (i % 2 == 0) 1f else -1f
+            val vx = spread * (35f + Random.nextFloat() * 90f)
+            val vy = 22f + Random.nextFloat() * 68f
+            particles.add(
+                Particle(
+                    x = x + spread * (6f + Random.nextFloat() * 12f),
+                    y = 4f,
+                    vx = vx,
+                    vy = vy,
+                    color = if (i % 3 == 0) Color(0xFFA7F3D0) else color.copy(alpha = 0.92f),
+                    size = 3.2f + Random.nextFloat() * 2.6f,
+                    life = 0.34f + Random.nextFloat() * 0.16f,
+                    maxLife = 0.5f
+                )
+            )
+        }
     }
 
     private fun applyGravityOnly(f: FighterState, dt: Float): FighterState {

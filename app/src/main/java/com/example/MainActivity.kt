@@ -993,7 +993,8 @@ class MainActivity : ComponentActivity() {
                                     GameMode.STORY -> ScreenRoute.STORY_SELECT
                                     else -> ScreenRoute.MAIN_MENU
                                 }
-                            }
+                            },
+                            screenShakeEnabled = profile.screenShakeEnabled
                         )
                     }
 
@@ -1066,6 +1067,9 @@ class MainActivity : ComponentActivity() {
                         onToggleVibration = { enabled ->
                             sfx.vibrationEnabled = enabled
                             updateProfile(profile.copy(vibrationEnabled = enabled))
+                        },
+                        onToggleScreenShake = { enabled ->
+                            updateProfile(profile.copy(screenShakeEnabled = enabled))
                         },
                         onMusicVolumeChange = { vol ->
                             sfx.musicVolume = vol

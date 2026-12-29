@@ -2,8 +2,11 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,8 +51,14 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -57,6 +66,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import com.example.game.AllyCommand
 import com.example.game.ArenaId
 import com.example.game.BattleEngine
@@ -121,7 +133,8 @@ fun BattleScreen(
     onNextStoryStage: (() -> Unit)? = null,
     onChangeChars: (() -> Unit)? = null,
     onWatchReplay: (() -> Unit)? = null,
-    onExitToMenu: () -> Unit
+    onExitToMenu: () -> Unit,
+    screenShakeEnabled: Boolean = true
 ) {
     val engine = remember(
         mode, storyStageNumber, arenaId, difficulty,
@@ -274,6 +287,7 @@ fun BattleScreen(
         ArenaCanvas(
             snapshot = snapshot,
             animTime = animTime,
+            screenShakeEnabled = screenShakeEnabled,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -297,26 +311,25 @@ fun BattleScreen(
                     }
                 }
 
-                // Center Timer & Mode Badge
+                // Center Glowing Crystal Timer with rotating rune circle
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ShadowSurface.copy(alpha = 0.92f))
-                            .border(2.dp, if (isAiSpectateMode) SintaCyan else EzaPurpleBright, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = when (mode) {
-                                GameMode.TRAINING -> "∞"
-                                GameMode.SURVIVAL -> "G${snapshot.survivalWave}"
-                                else -> "${snapshot.roundTimer.toInt().coerceAtLeast(0)}"
-                            },
-                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 24.sp),
-                            color = if (snapshot.roundTimer <= 10f && mode != GameMode.TRAINING && mode != GameMode.SURVIVAL) HpRed else GoldCoin
-                        )
+                    val isUrgent = snapshot.roundTimer <= 10f && mode != GameMode.TRAINING && mode != GameMode.SURVIVAL
+                    val crystalColor = when {
+                        isUrgent -> HpRed
+                        isAiSpectateMode -> SintaCyan
+                        else -> Color(0xFF7DD3FC)
                     }
+                    val timerText = when (mode) {
+                        GameMode.TRAINING -> "∞"
+                        GameMode.SURVIVAL -> "G${snapshot.survivalWave}"
+                        else -> "${snapshot.roundTimer.toInt().coerceAtLeast(0)}"
+                    }
+                    CrystalTimerBadge(
+                        text = timerText,
+                        crystalColor = crystalColor,
+                        animTime = animTime,
+                        isUrgent = isUrgent
+                    )
                     Text(
                         text = when {
                             mode == GameMode.SURVIVAL -> "KO ${snapshot.survivalKills}"
@@ -329,8 +342,8 @@ fun BattleScreen(
                             mode == GameMode.DUO_2V2 -> "DUO 2v2"
                             else -> "R${snapshot.roundNumber}"
                         },
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (snapshot.p2.bossPhase == 3) Color(0xFFFF6D3A) else TextWhite
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                        color = if (snapshot.p2.bossPhase == 3) Color(0xFFFF6D3A) else Color(0xFFE9D5FF)
                     )
                 }
 
@@ -683,6 +696,7 @@ fun BattleScreen(
                     ActionCluster1P(
                         energyReady = snapshot.p1.energy >= 100f,
                         ultimateColor = snapshot.p1.auraColor,
+                        characterId = p1CharId,
                         skills = p1Skills,
                         s1Cooldown = snapshot.p1.skill1Cooldown,
                         s2Cooldown = snapshot.p1.skill2Cooldown,
@@ -693,13 +707,26 @@ fun BattleScreen(
                         onPunch = { p1PunchQueue[0] = true },
                         onKick = { p1KickQueue[0] = true },
                         onBlockChange = { p1BlockRef[0] = it },
+                        onJump = { p1JumpQueue[0] = true },
                         onUltimate = { p1UltQueue[0] = true },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = 14.dp, bottom = 10.dp)
+                            .padding(end = 12.dp, bottom = 10.dp)
                     )
                 }
             }
+        }
+
+        // 4b. Dramatic 0.5s ULTI Freeze Eye-Slice Cut-In Overlay
+        if (snapshot.ultimateCutInTimer > 0f && !showPreDialog && matchResult == null) {
+            val dur = snapshot.ultimateCutInDuration.coerceAtLeast(0.1f)
+            val progress = (1f - snapshot.ultimateCutInTimer / dur).coerceIn(0f, 1f)
+            UltimateCutInOverlay(
+                casterName = GameData.getCharacter(snapshot.ultimateCasterChar).name,
+                ultTitle = snapshot.ultimateTitle.ifEmpty { "JURUS PAMUNGKAS!" },
+                ultColor = snapshot.ultimateCasterColor,
+                progress = progress
+            )
         }
 
         // 5. Story Pre-Dialog & Post-Dialog Overlays
@@ -814,6 +841,160 @@ private fun MiniHudPill(
 }
 
 @Composable
+private fun CrystalTimerBadge(
+    text: String,
+    crystalColor: Color,
+    animTime: Float,
+    isUrgent: Boolean
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(56.dp)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val pulse = 1f + sin(animTime * (if (isUrgent) 8f else 3.2f)) * (if (isUrgent) 0.08f else 0.045f)
+            val outerR = size.minDimension * 0.47f
+            // Rotating rune circle around crystal
+            rotate(degrees = animTime * 38f, pivot = c) {
+                drawCircle(crystalColor.copy(alpha = 0.45f), radius = outerR, center = c, style = Stroke(width = 1.6f))
+                for (i in 0 until 8) {
+                    val ang = i * (PI.toFloat() * 2f / 8f)
+                    val p0 = Offset(c.x + cos(ang) * (outerR - 4f), c.y + sin(ang) * (outerR - 4f))
+                    val p1 = Offset(c.x + cos(ang) * (outerR + 2f), c.y + sin(ang) * (outerR + 2f))
+                    drawLine(crystalColor.copy(alpha = 0.85f), p0, p1, strokeWidth = 2f, cap = StrokeCap.Round)
+                }
+            }
+            // Glowing diamond crystal body
+            val dr = size.minDimension * 0.37f * pulse
+            val diamond = Path().apply {
+                moveTo(c.x, c.y - dr * 1.12f)
+                lineTo(c.x + dr * 0.92f, c.y)
+                lineTo(c.x, c.y + dr * 1.12f)
+                lineTo(c.x - dr * 0.92f, c.y)
+                close()
+            }
+            drawPath(
+                diamond,
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF1F1240), crystalColor.copy(alpha = 0.65f), Color(0xFF0E0824)),
+                    start = Offset(c.x - dr, c.y - dr),
+                    end = Offset(c.x + dr, c.y + dr)
+                )
+            )
+            drawPath(diamond, crystalColor, style = Stroke(width = 2.6f))
+            // Inner crystal highlight facet
+            drawLine(Color.White.copy(alpha = 0.55f), Offset(c.x - dr * 0.48f, c.y - dr * 0.08f), Offset(c.x, c.y - dr * 0.88f), strokeWidth = 1.6f)
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.Black),
+            color = if (isUrgent) Color(0xFFFFD6D6) else GoldCoin
+        )
+    }
+}
+
+@Composable
+private fun UltimateCutInOverlay(
+    casterName: String,
+    ultTitle: String,
+    ultColor: Color,
+    progress: Float
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF05010E).copy(alpha = 0.78f))
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val bandY = h * 0.46f
+            val bandH = h * 0.30f * (0.65f + 0.35f * sin(progress * PI.toFloat()).coerceIn(0f, 1f))
+            // Diagonal dramatic cut-in slash band
+            val band = Path().apply {
+                moveTo(0f, bandY - bandH * 0.68f)
+                lineTo(w, bandY - bandH * 0.36f)
+                lineTo(w, bandY + bandH * 0.68f)
+                lineTo(0f, bandY + bandH * 0.36f)
+                close()
+            }
+            drawPath(
+                band,
+                Brush.horizontalGradient(
+                    colors = listOf(Color(0xFF0A0318), ultColor.copy(alpha = 0.65f), Color(0xFF0A0318))
+                )
+            )
+            drawLine(ultColor, Offset(0f, bandY - bandH * 0.68f), Offset(w, bandY - bandH * 0.36f), strokeWidth = 5f)
+            drawLine(Color.White.copy(alpha = 0.9f), Offset(0f, bandY + bandH * 0.36f), Offset(w, bandY + bandH * 0.68f), strokeWidth = 4f)
+
+            // Horizontal high-speed cut lines
+            for (i in 0..7) {
+                val ly = bandY - bandH * 0.5f + i * (bandH * 0.14f)
+                val slide = ((progress * 1.8f + i * 0.21f) % 1f) * w * 0.5f
+                drawLine(Color.White.copy(alpha = 0.24f), Offset(slide, ly), Offset(slide + w * 0.35f, ly + 8f), strokeWidth = 2.4f)
+            }
+
+            // Close-up stylized glowing hero eye-slice centered in the banner!
+            val ex = w * 0.34f
+            val ey = bandY
+            val ew = h * 0.30f
+            val eh = bandH * 0.36f
+            // Dark silhouette brow & mask shadow
+            val eyeShape = Path().apply {
+                moveTo(ex - ew * 0.52f, ey + eh * 0.10f)
+                quadraticTo(ex - ew * 0.05f, ey - eh * 1.08f, ex + ew * 0.56f, ey - eh * 0.22f)
+                quadraticTo(ex + ew * 0.04f, ey + eh * 0.95f, ex - ew * 0.52f, ey + eh * 0.10f)
+                close()
+            }
+            drawPath(eyeShape, Color(0xFF0B0418))
+            // Glowing fierce iris & slit pupil
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White, ultColor, Color.Transparent),
+                    center = Offset(ex + ew * 0.04f, ey),
+                    radius = eh * 0.85f
+                ),
+                radius = eh * 0.85f,
+                center = Offset(ex + ew * 0.04f, ey)
+            )
+            drawOval(
+                color = Color.White,
+                topLeft = Offset(ex - eh * 0.22f, ey - eh * 0.22f),
+                size = Size(eh * 0.44f, eh * 0.44f)
+            )
+            drawPath(eyeShape, ultColor, style = Stroke(width = 5f))
+            // Glowing energy flare streak out of eye
+            drawLine(
+                color = Color.White.copy(alpha = 0.92f),
+                start = Offset(ex - ew * 0.7f, ey + 6f),
+                end = Offset(ex + ew * 1.6f, ey - 10f),
+                strokeWidth = 3.5f,
+                cap = StrokeCap.Round
+            )
+        }
+        Column(
+            horizontalAlignment = Alignment.End,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 36.dp)
+        ) {
+            Text(
+                text = casterName.uppercase(),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp),
+                color = Color.White.copy(alpha = 0.88f)
+            )
+            Text(
+                text = ultTitle.uppercase(),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 36.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp),
+                color = GoldCoin
+            )
+        }
+    }
+}
+
+@Composable
 private fun FighterHudBar(
     fighter: FighterState,
     alignRight: Boolean,
@@ -823,15 +1004,30 @@ private fun FighterHudBar(
 ) {
     val def = GameData.getCharacter(fighter.characterId)
     val displayName = fighter.displayNameOverride ?: def.name
-    val hpRatio = (fighter.hp / fighter.maxHp).coerceIn(0f, 1f)
+    val hpRatio = (fighter.hp / fighter.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    // Delayed trailing damage bar: shrinks smoothly behind instant HP loss
+    var targetTrail by remember(fighter.slot) { mutableFloatStateOf(hpRatio) }
+    LaunchedEffect(hpRatio) {
+        if (hpRatio >= targetTrail) {
+            targetTrail = hpRatio
+        } else {
+            kotlinx.coroutines.delay(130L)
+            targetTrail = hpRatio
+        }
+    }
+    val trailRatio by animateFloatAsState(
+        targetValue = targetTrail,
+        animationSpec = tween(durationMillis = if (targetTrail > hpRatio) 0 else 480),
+        label = "hp_trail"
+    )
     val energyRatio = (fighter.energy / 100f).coerceIn(0f, 1f)
-    val avatarSize = if (compact) 30.dp else 40.dp
-    val barHeight = if (compact) 13.dp else 17.dp
+    val avatarSize = if (compact) 34.dp else 44.dp
+    val barHeight = if (compact) 15.dp else 20.dp
 
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (!alignRight) {
             AvatarDot(fighter.characterId, def.isPlayable && fighter.monsterId == null, def.portraitRes, fighter.auraColor, avatarSize)
@@ -847,8 +1043,8 @@ private fun FighterHudBar(
                 if (!alignRight) {
                     Text(
                         displayName.uppercase(),
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 10.sp else 12.sp),
-                        color = TextWhite,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Black),
+                        color = Color(0xFFF3E8FF),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -857,35 +1053,61 @@ private fun FighterHudBar(
                     if (showRoundDots) RoundDots(wins = fighter.roundWins, accent = fighter.auraColor)
                     Text(
                         displayName.uppercase(),
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 10.sp else 12.sp),
-                        color = TextWhite,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Black),
+                        color = Color(0xFFF3E8FF),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
             Spacer(Modifier.height(1.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(barHeight)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.78f))
-                    .border(1.5.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+            // Horizontal Spell Scroll HP Bar with left & right mana crystals
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                ScrollEndCrystal(color = if (alignRight) Color(0xFF38BDF8) else fighter.auraColor, height = barHeight + 4.dp)
                 Box(
                     modifier = Modifier
-                        .align(if (alignRight) Alignment.CenterEnd else Alignment.CenterStart)
-                        .fillMaxHeight()
-                        .fillMaxWidth(hpRatio)
-                        .background(Brush.horizontalGradient(listOf(HpRedDark, HpRed)))
-                )
-                Text(
-                    text = "${fighter.hp.toInt().coerceAtLeast(0)}/${fighter.maxHp.toInt()}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 8.sp else 10.sp, fontWeight = FontWeight.Bold),
-                    color = TextWhite,
-                    modifier = Modifier.align(Alignment.Center)
-                )
+                        .weight(1f)
+                        .height(barHeight)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color(0xFF2B1C3D), Color(0xFF140B24))
+                            )
+                        )
+                        .border(1.4.dp, Color(0xFFC4B5FD).copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+                ) {
+                    // Delayed red/crimson trailing damage ghost bar
+                    Box(
+                        modifier = Modifier
+                            .align(if (alignRight) Alignment.CenterEnd else Alignment.CenterStart)
+                            .fillMaxHeight()
+                            .fillMaxWidth(trailRatio.coerceAtLeast(hpRatio))
+                            .background(Color(0xFFDC2626).copy(alpha = 0.78f))
+                    )
+                    // Current live HP fill
+                    Box(
+                        modifier = Modifier
+                            .align(if (alignRight) Alignment.CenterEnd else Alignment.CenterStart)
+                            .fillMaxHeight()
+                            .fillMaxWidth(hpRatio)
+                            .background(
+                                Brush.horizontalGradient(
+                                    if (alignRight) listOf(Color(0xFFF43F5E), Color(0xFFBE123C))
+                                    else listOf(Color(0xFF7C3AED), Color(0xFFEC4899))
+                                )
+                            )
+                    )
+                    Text(
+                        text = "${fighter.hp.toInt().coerceAtLeast(0)}/${fighter.maxHp.toInt()}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 8.sp else 10.sp, fontWeight = FontWeight.Black),
+                        color = TextWhite,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+                ScrollEndCrystal(color = if (alignRight) fighter.auraColor else Color(0xFF38BDF8), height = barHeight + 4.dp)
             }
             if (!compact) {
                 Spacer(Modifier.height(2.dp))
@@ -894,8 +1116,8 @@ private fun FighterHudBar(
                         .fillMaxWidth(0.84f)
                         .height(7.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .border(1.dp, if (energyRatio >= 1f) EzaMagentaRift else EnergyCyan.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                        .background(Color(0xFF120A24).copy(alpha = 0.85f))
+                        .border(1.dp, if (energyRatio >= 1f) EzaMagentaRift else EnergyCyan.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
                 ) {
                     Box(
                         modifier = Modifier
@@ -904,7 +1126,7 @@ private fun FighterHudBar(
                             .fillMaxWidth(energyRatio)
                             .background(
                                 Brush.horizontalGradient(
-                                    if (energyRatio >= 1f) listOf(EzaPurple, EzaMagentaRift) else listOf(EnergyCyan, EnergyCyanBright)
+                                    if (energyRatio >= 1f) listOf(EzaPurple, GoldCoin) else listOf(EnergyCyan, EnergyCyanBright)
                                 )
                             )
                     )
@@ -918,6 +1140,23 @@ private fun FighterHudBar(
 }
 
 @Composable
+private fun ScrollEndCrystal(color: Color, height: androidx.compose.ui.unit.Dp) {
+    Canvas(modifier = Modifier.size(width = 10.dp, height = height)) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(w * 0.5f, 0f)
+            lineTo(w, h * 0.5f)
+            lineTo(w * 0.5f, h)
+            lineTo(0f, h * 0.5f)
+            close()
+        }
+        drawPath(path, color)
+        drawPath(path, Color.White.copy(alpha = 0.75f), style = Stroke(width = 1.2f))
+    }
+}
+
+@Composable
 private fun AvatarDot(
     characterId: CharacterId,
     isPlayable: Boolean,
@@ -925,23 +1164,37 @@ private fun AvatarDot(
     borderColor: Color,
     size: androidx.compose.ui.unit.Dp
 ) {
-    if (isPlayable) {
-        CharacterPortraitBadge(
-            characterId = characterId,
-            borderColor = borderColor,
-            auraColor = borderColor,
-            modifier = Modifier.size(size)
-        )
-    } else {
-        Image(
-            painter = painterResource(id = resId),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(size)
-                .clip(CircleShape)
-                .border(2.dp, borderColor, CircleShape)
-        )
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size)) {
+        if (isPlayable) {
+            CharacterPortraitBadge(
+                characterId = characterId,
+                borderColor = borderColor,
+                auraColor = borderColor,
+                modifier = Modifier.fillMaxSize().padding(3.dp)
+            )
+        } else {
+            Image(
+                painter = painterResource(id = resId),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(3.dp)
+                    .clip(CircleShape)
+            )
+        }
+        // Circular rune ring frame around portrait
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(this.size.width / 2f, this.size.height / 2f)
+            val r = this.size.minDimension * 0.48f
+            drawCircle(borderColor, radius = r, center = c, style = Stroke(width = 2.2f))
+            for (i in 0 until 8) {
+                val ang = i * (PI.toFloat() * 2f / 8f)
+                val px = c.x + cos(ang) * r
+                val py = c.y + sin(ang) * r
+                drawCircle(Color.White.copy(alpha = 0.8f), radius = 1.6f, center = Offset(px, py))
+            }
+        }
     }
 }
 

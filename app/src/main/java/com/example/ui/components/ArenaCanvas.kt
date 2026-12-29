@@ -57,11 +57,12 @@ import kotlin.random.Random
 fun ArenaCanvas(
     snapshot: BattleSnapshot,
     animTime: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    screenShakeEnabled: Boolean = true
 ) {
-    val arenaDef = GameData.getArena(snapshot.arenaId)
-    val shakeX = if (snapshot.screenShake > 0.2f) (Random.nextFloat() - 0.5f) * snapshot.screenShake * 2f else 0f
-    val shakeY = if (snapshot.screenShake > 0.2f) (Random.nextFloat() - 0.5f) * snapshot.screenShake * 2f else 0f
+    val activeShake = if (screenShakeEnabled) snapshot.screenShake else 0f
+    val shakeX = if (activeShake > 0.2f) (Random.nextFloat() - 0.5f) * activeShake * 2f else 0f
+    val shakeY = if (activeShake > 0.2f) (Random.nextFloat() - 0.5f) * activeShake * 2f else 0f
     val focusShift = (500f - snapshot.cameraFocusX) * (snapshot.cameraZoom - 1f) * 0.45f
 
     Box(
@@ -73,13 +74,6 @@ fun ArenaCanvas(
                 translationX = focusShift
             }
     ) {
-        Image(
-            painter = painterResource(id = arenaDef.backdropRes),
-            contentDescription = arenaDef.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -87,27 +81,17 @@ fun ArenaCanvas(
             val scaleX = w / 1000f
             val scaleY = h / 460f
 
-            drawArenaAtmosphere(snapshot.arenaId, w, h, groundY, animTime)
+            // Twilight spirit magic world sky, floating islands, crystal spires, ruined temple & fireflies
+            drawTwilightSpiritBackdrop(w, h, groundY, animTime)
 
-            // Ground stage
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Black.copy(alpha = 0.28f),
-                        Color(0xFF0A0516).copy(alpha = 0.78f),
-                        Color(0xFF05020C).copy(alpha = 0.96f)
-                    ),
-                    startY = groundY - 6f,
-                    endY = h
-                ),
-                topLeft = Offset(0f, groundY - 6f),
-                size = Size(w, h - groundY + 6f)
-            )
-            drawLine(
-                color = if (snapshot.ultimateOverlayTimer > 0f) snapshot.ultimateCasterColor else EzaPurpleBright.copy(alpha = 0.55f),
-                start = Offset(0f, groundY),
-                end = Offset(w, groundY),
-                strokeWidth = 3.5f
+            // Textured stone stage floor with rune lines, perspective magic circle & small glowing crystals
+            drawTwilightSpiritFloor(
+                w = w,
+                h = h,
+                groundY = groundY,
+                animTime = animTime,
+                ultActive = snapshot.ultimateOverlayTimer > 0f || snapshot.ultimateCutInTimer > 0f,
+                ultColor = snapshot.ultimateCasterColor
             )
 
             // Ultimate darken + unique cinematic animation for ALL 13 characters!
@@ -239,6 +223,39 @@ fun ArenaCanvas(
             }
             for (fighter in orderedFighters) {
                 if (fighter.isDead) continue
+                // Ground contact shadow right beneath fighter so landing spot is unmistakable
+                val altFactor = (1f - fighter.y / 260f).coerceIn(0.32f, 1f)
+                val fx = fighter.x * scaleX + shakeX
+                val shW = (if (fighter.monsterId != null) 78f else 62f) * scaleX * altFactor
+                val shH = 14f * scaleY * altFactor
+                drawOval(
+                    color = Color(0xFF04020B).copy(alpha = 0.62f * altFactor),
+                    topLeft = Offset(fx - shW * 0.5f, groundY + shakeY - shH * 0.5f),
+                    size = Size(shW, shH)
+                )
+                // Crisp directional speed lines & element trail on fast moves / skills / ult
+                val isFast = kotlin.math.abs(fighter.vx) > 220f ||
+                    fighter.action == FighterAction.DASH ||
+                    fighter.action == FighterAction.SKILL ||
+                    fighter.action == FighterAction.ULTIMATE
+                if (isFast) {
+                    val dir = if (kotlin.math.abs(fighter.vx) > 20f) {
+                        if (fighter.vx > 0f) -1f else 1f
+                    } else -fighter.facing.toFloat()
+                    val cy = groundY - (fighter.y + 52f) * scaleY + shakeY
+                    for (i in 0..4) {
+                        val oyLine = (i - 2) * 14f * scaleY
+                        val len = (36f + (i % 3) * 26f) * scaleX
+                        val startX = fx + dir * (16f + (i % 2) * 14f) * scaleX
+                        drawLine(
+                            color = fighter.auraColor.copy(alpha = 0.42f - i * 0.05f),
+                            start = Offset(startX, cy + oyLine),
+                            end = Offset(startX + dir * len, cy + oyLine),
+                            strokeWidth = (3.5f - (i % 2) * 1f) * scaleY.coerceIn(0.75f, 1.3f),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
                 val isChained = snapshot.chains.isNotEmpty() &&
                     ((snapshot.ultimateCasterSlot == 0 && fighter.team == 1) || (snapshot.ultimateCasterSlot == 1 && fighter.team == 0))
                 if (fighter.monsterId != null) {
@@ -329,8 +346,41 @@ fun ArenaCanvas(
                         }
                     }
                     else -> {
-                        drawCircle(p.color.copy(alpha = alpha * 0.55f), radius = p.size * 1.6f * alpha, center = Offset(px, py))
-                        drawCircle(p.color.copy(alpha = alpha), radius = p.size * (0.4f + 0.6f * alpha), center = Offset(px, py))
+                        // Directional mana spark shard (sharp diamond/streak instead of plain circle)
+                        val spd = kotlin.math.hypot(p.vx, p.vy)
+                        if (spd > 28f) {
+                            val nx = p.vx / spd
+                            val ny = -p.vy / spd
+                            val len = (p.size * 2.4f + (spd * 0.025f)).coerceAtMost(28f) * alpha
+                            val tx = px - nx * len
+                            val ty = py - ny * len
+                            drawLine(
+                                color = p.color.copy(alpha = alpha * 0.85f),
+                                start = Offset(tx, ty),
+                                end = Offset(px, py),
+                                strokeWidth = (p.size * 0.8f * alpha).coerceAtLeast(1.8f),
+                                cap = StrokeCap.Round
+                            )
+                            drawLine(
+                                color = Color.White.copy(alpha = alpha * 0.9f),
+                                start = Offset(px - nx * len * 0.45f, py - ny * len * 0.45f),
+                                end = Offset(px, py),
+                                strokeWidth = (p.size * 0.35f * alpha).coerceAtLeast(1f),
+                                cap = StrokeCap.Round
+                            )
+                        } else {
+                            // Ambient glowing mana diamond
+                            val sr = p.size * (0.55f + 0.55f * alpha)
+                            val diamond = Path().apply {
+                                moveTo(px, py - sr * 1.35f)
+                                lineTo(px + sr * 0.9f, py)
+                                lineTo(px, py + sr * 1.35f)
+                                lineTo(px - sr * 0.9f, py)
+                                close()
+                            }
+                            drawPath(diamond, p.color.copy(alpha = alpha * 0.78f))
+                            drawPath(diamond, Color.White.copy(alpha = alpha * 0.55f), style = Stroke(width = 1.2f))
+                        }
                     }
                 }
             }
@@ -964,35 +1014,263 @@ private fun DrawScope.drawLightningBolt(bolt: LightningBolt, scaleX: Float, grou
     drawPath(path, Color.White.copy(alpha = alpha), style = Stroke(width = 5f))
 }
 
-private fun DrawScope.drawArenaAtmosphere(arenaId: ArenaId, w: Float, h: Float, groundY: Float, animTime: Float) {
+private fun DrawScope.drawTwilightSpiritBackdrop(w: Float, h: Float, groundY: Float, animTime: Float) {
+    // 1. Muted deep-purple to midnight-blue dusk sky gradient (so bright stickmen & effects pop!)
     drawRect(
-        brush = Brush.verticalGradient(listOf(Color(0xFF0A0518).copy(alpha = 0.28f), Color(0xFF0B0619).copy(alpha = 0.18f), Color(0xFF080412).copy(alpha = 0.52f))),
-        size = Size(w, h)
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF1A1038),
+                Color(0xFF28194E),
+                Color(0xFF1C234B),
+                Color(0xFF131934)
+            ),
+            startY = 0f,
+            endY = groundY
+        ),
+        size = Size(w, groundY + 8f)
     )
-    if (arenaId == ArenaId.SEKOLAH) {
-        val poleX = w * 0.52f
-        val poleTop = h * 0.10f
-        drawLine(Color(0xFFEAEAEA), Offset(poleX, groundY), Offset(poleX, poleTop), strokeWidth = 4f)
-        val wave = sin(animTime * 5f) * 6f
-        val redPath = Path().apply {
-            moveTo(poleX + 2f, poleTop + 4f)
-            quadraticTo(poleX + 24f, poleTop + 4f + wave, poleX + 46f, poleTop + 6f - wave * 0.5f)
-            lineTo(poleX + 46f, poleTop + 17f - wave * 0.5f)
-            quadraticTo(poleX + 24f, poleTop + 17f + wave, poleX + 2f, poleTop + 17f)
+
+    // 2. Soft dusk horizon mist & subtle spirit moon
+    val moonX = w * 0.50f
+    val moonY = h * 0.24f
+    val moonR = h * 0.14f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFF9F8AE6).copy(alpha = 0.20f), Color(0xFF4A3D82).copy(alpha = 0.08f), Color.Transparent),
+            center = Offset(moonX, moonY),
+            radius = moonR * 3.1f
+        ),
+        radius = moonR * 3.1f,
+        center = Offset(moonX, moonY)
+    )
+    drawCircle(color = Color(0xFFCBBFF2).copy(alpha = 0.28f), radius = moonR * 0.85f, center = Offset(moonX, moonY))
+    drawCircle(color = Color(0xFF241748).copy(alpha = 0.35f), radius = moonR * 0.72f, center = Offset(moonX + moonR * 0.24f, moonY - moonR * 0.14f))
+
+    // 3. Distant floating stone islands (muted dusk silhouette with soft underside & mana wisps)
+    fun drawFloatingIsland(cx: Float, cy: Float, iw: Float, ih: Float, bobPhase: Float, withTower: Boolean, withArch: Boolean) {
+        val by = cy + sin(animTime * 0.7f + bobPhase) * 4.5f
+        val islandPath = Path().apply {
+            moveTo(cx - iw * 0.5f, by)
+            lineTo(cx + iw * 0.5f, by)
+            lineTo(cx + iw * 0.34f, by + ih * 0.42f)
+            lineTo(cx + iw * 0.08f, by + ih)
+            lineTo(cx - iw * 0.18f, by + ih * 0.62f)
+            lineTo(cx - iw * 0.40f, by + ih * 0.35f)
             close()
         }
-        val whitePath = Path().apply {
-            moveTo(poleX + 2f, poleTop + 17f)
-            quadraticTo(poleX + 24f, poleTop + 17f + wave, poleX + 46f, poleTop + 17f - wave * 0.5f)
-            lineTo(poleX + 46f, poleTop + 30f - wave * 0.5f)
-            quadraticTo(poleX + 24f, poleTop + 30f + wave, poleX + 2f, poleTop + 30f)
+        drawPath(islandPath, Color(0xFF1A1633).copy(alpha = 0.84f))
+        // Subtle glowing moss/rune rim on top
+        drawLine(Color(0xFF6B5BA8).copy(alpha = 0.36f), Offset(cx - iw * 0.48f, by), Offset(cx + iw * 0.48f, by), strokeWidth = 2.5f)
+        // Tiny mana crystal beneath island
+        drawLine(Color(0xFF56C9E6).copy(alpha = 0.26f), Offset(cx + iw * 0.08f, by + ih * 0.85f), Offset(cx + iw * 0.08f, by + ih + 10f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+
+        if (withTower) {
+            val tw = iw * 0.22f
+            val th = ih * 1.45f
+            val spire = Path().apply {
+                moveTo(cx - tw * 0.5f, by)
+                lineTo(cx - tw * 0.28f, by - th * 0.68f)
+                lineTo(cx, by - th)
+                lineTo(cx + tw * 0.28f, by - th * 0.68f)
+                lineTo(cx + tw * 0.5f, by)
+                close()
+            }
+            drawPath(spire, Color(0xFF3A4982).copy(alpha = 0.72f))
+            drawLine(Color(0xFF7AD7F0).copy(alpha = 0.42f), Offset(cx, by - th), Offset(cx, by - th * 0.25f), strokeWidth = 2f)
+        }
+        if (withArch) {
+            val aw = iw * 0.46f
+            val ah = ih * 0.95f
+            drawRect(Color(0xFF231D40).copy(alpha = 0.82f), Offset(cx - aw * 0.5f, by - ah), Size(aw * 0.22f, ah))
+            drawRect(Color(0xFF231D40).copy(alpha = 0.82f), Offset(cx + aw * 0.28f, by - ah), Size(aw * 0.22f, ah))
+            drawRect(Color(0xFF2A224B).copy(alpha = 0.82f), Offset(cx - aw * 0.62f, by - ah - 7f), Size(aw * 1.24f, 8f))
+            // Faint archway glow
+            drawLine(Color(0xFF9F7AEA).copy(alpha = 0.28f), Offset(cx - aw * 0.3f, by - ah + 4f), Offset(cx + aw * 0.3f, by - ah + 4f), strokeWidth = 2f)
+        }
+    }
+
+    drawFloatingIsland(w * 0.16f, h * 0.26f, w * 0.13f, h * 0.09f, 0.2f, withTower = true, withArch = false)
+    drawFloatingIsland(w * 0.83f, h * 0.22f, w * 0.14f, h * 0.10f, 1.8f, withTower = true, withArch = false)
+    drawFloatingIsland(w * 0.34f, h * 0.36f, w * 0.10f, h * 0.07f, 3.1f, withTower = false, withArch = true)
+    drawFloatingIsland(w * 0.67f, h * 0.33f, w * 0.09f, h * 0.06f, 4.4f, withTower = false, withArch = false)
+
+    // 4. Distant ruined magic temple silhouette along the horizon
+    val ridge = Path().apply {
+        moveTo(0f, groundY)
+        lineTo(0f, h * 0.58f)
+        lineTo(w * 0.12f, h * 0.50f)
+        lineTo(w * 0.24f, h * 0.59f)
+        lineTo(w * 0.38f, h * 0.48f)
+        lineTo(w * 0.50f, h * 0.44f)
+        lineTo(w * 0.62f, h * 0.49f)
+        lineTo(w * 0.78f, h * 0.56f)
+        lineTo(w * 0.90f, h * 0.47f)
+        lineTo(w, h * 0.55f)
+        lineTo(w, groundY)
+        close()
+    }
+    drawPath(ridge, Color(0xFF14112A).copy(alpha = 0.78f))
+
+    // Distant central ruined temple columns & arched portal
+    val tCx = w * 0.50f
+    val tW = w * 0.24f
+    val tH = h * 0.24f
+    drawArc(
+        color = Color(0xFF231B45).copy(alpha = 0.75f),
+        startAngle = 180f,
+        sweepAngle = 180f,
+        useCenter = false,
+        topLeft = Offset(tCx - tW * 0.38f, groundY - tH * 1.15f),
+        size = Size(tW * 0.76f, tH * 1.15f),
+        style = Stroke(width = 14f)
+    )
+    drawRect(Color(0xFF1F183D).copy(alpha = 0.75f), Offset(tCx - tW * 0.44f, groundY - tH * 0.9f), Size(14f, tH * 0.9f))
+    drawRect(Color(0xFF1F183D).copy(alpha = 0.75f), Offset(tCx + tW * 0.44f - 14f, groundY - tH * 0.76f), Size(14f, tH * 0.76f))
+    // Subtle pulsing portal mist
+    val portalPulse = 0.10f + 0.05f * sin(animTime * 1.6f)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFF8B5CF6).copy(alpha = portalPulse), Color.Transparent),
+            center = Offset(tCx, groundY - tH * 0.48f),
+            radius = tW * 0.45f
+        ),
+        radius = tW * 0.45f,
+        center = Offset(tCx, groundY - tH * 0.48f)
+    )
+
+    // 5. Flanking cracked rune stone pillars
+    val pillarPositions = listOf(0.08f, 0.23f, 0.77f, 0.92f)
+    val pillarHeights = listOf(0.31f, 0.22f, 0.24f, 0.30f)
+    val runePulse = 0.32f + 0.18f * sin(animTime * 2.1f)
+    pillarPositions.forEachIndexed { idx, fx ->
+        val px = w * fx
+        val pw = (if (idx == 0 || idx == 3) 26f else 20f)
+        val ph = h * pillarHeights[idx]
+        val col = Color(0xFF1F1A3B).copy(alpha = 0.90f)
+        drawRoundRect(col, Offset(px - pw * 0.5f, groundY - ph), Size(pw, ph), CornerRadius(3f, 3f))
+        // Cracked diagonal notch
+        drawLine(Color(0xFF0E0B20), Offset(px - pw * 0.4f, groundY - ph * 0.58f), Offset(px + pw * 0.2f, groundY - ph * 0.48f), strokeWidth = 2.4f)
+        // Subtle glowing vertical rune line
+        drawLine(
+            color = (if (idx % 2 == 0) Color(0xFF7C3AED) else Color(0xFF38BDF8)).copy(alpha = runePulse),
+            start = Offset(px, groundY - ph * 0.80f),
+            end = Offset(px, groundY - ph * 0.20f),
+            strokeWidth = 2.5f,
+            cap = StrokeCap.Round
+        )
+    }
+
+    // 6. Lightweight drifting spirit fireflies / mana motes (22 deterministic particles, zero alloc)
+    for (i in 0 until 22) {
+        val seed = i * 1.73f
+        val baseX = ((i * 0.047f + 0.03f) + sin(animTime * 0.45f + seed) * 0.025f).coerceIn(0.01f, 0.99f)
+        val drift = (animTime * (0.018f + (i % 4) * 0.006f) + i * 0.19f) % 1f
+        val x = w * baseX
+        val y = groundY * (1f - drift * 0.92f)
+        val alpha = sin(drift * PI.toFloat()).coerceIn(0f, 1f) * (0.35f + 0.25f * sin(animTime * 3f + seed))
+        val col = when (i % 3) {
+            0 -> Color(0xFFA78BFA)
+            1 -> Color(0xFF67E8F9)
+            else -> Color(0xFFE9D5FF)
+        }
+        val r = 2.2f + (i % 3) * 1.1f
+        drawCircle(col.copy(alpha = alpha * 0.45f), radius = r * 2.4f, center = Offset(x, y))
+        drawCircle(Color.White.copy(alpha = alpha * 0.85f), radius = r * 0.65f, center = Offset(x, y))
+    }
+
+    // Soft horizon fog layer to push background back
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(Color.Transparent, Color(0xFF281D4D).copy(alpha = 0.28f), Color(0xFF150F2E).copy(alpha = 0.56f)),
+            startY = h * 0.52f,
+            endY = groundY
+        ),
+        topLeft = Offset(0f, h * 0.52f),
+        size = Size(w, groundY - h * 0.52f)
+    )
+}
+
+private fun DrawScope.drawTwilightSpiritFloor(
+    w: Float,
+    h: Float,
+    groundY: Float,
+    animTime: Float,
+    ultActive: Boolean,
+    ultColor: Color
+) {
+    val floorH = h - groundY + 10f
+    // Textured arcane stone floor base
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF261E44),
+                Color(0xFF1A1332),
+                Color(0xFF0E091E)
+            ),
+            startY = groundY - 6f,
+            endY = h
+        ),
+        topLeft = Offset(0f, groundY - 6f),
+        size = Size(w, floorH)
+    )
+
+    // Perspective stone tile seams
+    val seamCol = Color(0xFF3E3168).copy(alpha = 0.42f)
+    for (i in -6..6) {
+        val topX = w * 0.5f + i * (w * 0.068f)
+        val botX = w * 0.5f + i * (w * 0.145f)
+        drawLine(seamCol, Offset(topX, groundY), Offset(botX, h), strokeWidth = 1.6f)
+    }
+    drawLine(seamCol.copy(alpha = 0.34f), Offset(0f, groundY + floorH * 0.30f), Offset(w, groundY + floorH * 0.30f), strokeWidth = 1.4f)
+    drawLine(seamCol.copy(alpha = 0.28f), Offset(0f, groundY + floorH * 0.64f), Offset(w, groundY + floorH * 0.64f), strokeWidth = 1.4f)
+
+    // Glowing arcane floor rune circle in perspective
+    val runeCol = if (ultActive) ultColor else Color(0xFF8B5CF6)
+    val glowAlpha = if (ultActive) 0.72f else (0.34f + 0.12f * sin(animTime * 2.2f))
+    val cx = w * 0.5f
+    val cy = groundY + floorH * 0.28f
+    val rx = w * 0.34f
+    val ry = floorH * 0.28f
+    drawOval(runeCol.copy(alpha = glowAlpha * 0.22f), Offset(cx - rx, cy - ry), Size(rx * 2f, ry * 2f))
+    drawOval(runeCol.copy(alpha = glowAlpha), Offset(cx - rx, cy - ry), Size(rx * 2f, ry * 2f), style = Stroke(width = 3f))
+    drawOval(Color(0xFF38BDF8).copy(alpha = glowAlpha * 0.78f), Offset(cx - rx * 0.76f, cy - ry * 0.76f), Size(rx * 1.52f, ry * 1.52f), style = Stroke(width = 2f))
+    // Rotating rune ticks along ellipse
+    for (i in 0 until 12) {
+        val ang = animTime * 0.35f + i * (PI.toFloat() * 2f / 12f)
+        val px = cx + cos(ang) * rx * 0.88f
+        val py = cy + sin(ang) * ry * 0.88f
+        drawCircle(runeCol.copy(alpha = glowAlpha * 0.9f), radius = 3.2f, center = Offset(px, py))
+    }
+
+    // Glowing recessed edge line
+    drawLine(
+        color = runeCol.copy(alpha = if (ultActive) 0.95f else 0.55f),
+        start = Offset(0f, groundY),
+        end = Offset(w, groundY),
+        strokeWidth = 3f
+    )
+    drawLine(
+        color = Color(0xFF93C5FD).copy(alpha = 0.25f),
+        start = Offset(0f, groundY + 2f),
+        end = Offset(w, groundY + 2f),
+        strokeWidth = 1.5f
+    )
+
+    // Small glowing crystals sprouting near arena edges
+    val crystalSpots = listOf(0.05f, 0.14f, 0.86f, 0.95f)
+    crystalSpots.forEachIndexed { idx, fx ->
+        val bx = w * fx
+        val by = groundY + 2f
+        val ch = if (idx == 0 || idx == 3) 22f else 15f
+        val cCol = if (idx % 2 == 0) Color(0xFF38BDF8) else Color(0xFFA855F7)
+        val shard = Path().apply {
+            moveTo(bx - 7f, by)
+            lineTo(bx - 2f, by - ch)
+            lineTo(bx + 7f, by)
             close()
         }
-        drawPath(redPath, Color(0xFFE62129))
-        drawPath(whitePath, Color.White)
-    } else if (arenaId == ArenaId.KOTA) {
-        drawLine(EzaMagentaRift.copy(alpha = 0.16f), Offset(w * 0.18f, groundY), Offset(w * 0.34f, 0f), strokeWidth = 65f)
-        drawLine(SintaCyan.copy(alpha = 0.14f), Offset(w * 0.82f, groundY), Offset(w * 0.68f, 0f), strokeWidth = 65f)
+        drawPath(shard, cCol.copy(alpha = 0.72f))
+        drawPath(shard, Color.White.copy(alpha = 0.55f), style = Stroke(width = 1.4f))
     }
 }
 
