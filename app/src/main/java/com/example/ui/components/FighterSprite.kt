@@ -32,6 +32,20 @@ private val SPRITE_TINTS = mapOf(
     CharacterId.NADIA to Color(0xFF38BDF8),
     CharacterId.FAJAR to Color(0xFFF59E0B),
     CharacterId.KIAN to Color(0xFFEA580C),
+    CharacterId.LUNA to Color(0xFF9575CD),
+    CharacterId.TIKO to Color(0xFFFFCA28),
+    CharacterId.MELODI to Color(0xFFF06292),
+    CharacterId.KIRA to Color(0xFFCFD8DC),
+    CharacterId.INKA to Color(0xFF4DD0E1),
+    CharacterId.BESI to Color(0xFF90A4AE),
+    CharacterId.PASIR to Color(0xFFD7B377),
+    CharacterId.DALANG to Color(0xFFAB47BC),
+    CharacterId.CACA to Color(0xFFFF8A65),
+    CharacterId.MORVA to Color(0xFF78909C),
+    CharacterId.JUSIN to Color(0xFF80DEEA),
+    CharacterId.SERA to Color(0xFFFFF59D),
+    CharacterId.DAMAR to Color(0xFF81C784),
+    CharacterId.BAYANGAN_EZA to Color(0xFF5E35B1),
 )
 
 private object SpriteSheets {
