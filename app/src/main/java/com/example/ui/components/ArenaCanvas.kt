@@ -234,6 +234,14 @@ fun ArenaCanvas(
                     drawMonsterFighter(fighter, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
                 } else {
                     drawSegmentedFighter(fighter, scaleX, groundY, scaleY, animTime, shakeX, shakeY, isChained)
+                    // Percikan pixel saat petarung kena pukul
+                    if (fighter.hitFlashTimer > 0f) {
+                        drawPixelFx(
+                            FX_HIT, ((0.15f - fighter.hitFlashTimer) / 0.0375f).toInt(),
+                            fighter.x * scaleX + shakeX, groundY - (fighter.y + 62f) * scaleY + shakeY,
+                            92f * scaleY, Color(0xFFFFF3B0),
+                        )
+                    }
                     drawFighterStatusOverlays(
                         f = fighter,
                         cx = fighter.x * scaleX + shakeX,
@@ -318,41 +326,9 @@ fun ArenaCanvas(
                         }
                     }
                     else -> {
-                        // Directional mana spark shard (sharp diamond/streak instead of plain circle)
-                        val spd = kotlin.math.hypot(p.vx, p.vy)
-                        if (spd > 28f) {
-                            val nx = p.vx / spd
-                            val ny = -p.vy / spd
-                            val len = (p.size * 2.4f + (spd * 0.025f)).coerceAtMost(28f) * alpha
-                            val tx = px - nx * len
-                            val ty = py - ny * len
-                            drawLine(
-                                color = p.color.copy(alpha = alpha * 0.85f),
-                                start = Offset(tx, ty),
-                                end = Offset(px, py),
-                                strokeWidth = (p.size * 0.8f * alpha).coerceAtLeast(1.8f),
-                                cap = StrokeCap.Round
-                            )
-                            drawLine(
-                                color = Color.White.copy(alpha = alpha * 0.9f),
-                                start = Offset(px - nx * len * 0.45f, py - ny * len * 0.45f),
-                                end = Offset(px, py),
-                                strokeWidth = (p.size * 0.35f * alpha).coerceAtLeast(1f),
-                                cap = StrokeCap.Round
-                            )
-                        } else {
-                            // Ambient glowing mana diamond
-                            val sr = p.size * (0.55f + 0.55f * alpha)
-                            val diamond = Path().apply {
-                                moveTo(px, py - sr * 1.35f)
-                                lineTo(px + sr * 0.9f, py)
-                                lineTo(px, py + sr * 1.35f)
-                                lineTo(px - sr * 0.9f, py)
-                                close()
-                            }
-                            drawPath(diamond, p.color.copy(alpha = alpha * 0.78f))
-                            drawPath(diamond, Color.White.copy(alpha = alpha * 0.55f), style = Stroke(width = 1.2f))
-                        }
+                        // Percikan kotak bergaya pixel
+                        val side = (p.size * 1.8f * alpha).coerceAtLeast(2f)
+                        drawRect(p.color.copy(alpha = alpha), Offset(px - side / 2, py - side / 2), Size(side, side))
                     }
                 }
             }
@@ -1204,6 +1180,17 @@ private fun DrawScope.drawProjectile(pr: ArenaProjectile, scaleX: Float, groundY
     val cy = groundY - pr.y * scaleY + oy
     val r = pr.radius * scaleY.coerceIn(0.75f, 1.35f)
     val dir = if (pr.vx >= 0f) 1f else -1f
+    val fxRow = when (pr.kind) {
+        ProjectileKind.SPIRIT_ORB, ProjectileKind.LIGHTNING_ORB -> FX_ORB
+        ProjectileKind.TSUNAMI_WAVE, ProjectileKind.ICE_WAVE -> FX_WAVE
+        ProjectileKind.WATER_ARROW, ProjectileKind.SHARP_LEAF -> FX_ARROW
+        ProjectileKind.WIND_CLAW, ProjectileKind.LIGHT_SLASH -> FX_SLASH
+        else -> -1
+    }
+    if (fxRow >= 0) {
+        val frame = if (fxRow == FX_SLASH) 1 else (animTime * 12f).toInt() % 4
+        if (drawPixelFx(fxRow, frame, cx, cy, r * 3.4f, pr.color, dir)) return
+    }
     when (pr.kind) {
         ProjectileKind.BOOK -> {
             rotate(degrees = pr.phase * 140f, pivot = Offset(cx, cy)) {
@@ -1464,6 +1451,9 @@ private fun DrawScope.drawSlash(slash: SlashEffect, scaleX: Float, groundY: Floa
     val mult = slash.scale * scaleY
     val r = (if (slash.isUltimate) 155f + t * 110f else if (slash.isKick) 88f + t * 38f else 64f + t * 28f) * mult
     val startA = if (slash.facing == 1) -78f else 102f
+
+    val frame = (t * 4f).toInt()
+    if (drawPixelFx(FX_SLASH, frame, cx, cy, r * 1.7f, slash.color, slash.facing.toFloat())) return
 
     when (slash.style) {
         "CROSS" -> {
