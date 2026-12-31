@@ -141,7 +141,11 @@ fun DrawScope.drawSegmentedFighter(
 
     // Floating active spirit beast (lunges forward & enlarges when attacking/skilling!)
     if (!f.characterId.isMonster) {
-        drawFloatingSpirit(f, cx, drawFeetY, u, animTime)
+        if (hasPixelStyle(f.characterId)) {
+            drawPixelSpirit(f, cx, drawFeetY, u, animTime)
+        } else {
+            drawFloatingSpirit(f, cx, drawFeetY, u, animTime)
+        }
     }
 
     // Aura flare around fighter (scales with auraTier every 5 upgrade levels!)
@@ -156,33 +160,37 @@ fun DrawScope.drawSegmentedFighter(
     val auraPulse = 1f + sin(animTime * (if (energyRatio >= 1f || isElite) 14f else 7f) + f.slot) * 0.12f
     val auraR = (58f + energyRatio * 24f) * (1f + tierBoost + rarityBoost) * u * auraPulse
     val auraAlpha = (0.38f + energyRatio * 0.24f + f.auraTier * 0.04f + rarityBoost * 0.4f).coerceIn(0.32f, 0.85f)
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(f.auraColor.copy(alpha = auraAlpha), Color.Transparent),
-            center = Offset(cx, drawFeetY - 52f * u),
-            radius = auraR
-        ),
-        radius = auraR,
-        center = Offset(cx, drawFeetY - 52f * u)
-    )
-    if (f.auraTier >= 1 && !f.characterId.isMonster) {
+    if (hasPixelStyle(f.characterId)) {
+        drawPixelAura(f, cx, drawFeetY, u, animTime)
+    } else {
         drawCircle(
-            color = f.scarfColor.copy(alpha = (0.28f + f.auraTier * 0.06f).coerceAtMost(0.75f)),
-            radius = auraR * 0.78f,
-            center = Offset(cx, drawFeetY - 52f * u),
-            style = Stroke(width = (1.5f + f.auraTier * 0.45f) * u)
+            brush = Brush.radialGradient(
+                colors = listOf(f.auraColor.copy(alpha = auraAlpha), Color.Transparent),
+                center = Offset(cx, drawFeetY - 52f * u),
+                radius = auraR
+            ),
+            radius = auraR,
+            center = Offset(cx, drawFeetY - 52f * u)
         )
-    }
+        if (f.auraTier >= 1 && !f.characterId.isMonster) {
+            drawCircle(
+                color = f.scarfColor.copy(alpha = (0.28f + f.auraTier * 0.06f).coerceAtMost(0.75f)),
+                radius = auraR * 0.78f,
+                center = Offset(cx, drawFeetY - 52f * u),
+                style = Stroke(width = (1.5f + f.auraTier * 0.45f) * u)
+            )
+        }
 
-    // Continuous burning aura flames for Epik & Elite skins
-    if (isEpic || isElite) {
-        val flameCount = if (isElite) 6 else 4
-        for (i in 0 until flameCount) {
-            val phase = animTime * (7f + i) + i * 1.4f
-            val fx = cx + sin(phase) * (24f + (i % 2) * 10f) * u
-            val fy = drawFeetY - ((phase * 18f) % 92f) * u
-            val r = (if (isElite) 9f else 6.5f) * u
-            drawCircle(color = (if (isElite && i % 2 == 0) GoldCoin else f.auraColor).copy(alpha = 0.65f), radius = r, center = Offset(fx, fy))
+        // Continuous burning aura flames for Epik & Elite skins
+        if (isEpic || isElite) {
+            val flameCount = if (isElite) 6 else 4
+            for (i in 0 until flameCount) {
+                val phase = animTime * (7f + i) + i * 1.4f
+                val fx = cx + sin(phase) * (24f + (i % 2) * 10f) * u
+                val fy = drawFeetY - ((phase * 18f) % 92f) * u
+                val r = (if (isElite) 9f else 6.5f) * u
+                drawCircle(color = (if (isElite && i % 2 == 0) GoldCoin else f.auraColor).copy(alpha = 0.65f), radius = r, center = Offset(fx, fy))
+            }
         }
     }
 
