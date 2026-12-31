@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -110,6 +111,7 @@ fun CustomUiEditorScreen(
     var draft by remember { mutableStateOf(initialConfig.clamped()) }
     var editing2P by remember { mutableStateOf(false) }
     var activeDragKey by remember { mutableStateOf<String?>(null) }
+    var selectedKey by remember { mutableStateOf("ult") }
     var animTime by remember { mutableFloatStateOf(0f) }
 
     val previewSnap = remember(previewHeroId, arenaId) {
@@ -156,9 +158,12 @@ fun CustomUiEditorScreen(
             val keys = if (editing2P) CustomUiConfig.KEYS_2P else CustomUiConfig.KEYS_1P
 
             keys.forEach { key ->
-                val isSelected = activeDragKey == key
+                val isDragging = activeDragKey == key
+                val isSelected = selectedKey == key
                 val baseDp = if (editing2P) baseButtonDp2P() else baseButtonDp1P(key)
-                val btnDp = (baseDp * draft.scale).coerceIn(48.dp, 88.dp)
+                val perScale = if (editing2P) draft.scale2P(key) else draft.scale1P(key)
+                val maxBtnDp = if (editing2P) 76.dp else 92.dp
+                val btnDp = (baseDp * perScale).coerceIn(48.dp, maxBtnDp)
                 val btnPx = with(density) { btnDp.toPx() }
                 val halfPx = btnPx / 2f
                 val maxX = (cw - btnPx).coerceAtLeast(0f)
@@ -166,7 +171,14 @@ fun CustomUiEditorScreen(
                 val pos = if (editing2P) draft.pos2P(key) else draft.pos1P(key)
                 val ox = (pos.nx * cw - halfPx).coerceIn(0f, maxX).toInt()
                 val oy = (pos.ny * ch - halfPx).coerceIn(0f, maxY).toInt()
-                val animScale by animateFloatAsState(targetValue = if (isSelected) 1.15f else 1f, label = "drag_scale_$key")
+                val animScale by animateFloatAsState(
+                    targetValue = when {
+                        isDragging -> 1.15f
+                        isSelected -> 1.06f
+                        else -> 1f
+                    },
+                    label = "drag_scale_$key"
+                )
 
                 Box(
                     contentAlignment = Alignment.Center,
@@ -174,23 +186,38 @@ fun CustomUiEditorScreen(
                         .offset { IntOffset(ox, oy) }
                         .size(btnDp)
                         .scale(animScale)
-                        .alpha(if (isSelected) (draft.alpha + 0.25f).coerceAtMost(1f) else draft.alpha)
+                        .alpha(if (isDragging || isSelected) (draft.alpha + 0.25f).coerceAtMost(1f) else draft.alpha)
                         .clip(CircleShape)
                         .background(
                             when {
-                                isSelected -> GoldCoin.copy(alpha = 0.35f)
+                                isDragging -> GoldCoin.copy(alpha = 0.40f)
+                                isSelected -> SintaCyan.copy(alpha = 0.30f)
                                 key.startsWith("p2_") -> Color(0xFFFF7B29).copy(alpha = 0.24f)
                                 else -> Color(0xFF140B2D).copy(alpha = 0.80f)
                             }
                         )
                         .border(
-                            width = if (isSelected) 3.dp else 2.dp,
-                            color = if (isSelected) GoldCoin else editorAccentColor(key, previewHeroId),
+                            width = when {
+                                isDragging -> 3.5.dp
+                                isSelected -> 3.dp
+                                else -> 2.dp
+                            },
+                            color = when {
+                                isDragging -> GoldCoin
+                                isSelected -> SintaCyan
+                                else -> editorAccentColor(key, previewHeroId)
+                            },
                             shape = CircleShape
                         )
+                        .pointerInput(key, editing2P) {
+                            detectTapGestures(onTap = { selectedKey = key })
+                        }
                         .pointerInput(key, editing2P, cw, ch) {
                             detectDragGestures(
-                                onDragStart = { activeDragKey = key },
+                                onDragStart = {
+                                    selectedKey = key
+                                    activeDragKey = key
+                                },
                                 onDragEnd = { if (activeDragKey == key) activeDragKey = null },
                                 onDragCancel = { if (activeDragKey == key) activeDragKey = null },
                                 onDrag = { change, drag ->
@@ -248,9 +275,9 @@ fun CustomUiEditorScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = if (activeDragKey != null) "Geser: ${CustomUiConfig.labelForKey(activeDragKey!!)}" else "ATUR TOMBOL",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Black),
-                            color = if (activeDragKey != null) GoldCoin else EzaPurpleBright
+                            text = "Terpilih: ${CustomUiConfig.labelForKey(selectedKey)}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, fontWeight = FontWeight.Black),
+                            color = if (activeDragKey != null) GoldCoin else SintaCyan
                         )
                         // 1P / 2P mode tabs
                         listOf(false to "1P", true to "2P").forEach { (is2P, label) ->
@@ -262,7 +289,11 @@ fun CustomUiEditorScreen(
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (sel) EzaPurple else Color.Black.copy(alpha = 0.35f))
                                     .border(1.dp, if (sel) Color.White else EzaPurple.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                                    .clickable { editing2P = is2P; activeDragKey = null }
+                                    .clickable {
+                                        editing2P = is2P
+                                        activeDragKey = null
+                                        selectedKey = if (is2P) "p1_ult" else "ult"
+                                    }
                                     .padding(horizontal = 12.dp)
                                     .testTag(if (is2P) "btn_editor_tab_2p" else "btn_editor_tab_1p")
                             ) {
@@ -372,18 +403,21 @@ fun CustomUiEditorScreen(
                         )
                     }
 
-                    // Button Size Slider
+                    // Per-Button Size Slider (only resizes the currently selected button!)
+                    val selectedScale = if (editing2P) draft.scale2P(selectedKey) else draft.scale1P(selectedKey)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Ukuran: ${(draft.scale * 100).toInt()}%",
-                            color = TextMuted,
+                            text = "Ukuran ${CustomUiConfig.labelForKey(selectedKey)}: ${(selectedScale * 100).toInt()}%",
+                            color = GoldCoin,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Slider(
-                            value = draft.scale,
-                            onValueChange = { draft = draft.copy(scale = it.coerceIn(CustomUiConfig.MIN_SCALE, CustomUiConfig.MAX_SCALE)) },
-                            valueRange = CustomUiConfig.MIN_SCALE..CustomUiConfig.MAX_SCALE,
+                            value = selectedScale,
+                            onValueChange = { nextScale ->
+                                draft = draft.withButtonScale(selectedKey, nextScale, editing2P)
+                            },
+                            valueRange = CustomUiConfig.MIN_PER_BUTTON_SCALE..CustomUiConfig.MAX_PER_BUTTON_SCALE,
                             colors = SliderDefaults.colors(thumbColor = GoldCoin, activeTrackColor = EzaPurpleBright),
                             modifier = Modifier.height(26.dp).testTag("slider_ui_scale")
                         )

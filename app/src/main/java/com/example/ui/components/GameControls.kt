@@ -735,8 +735,10 @@ internal fun MiniHoldBtn(
     accent: Color,
     tag: String,
     size: Dp = 48.dp,
+    onDoubleTap: (() -> Unit)? = null,
     onChange: (Boolean) -> Unit
 ) {
+    var lastTapMs by remember { mutableLongStateOf(0L) }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -745,9 +747,18 @@ internal fun MiniHoldBtn(
             .background(Color(0xFF140B2D).copy(alpha = 0.86f))
             .border(2.dp, accent, CircleShape)
             .testTag(tag)
-            .pointerInput(Unit) {
+            .pointerInput(onDoubleTap) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    val now = System.currentTimeMillis()
+                    if (onDoubleTap != null) {
+                        if (now - lastTapMs in 1..320L) {
+                            onDoubleTap()
+                            lastTapMs = 0L
+                        } else {
+                            lastTapMs = now
+                        }
+                    }
                     onChange(true)
                     waitForUpOrCancellation()
                     onChange(false)
@@ -784,6 +795,7 @@ fun CustomBattleControls1P(
     s2Cooldown: Float,
     s3Cooldown: Float,
     onMoveChange: (Float) -> Unit,
+    onDash: (Int) -> Unit = {},
     onJump: () -> Unit,
     onBlockChange: (Boolean) -> Unit,
     onPunch: () -> Unit,
@@ -810,7 +822,6 @@ fun CustomBattleControls1P(
     var leftHeld by remember { mutableStateOf(false) }
     var rightHeld by remember { mutableStateOf(false) }
     val alpha = config.alpha.coerceIn(CustomUiConfig.MIN_ALPHA, CustomUiConfig.MAX_ALPHA)
-    val scale = config.scale.coerceIn(CustomUiConfig.MIN_SCALE, CustomUiConfig.MAX_SCALE)
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val cw = constraints.maxWidth.toFloat()
@@ -820,7 +831,8 @@ fun CustomBattleControls1P(
         @Composable
         fun placeBtn(key: String, content: @Composable (Dp) -> Unit) {
             val pos = config.pos1P(key)
-            val btnDp = (baseButtonDp1P(key) * scale).coerceIn(48.dp, 88.dp)
+            val perScale = config.scale1P(key)
+            val btnDp = (baseButtonDp1P(key) * perScale).coerceIn(48.dp, 92.dp)
             val halfPx = with(density) { (btnDp / 2f).toPx() }
             val maxX = (cw - halfPx * 2f).coerceAtLeast(0f)
             val maxY = (ch - halfPx * 2f).coerceAtLeast(0f)
@@ -836,13 +848,27 @@ fun CustomBattleControls1P(
         }
 
         placeBtn("left") { sz ->
-            MiniHoldBtn("Kiri", Icons.AutoMirrored.Filled.KeyboardArrowLeft, EzaPurpleBright, "btn_left", sz) { held ->
+            MiniHoldBtn(
+                desc = "Kiri",
+                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                accent = EzaPurpleBright,
+                tag = "btn_left",
+                size = sz,
+                onDoubleTap = { onDash(-1) }
+            ) { held ->
                 leftHeld = held
                 onMoveChange(if (leftHeld && !rightHeld) -1f else if (rightHeld && !leftHeld) 1f else 0f)
             }
         }
         placeBtn("right") { sz ->
-            MiniHoldBtn("Kanan", Icons.AutoMirrored.Filled.KeyboardArrowRight, EzaPurpleBright, "btn_right", sz) { held ->
+            MiniHoldBtn(
+                desc = "Kanan",
+                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                accent = EzaPurpleBright,
+                tag = "btn_right",
+                size = sz,
+                onDoubleTap = { onDash(1) }
+            ) { held ->
                 rightHeld = held
                 onMoveChange(if (rightHeld && !leftHeld) 1f else if (leftHeld && !rightHeld) -1f else 0f)
             }
@@ -906,12 +932,14 @@ fun CustomBattleControls2P(
     p1EnergyReady: Boolean,
     p2EnergyReady: Boolean,
     onP1Move: (Float) -> Unit,
+    onP1Dash: (Int) -> Unit = {},
     onP1Jump: () -> Unit,
     onP1Punch: () -> Unit,
     onP1Kick: () -> Unit,
     onP1Block: (Boolean) -> Unit,
     onP1Ult: () -> Unit,
     onP2Move: (Float) -> Unit,
+    onP2Dash: (Int) -> Unit = {},
     onP2Jump: () -> Unit,
     onP2Punch: () -> Unit,
     onP2Kick: () -> Unit,
@@ -924,19 +952,20 @@ fun CustomBattleControls2P(
     var p2L by remember { mutableStateOf(false) }
     var p2R by remember { mutableStateOf(false) }
     val alpha = config.alpha.coerceIn(CustomUiConfig.MIN_ALPHA, CustomUiConfig.MAX_ALPHA)
-    val scale = config.scale.coerceIn(CustomUiConfig.MIN_SCALE, CustomUiConfig.MAX_SCALE)
-    val btnDp = (baseButtonDp2P() * scale).coerceIn(48.dp, 72.dp)
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val cw = constraints.maxWidth.toFloat()
         val ch = constraints.maxHeight.toFloat()
-        val halfPx = with(androidx.compose.ui.platform.LocalDensity.current) { (btnDp / 2f).toPx() }
-        val maxX = (cw - halfPx * 2f).coerceAtLeast(0f)
-        val maxY = (ch - halfPx * 2f).coerceAtLeast(0f)
+        val density = androidx.compose.ui.platform.LocalDensity.current
 
         @Composable
-        fun placeBtn(key: String, content: @Composable () -> Unit) {
+        fun placeBtn(key: String, content: @Composable (Dp) -> Unit) {
             val pos = config.pos2P(key)
+            val perScale = config.scale2P(key)
+            val btnDp = (baseButtonDp2P() * perScale).coerceIn(48.dp, 76.dp)
+            val halfPx = with(density) { (btnDp / 2f).toPx() }
+            val maxX = (cw - halfPx * 2f).coerceAtLeast(0f)
+            val maxY = (ch - halfPx * 2f).coerceAtLeast(0f)
             val ox = (pos.nx * cw - halfPx).coerceIn(0f, maxX).toInt()
             val oy = (pos.ny * ch - halfPx).coerceIn(0f, maxY).toInt()
             Box(
@@ -944,61 +973,61 @@ fun CustomBattleControls2P(
                     .offset { IntOffset(ox, oy) }
                     .alpha(alpha)
             ) {
-                content()
+                content(btnDp)
             }
         }
 
         // Player 1
-        placeBtn("p1_left") {
-            MiniHoldBtn("P1 Kiri", Icons.AutoMirrored.Filled.KeyboardArrowLeft, EzaPurpleBright, "p1_left", btnDp) { h ->
+        placeBtn("p1_left") { sz ->
+            MiniHoldBtn("P1 Kiri", Icons.AutoMirrored.Filled.KeyboardArrowLeft, EzaPurpleBright, "p1_left", sz, onDoubleTap = { onP1Dash(-1) }) { h ->
                 p1L = h; onP1Move(if (p1L && !p1R) -1f else if (p1R && !p1L) 1f else 0f)
             }
         }
-        placeBtn("p1_right") {
-            MiniHoldBtn("P1 Kanan", Icons.AutoMirrored.Filled.KeyboardArrowRight, EzaPurpleBright, "p1_right", btnDp) { h ->
+        placeBtn("p1_right") { sz ->
+            MiniHoldBtn("P1 Kanan", Icons.AutoMirrored.Filled.KeyboardArrowRight, EzaPurpleBright, "p1_right", sz, onDoubleTap = { onP1Dash(1) }) { h ->
                 p1R = h; onP1Move(if (p1R && !p1L) 1f else if (p1L && !p1R) -1f else 0f)
             }
         }
-        placeBtn("p1_jump") {
-            RuneBasicTapButton("P1 Lompat", Color(0xFF2DD4BF), btnDp, "p1_jump", onP1Jump) { c, r, col -> drawUpArrowIcon(c, r, col) }
+        placeBtn("p1_jump") { sz ->
+            RuneBasicTapButton("P1 Lompat", Color(0xFF2DD4BF), sz, "p1_jump", onP1Jump) { c, r, col -> drawUpArrowIcon(c, r, col) }
         }
-        placeBtn("p1_block") { RuneBlockHoldButton(btnDp, SintaCyan, "p1_block", onP1Block) }
-        placeBtn("p1_punch") {
-            RuneBasicTapButton("P1 Pukul", Color(0xFFFF6E40), btnDp, "p1_punch", onP1Punch) { c, r, col -> drawFistIcon(c, r, col) }
+        placeBtn("p1_block") { sz -> RuneBlockHoldButton(sz, SintaCyan, "p1_block", onP1Block) }
+        placeBtn("p1_punch") { sz ->
+            RuneBasicTapButton("P1 Pukul", Color(0xFFFF6E40), sz, "p1_punch", onP1Punch) { c, r, col -> drawFistIcon(c, r, col) }
         }
-        placeBtn("p1_kick") {
-            RuneBasicTapButton("P1 Tendang", GoldCoin, btnDp, "p1_kick", onP1Kick) { c, r, col -> drawKickFootIcon(c, r, col) }
+        placeBtn("p1_kick") { sz ->
+            RuneBasicTapButton("P1 Tendang", GoldCoin, sz, "p1_kick", onP1Kick) { c, r, col -> drawKickFootIcon(c, r, col) }
         }
-        placeBtn("p1_ult") {
-            RuneBasicTapButton("P1 Ulti", Color(0xFFE879F9), btnDp, "p1_ult", { if (p1EnergyReady) onP1Ult() }) { c, r, col ->
+        placeBtn("p1_ult") { sz ->
+            RuneBasicTapButton("P1 Ulti", Color(0xFFE879F9), sz, "p1_ult", { if (p1EnergyReady) onP1Ult() }) { c, r, col ->
                 drawCircle(if (p1EnergyReady) col else col.copy(alpha = 0.35f), radius = r * 0.6f, center = c, style = Stroke(width = 3f))
                 drawCircle(if (p1EnergyReady) GoldCoin else col.copy(alpha = 0.2f), radius = r * 0.28f, center = c)
             }
         }
 
         // Player 2
-        placeBtn("p2_left") {
-            MiniHoldBtn("P2 Kiri", Icons.AutoMirrored.Filled.KeyboardArrowLeft, Color(0xFFFF7B29), "p2_left", btnDp) { h ->
+        placeBtn("p2_left") { sz ->
+            MiniHoldBtn("P2 Kiri", Icons.AutoMirrored.Filled.KeyboardArrowLeft, Color(0xFFFF7B29), "p2_left", sz, onDoubleTap = { onP2Dash(-1) }) { h ->
                 p2L = h; onP2Move(if (p2L && !p2R) -1f else if (p2R && !p2L) 1f else 0f)
             }
         }
-        placeBtn("p2_right") {
-            MiniHoldBtn("P2 Kanan", Icons.AutoMirrored.Filled.KeyboardArrowRight, Color(0xFFFF7B29), "p2_right", btnDp) { h ->
+        placeBtn("p2_right") { sz ->
+            MiniHoldBtn("P2 Kanan", Icons.AutoMirrored.Filled.KeyboardArrowRight, Color(0xFFFF7B29), "p2_right", sz, onDoubleTap = { onP2Dash(1) }) { h ->
                 p2R = h; onP2Move(if (p2R && !p2L) 1f else if (p2L && !p2R) -1f else 0f)
             }
         }
-        placeBtn("p2_jump") {
-            RuneBasicTapButton("P2 Lompat", Color(0xFF2DD4BF), btnDp, "p2_jump", onP2Jump) { c, r, col -> drawUpArrowIcon(c, r, col) }
+        placeBtn("p2_jump") { sz ->
+            RuneBasicTapButton("P2 Lompat", Color(0xFF2DD4BF), sz, "p2_jump", onP2Jump) { c, r, col -> drawUpArrowIcon(c, r, col) }
         }
-        placeBtn("p2_block") { RuneBlockHoldButton(btnDp, SintaCyan, "p2_block", onP2Block) }
-        placeBtn("p2_punch") {
-            RuneBasicTapButton("P2 Pukul", Color(0xFFFF6E40), btnDp, "p2_punch", onP2Punch) { c, r, col -> drawFistIcon(c, r, col) }
+        placeBtn("p2_block") { sz -> RuneBlockHoldButton(sz, SintaCyan, "p2_block", onP2Block) }
+        placeBtn("p2_punch") { sz ->
+            RuneBasicTapButton("P2 Pukul", Color(0xFFFF6E40), sz, "p2_punch", onP2Punch) { c, r, col -> drawFistIcon(c, r, col) }
         }
-        placeBtn("p2_kick") {
-            RuneBasicTapButton("P2 Tendang", GoldCoin, btnDp, "p2_kick", onP2Kick) { c, r, col -> drawKickFootIcon(c, r, col) }
+        placeBtn("p2_kick") { sz ->
+            RuneBasicTapButton("P2 Tendang", GoldCoin, sz, "p2_kick", onP2Kick) { c, r, col -> drawKickFootIcon(c, r, col) }
         }
-        placeBtn("p2_ult") {
-            RuneBasicTapButton("P2 Ulti", Color(0xFFE879F9), btnDp, "p2_ult", { if (p2EnergyReady) onP2Ult() }) { c, r, col ->
+        placeBtn("p2_ult") { sz ->
+            RuneBasicTapButton("P2 Ulti", Color(0xFFE879F9), sz, "p2_ult", { if (p2EnergyReady) onP2Ult() }) { c, r, col ->
                 drawCircle(if (p2EnergyReady) col else col.copy(alpha = 0.35f), radius = r * 0.6f, center = c, style = Stroke(width = 3f))
                 drawCircle(if (p2EnergyReady) GoldCoin else col.copy(alpha = 0.2f), radius = r * 0.28f, center = c)
             }

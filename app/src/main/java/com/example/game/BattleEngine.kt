@@ -43,9 +43,9 @@ class BattleEngine(
     private val baseSpeed = 285f
     private val gravity = 1620f
     private val baseJumpVy = 670f
-    private val dashSpeed = 740f
-    private val dashDuration = 0.16f
-    private val dashCooldownTime = 1.0f
+    private val dashSpeed = 820f
+    private val dashDuration = 0.20f
+    private val dashCooldownTime = 1.8f
 
     // BAGIAN 1: Basic attack pre-mult damage 30-50
     private val punchDuration = 0.28f
@@ -56,6 +56,16 @@ class BattleEngine(
     private val kickCooldown = 0.58f
     private val kickRange = 164f
     private val kickDamage = 48f
+
+    // Serangan Udara (Air Punch & Air Kick — max 1x per lompat, damage <= ground basic)
+    private val airPunchDuration = 0.22f
+    private val airPunchRange = 118f
+    private val airPunchDamage = 30f
+    private val airKickDuration = 0.34f
+    private val airKickRange = 152f
+    private val airKickDamage = 44f
+    private val airKickLungeVx = 260f
+    private val airLandingLag = 0.14f
     private val itemSpawnInterval = 9.0f
 
     private var nextId = 1
@@ -853,7 +863,7 @@ class BattleEngine(
         for (s in 0..3) {
             val f = fighters[s] ?: continue
             val inp = inputs[s]
-            if (f.isDead || f.freezeTimer > 0f || f.stunTimer > 0f || f.hitstunTimer > 0f || f.action == FighterAction.FALL) continue
+            if (f.isDead || f.freezeTimer > 0f || f.stunTimer > 0f || f.hitstunTimer > 0f || f.dashTimer > 0f || f.landingLagTimer > 0f || f.action == FighterAction.FALL) continue
             if (f.monsterId != null && f.characterId != CharacterId.BAYANGAN_EZA && f.characterId != CharacterId.KEPALA_SEKOLAH_IBLIS) continue
             val targetSlot = findNearestEnemySlot(s, fighters) ?: continue
             val target = fighters[targetSlot] ?: continue
@@ -929,7 +939,31 @@ class BattleEngine(
         // Update physics / movement / gravity for all 4 slots
         for (s in 0..3) {
             val f = fighters[s] ?: continue
-            if (!f.isDead) fighters[s] = updateFighter(f, inputs[s], dt, particles)
+            if (!f.isDead) {
+                val updated = updateFighter(f, inputs[s], dt, particles)
+                // Dash MUST stop immediately when hitting an arena wall or an opponent (never pass through!)
+                fighters[s] = if (updated.dashTimer > 0f) {
+                    val hitWall = (updated.vx < 0f && updated.x <= worldMinX + 0.5f) ||
+                        (updated.vx > 0f && updated.x >= worldMaxX - 0.5f)
+                    val hitEnemy = fighters.any { other ->
+                        other != null && other.slot != s && !other.isDead && other.team != updated.team &&
+                            abs(other.x - updated.x) <= 50f && abs(other.y - updated.y) < 58f &&
+                            (other.x - updated.x) * updated.vx > 0f
+                    }
+                    if (hitWall || hitEnemy) {
+                        val clampedX = if (hitEnemy) {
+                            val blocker = fighters.first { other ->
+                                other != null && other.slot != s && !other.isDead && other.team != updated.team &&
+                                    abs(other.x - updated.x) <= 50f && abs(other.y - updated.y) < 58f &&
+                                    (other.x - updated.x) * updated.vx > 0f
+                            }!!
+                            if (updated.vx > 0f) (blocker.x - 48f).coerceIn(worldMinX, worldMaxX)
+                            else (blocker.x + 48f).coerceIn(worldMinX, worldMaxX)
+                        } else updated.x
+                        updated.copy(x = clampedX, vx = 0f, dashTimer = 0f, action = if (updated.y > 2f) FighterAction.JUMP else FighterAction.IDLE)
+                    } else updated
+                } else updated
+            }
         }
 
         // Update arena hazards (whirlpools, poison pools, tornadoes, ice walls, clones, projectiles) with team awareness!
@@ -2044,7 +2078,7 @@ class BattleEngine(
     }
 
     private fun canTriggerUltimate(f: FighterState): Boolean {
-        return f.energy >= 100f && f.freezeTimer <= 0f && f.stunTimer <= 0f && f.hitstunTimer <= 0f && f.action != FighterAction.FALL && f.action != FighterAction.ULTIMATE
+        return f.energy >= 100f && f.freezeTimer <= 0f && f.stunTimer <= 0f && f.hitstunTimer <= 0f && f.dashTimer <= 0f && f.landingLagTimer <= 0f && f.action != FighterAction.FALL && f.action != FighterAction.ULTIMATE
     }
 
     private data class UltResult(val caster: FighterState, val target: FighterState, val overlayDuration: Float, val title: String)
@@ -2200,6 +2234,7 @@ class BattleEngine(
             skill3Cooldown = max(0f, fighter.skill3Cooldown - dt),
             dashCooldown = max(0f, fighter.dashCooldown - dt),
             dashTimer = max(0f, fighter.dashTimer - dt),
+            landingLagTimer = max(0f, fighter.landingLagTimer - dt),
             hitstunTimer = max(0f, fighter.hitstunTimer - dt),
             hitWobbleTimer = max(0f, fighter.hitWobbleTimer - dt),
             stunTimer = max(0f, fighter.stunTimer - dt),
@@ -2220,7 +2255,7 @@ class BattleEngine(
         if (f.stunTimer > 0f) return applyGravityOnly(f.copy(action = FighterAction.STUN, isBlocking = false, isKneeling = true, vx = 0f, skillPhase = SkillPhase.NONE, torsoLeanDeg = 14f * f.facing), dt)
         else if (f.isKneeling) f = f.copy(isKneeling = false)
 
-        if (f.hitstunTimer > 0f && f.armorTimer <= 0f) return applyPhysicsAndGravity(f.copy(action = FighterAction.HIT, isBlocking = false, skillPhase = SkillPhase.NONE, torsoLeanDeg = -16f * f.facing), dt)
+        if (f.hitstunTimer > 0f && f.armorTimer <= 0f) return applyPhysicsAndGravity(f.copy(action = FighterAction.HIT, isBlocking = false, isAirAttack = false, skillPhase = SkillPhase.NONE, torsoLeanDeg = -16f * f.facing), dt)
 
         if (f.action == FighterAction.SKILL) {
             val nextT = f.skillAnimTimer + dt
@@ -2232,26 +2267,168 @@ class BattleEngine(
 
         val isAttacking = f.action == FighterAction.PUNCH || f.action == FighterAction.KICK || f.action == FighterAction.ULTIMATE
         if (isAttacking) {
+            val wasAir = f.y > 2f
             val nextTimer = f.actionTimer + dt
             val frac = (nextTimer / f.actionDuration.coerceAtLeast(0.05f)).coerceIn(0f, 1f)
             val phase = when { frac < 0.26f -> SkillPhase.WINDUP; frac < 0.65f -> SkillPhase.ACTIVE; else -> SkillPhase.RECOVERY }
-            val lean = when (phase) { SkillPhase.WINDUP -> -12f * f.facing; SkillPhase.ACTIVE -> (if (f.action == FighterAction.KICK) 24f else 18f) * f.facing; else -> 4f * f.facing }
-            if (nextTimer >= f.actionDuration) f = f.copy(action = FighterAction.IDLE, actionTimer = 0f, actionDuration = 0f, attackHitApplied = false, skillPhase = SkillPhase.NONE, torsoLeanDeg = 0f)
-            else return applyPhysicsAndGravity(f.copy(actionTimer = nextTimer, skillPhase = phase, torsoLeanDeg = lean, vx = f.vx * (1f - (dt * 9f).coerceAtMost(0.9f))), dt)
+            val lean = when (phase) {
+                SkillPhase.WINDUP -> -12f * f.facing
+                SkillPhase.ACTIVE -> (if (f.action == FighterAction.KICK) 24f else 18f) * f.facing
+                else -> 4f * f.facing
+            }
+            if (nextTimer >= f.actionDuration) {
+                f = f.copy(
+                    action = if (f.y > 2f) FighterAction.JUMP else FighterAction.IDLE,
+                    actionTimer = 0f,
+                    actionDuration = 0f,
+                    attackHitApplied = false,
+                    isAirAttack = false,
+                    skillPhase = SkillPhase.NONE,
+                    torsoLeanDeg = 0f
+                )
+            } else {
+                // Keep horizontal lunge alive during Air Kick so it glides forward in mid-air!
+                val dragFactor = if (f.isAirAttack && f.action == FighterAction.KICK) {
+                    1f - (dt * 1.4f).coerceAtMost(0.25f)
+                } else {
+                    1f - (dt * 9f).coerceAtMost(0.9f)
+                }
+                val next = applyPhysicsAndGravity(
+                    f.copy(actionTimer = nextTimer, skillPhase = phase, torsoLeanDeg = lean, vx = f.vx * dragFactor),
+                    dt
+                )
+                return if (wasAir && next.y <= 0.01f) {
+                    spawnManaFootSparks(particles, next.x, f.auraColor, 8)
+                    val lag = if (next.airAttackUsed) airLandingLag else 0f
+                    next.copy(
+                        airAttackUsed = false,
+                        isAirAttack = false,
+                        landingLagTimer = max(next.landingLagTimer, lag)
+                    )
+                } else next
+            }
         }
 
-        if (f.dashTimer > 0f) return applyPhysicsAndGravity(f.copy(action = FighterAction.DASH, torsoLeanDeg = 22f * f.facing), dt)
+        // During Dash: CANNOT punch, kick, use skills, or Ulti (handled by returning early!)
+        // Immediately after dashTimer expires, attacks/skills/combos work seamlessly on the next frame.
+        if (f.dashTimer > 0f) {
+            val wasAir = f.y > 2f
+            val moved = applyPhysicsAndGravity(f.copy(action = FighterAction.DASH, torsoLeanDeg = 24f * f.facing), dt)
+            return if (wasAir && moved.y <= 0.01f) {
+                spawnManaFootSparks(particles, moved.x, f.auraColor, 8)
+                moved.copy(airAttackUsed = false, isAirAttack = false)
+            } else moved
+        }
+
+        // Short recovery lag after landing from an Air Attack
+        if (f.landingLagTimer > 0f && f.y <= 1f) {
+            return applyPhysicsAndGravity(
+                f.copy(
+                    action = FighterAction.IDLE,
+                    vx = f.vx * (1f - (dt * 12f).coerceAtMost(0.9f)),
+                    isBlocking = false,
+                    isCrouching = false,
+                    torsoLeanDeg = 6f * f.facing
+                ),
+                dt
+            )
+        }
 
         val rooted = f.rootTimer > 0f
         if (!rooted && input.dashDir != 0 && f.dashCooldown <= 0f && !input.blockHeld) {
             sfx?.playDash()
-            return applyPhysicsAndGravity(f.copy(vx = input.dashDir * dashSpeed, dashTimer = dashDuration, dashCooldown = dashCooldownTime, action = FighterAction.DASH, isBlocking = false, isCrouching = false, torsoLeanDeg = 24f * input.dashDir), dt)
+            return applyPhysicsAndGravity(
+                f.copy(
+                    vx = input.dashDir * dashSpeed,
+                    dashTimer = dashDuration,
+                    dashCooldown = dashCooldownTime,
+                    action = FighterAction.DASH,
+                    isBlocking = false,
+                    isCrouching = false,
+                    torsoLeanDeg = 24f * input.dashDir
+                ),
+                dt
+            )
         }
+        val airborne = f.y > 4f
         if (input.punchPressed && f.attackCooldown <= 0f && !input.blockHeld) {
-            return applyPhysicsAndGravity(f.copy(action = FighterAction.PUNCH, actionTimer = 0f, actionDuration = punchDuration, skillPhase = SkillPhase.WINDUP, attackHitApplied = false, attackCooldown = punchCooldown, spiritLunge = 0.7f, vx = if (rooted) 0f else f.facing * 70f, isBlocking = false, isCrouching = false), dt)
+            if (airborne) {
+                if (!f.airAttackUsed) {
+                    return applyPhysicsAndGravity(
+                        f.copy(
+                            action = FighterAction.PUNCH,
+                            actionTimer = 0f,
+                            actionDuration = airPunchDuration,
+                            skillPhase = SkillPhase.WINDUP,
+                            attackHitApplied = false,
+                            attackCooldown = airPunchDuration,
+                            isAirAttack = true,
+                            airAttackUsed = true,
+                            spiritLunge = 0.65f,
+                            isBlocking = false,
+                            isCrouching = false
+                        ),
+                        dt
+                    )
+                }
+            } else {
+                return applyPhysicsAndGravity(
+                    f.copy(
+                        action = FighterAction.PUNCH,
+                        actionTimer = 0f,
+                        actionDuration = punchDuration,
+                        skillPhase = SkillPhase.WINDUP,
+                        attackHitApplied = false,
+                        attackCooldown = punchCooldown,
+                        isAirAttack = false,
+                        spiritLunge = 0.7f,
+                        vx = if (rooted) 0f else f.facing * 70f,
+                        isBlocking = false,
+                        isCrouching = false
+                    ),
+                    dt
+                )
+            }
         }
         if (input.kickPressed && f.attackCooldown <= 0f && !input.blockHeld) {
-            return applyPhysicsAndGravity(f.copy(action = FighterAction.KICK, actionTimer = 0f, actionDuration = kickDuration, skillPhase = SkillPhase.WINDUP, attackHitApplied = false, attackCooldown = kickCooldown, spiritLunge = 0.9f, vx = if (rooted) 0f else f.facing * 100f, isBlocking = false, isCrouching = false), dt)
+            if (airborne) {
+                if (!f.airAttackUsed) {
+                    return applyPhysicsAndGravity(
+                        f.copy(
+                            action = FighterAction.KICK,
+                            actionTimer = 0f,
+                            actionDuration = airKickDuration,
+                            skillPhase = SkillPhase.WINDUP,
+                            attackHitApplied = false,
+                            attackCooldown = airKickDuration,
+                            isAirAttack = true,
+                            airAttackUsed = true,
+                            spiritLunge = 0.9f,
+                            vx = if (rooted) 0f else f.facing * airKickLungeVx,
+                            isBlocking = false,
+                            isCrouching = false
+                        ),
+                        dt
+                    )
+                }
+            } else {
+                return applyPhysicsAndGravity(
+                    f.copy(
+                        action = FighterAction.KICK,
+                        actionTimer = 0f,
+                        actionDuration = kickDuration,
+                        skillPhase = SkillPhase.WINDUP,
+                        attackHitApplied = false,
+                        attackCooldown = kickCooldown,
+                        isAirAttack = false,
+                        spiritLunge = 0.9f,
+                        vx = if (rooted) 0f else f.facing * 100f,
+                        isBlocking = false,
+                        isCrouching = false
+                    ),
+                    dt
+                )
+            }
         }
 
         val blocking = input.blockHeld || input.crouchHeld
@@ -2279,6 +2456,12 @@ class BattleEngine(
         val moved = applyPhysicsAndGravity(f.copy(vx = vx, vy = vy, action = nextAction, walkPhase = walkPhase, torsoLeanDeg = walkLean), dt)
         if (wasAirborne && moved.y <= 0.01f && f.vy < -60f) {
             spawnManaFootSparks(particles, moved.x, f.auraColor, 8)
+            val lag = if (f.airAttackUsed) airLandingLag else 0f
+            return moved.copy(
+                airAttackUsed = false,
+                isAirAttack = false,
+                landingLagTimer = max(moved.landingLagTimer, lag)
+            )
         }
         return moved
     }
@@ -2331,7 +2514,14 @@ class BattleEngine(
         if (attacker.actionTimer < (if (attacker.action == FighterAction.PUNCH) 0.06f else 0.11f)) return HitResolution(attacker, defender, 0f)
 
         val isKick = attacker.action == FighterAction.KICK
-        val range = if (isKick) kickRange else punchRange
+        val isAir = attacker.isAirAttack
+        val range = when {
+            isAir && isKick -> airKickRange
+            isAir -> airPunchRange
+            isKick -> kickRange
+            else -> punchRange
+        }
+        val verticalTol = if (isAir) 125f else 105f
         val fxColor = if (attacker.bossPhase == 3) RakaFlame else attacker.auraColor
 
         slashes.add(SlashEffect(attacker.x + attacker.facing * (if (isKick) 78f else 62f), attacker.y + (if (isKick) 54f else 74f), attacker.facing, fxColor, isKick, false, if (isKick) 0.28f else 0.22f, if (isKick) 0.28f else 0.22f, style = slashStyleFor(attacker.characterId), scale = if (isKick) 1.2f else 1.0f))
@@ -2355,14 +2545,19 @@ class BattleEngine(
             }
         }
 
-        val hit = (defender.x - attacker.x) * attacker.facing in -18f..range && abs(defender.y - attacker.y) <= 105f
+        val hit = (defender.x - attacker.x) * attacker.facing in -18f..range && abs(defender.y - attacker.y) <= verticalTol
         var newAttacker = attacker.copy(attackHitApplied = true)
         var newDefender = defender
         var shake = 0f
 
         if (hit) {
             val atkDef = GameData.getCharacter(attacker.characterId)
-            val baseDmg = if (isKick) kickDamage else punchDamage
+            val baseDmg = when {
+                isAir && isKick -> airKickDamage
+                isAir -> airPunchDamage
+                isKick -> kickDamage
+                else -> punchDamage
+            }
             val newCombo = newAttacker.comboCount + 1
             // BAGIAN 1: EXACT BALANCE MULTIPLIERS!
             // comboBonus cap +0.30 (1.3x max), ezaBonus = 1.3x EXACT, other bonuses max 1.3x!
@@ -2619,6 +2814,8 @@ class BattleEngine(
         }
 
         // Delegate smart offline AI to BotBrain (zero stat cheats!)
+        val enemyUltActive = (pendingUltSlot != -1 && pendingUltSlot != slot && (pendingUltSlot % 2) != bot.team) ||
+            (target.action == FighterAction.ULTIMATE && target.actionTimer < 0.7f)
         val input = botBrain.update(
             slot = slot,
             dt = dt,
@@ -2628,7 +2825,8 @@ class BattleEngine(
             items = items,
             diff = diff,
             allyCmd = allyCmd,
-            playerSkillSpamCount = playerSkillSpamCount
+            playerSkillSpamCount = playerSkillSpamCount,
+            enemyUltActive = enemyUltActive
         )
         aiInputs[slot] = input
         return AiResult(input, newBot)

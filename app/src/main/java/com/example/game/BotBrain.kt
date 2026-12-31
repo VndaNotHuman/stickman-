@@ -111,7 +111,8 @@ class BotBrain(
         items: List<ArenaItem>,
         diff: BotDifficulty,
         allyCmd: AllyCommand,
-        playerSkillSpamCount: Int
+        playerSkillSpamCount: Int,
+        enemyUltActive: Boolean = false
     ): BattleInput {
         val st = states[slot]
         val dist = abs(target.x - bot.x)
@@ -177,6 +178,42 @@ class BotBrain(
         // Ally explicit defend command (kept for compatibility)
         if (allyCmd == AllyCommand.BERTAHAN) {
             return if (dist < 220f) BattleInput(blockHeld = true) else BattleInput()
+        }
+
+        // Mid-air attack trigger: if bot jumped and hasn't used its 1 air attack yet, strike when close!
+        if (bot.y > 18f && !bot.airAttackUsed && bot.attackCooldown <= 0f && bot.dashTimer <= 0f && dist <= 165f) {
+            val wantAirAttack = when (diff) {
+                BotDifficulty.EASY -> Random.nextFloat() < 0.08f
+                BotDifficulty.MEDIUM -> Random.nextFloat() < 0.25f
+                BotDifficulty.HARD -> target.isBlocking || dist <= 145f || Random.nextFloat() < 0.55f
+                BotDifficulty.MAX -> true
+            }
+            if (wantAirAttack) {
+                val useAirKick = dist > 110f || target.isBlocking || Random.nextFloat() < 0.55f
+                st.heldInput = BattleInput(
+                    moveX = dirTo * 0.4f,
+                    punchPressed = !useAirKick,
+                    kickPressed = useAirKick
+                )
+                return st.heldInput
+            }
+        }
+
+        // Urgent Ult escape reaction: Hard & Extreme DASH away from player Ulti (same 1.8s cooldown — zero cheating!)
+        if (enemyUltActive && bot.dashCooldown <= 0f && bot.dashTimer <= 0f && bot.rootTimer <= 0f && bot.freezeTimer <= 0f && bot.stunTimer <= 0f) {
+            val escapeChance = when (diff) {
+                BotDifficulty.EASY -> 0.05f
+                BotDifficulty.MEDIUM -> 0.25f
+                BotDifficulty.HARD -> 0.72f
+                BotDifficulty.MAX -> 0.92f
+            }
+            if (dist < 460f && Random.nextFloat() < escapeChance) {
+                val awayDir = if (isNearWall(bot.x, -dirTo)) dirTo.toInt() else (-dirTo).toInt()
+                st.comboQueue.clear()
+                st.thinkTimer = diff.thinkInterval
+                st.heldInput = BattleInput(moveX = awayDir.toFloat(), dashDir = awayDir)
+                return st.heldInput
+            }
         }
 
         // Check incoming visible threats (melee/skill/ult or approaching projectile)
@@ -388,12 +425,25 @@ class BotBrain(
         when (archetype) {
             HeroRange.MELEE -> when {
                 dist > 145f -> {
-                    val dash = if (bot.dashCooldown <= 0f && dist > 210f && roll < (if (diff == BotDifficulty.MAX) 0.55f else 0.30f)) dirTo.toInt() else 0
-                    val jumpIn = bot.y <= 1f && dist in 165f..275f && roll < (if (diff == BotDifficulty.EASY) 0.10f else 0.22f)
+                    val chaseChance = when (diff) {
+                        BotDifficulty.EASY -> 0.08f
+                        BotDifficulty.MEDIUM -> 0.22f
+                        BotDifficulty.HARD -> 0.42f
+                        BotDifficulty.MAX -> 0.65f
+                    }
+                    val dash = if (bot.dashCooldown <= 0f && dist > 195f && roll < chaseChance) dirTo.toInt() else 0
+                    val jumpIn = bot.y <= 1f && dist in 150f..265f && roll < when {
+                        target.isBlocking && (diff == BotDifficulty.HARD || diff == BotDifficulty.MAX) -> 0.55f
+                        diff == BotDifficulty.EASY -> 0.06f
+                        else -> 0.22f
+                    }
                     st.heldInput = BattleInput(moveX = dirTo, jumpPressed = jumpIn, dashDir = dash)
                 }
                 else -> {
-                    if (target.isBlocking && roll < 0.45f) {
+                    if (target.isBlocking && bot.y <= 1f && (diff == BotDifficulty.HARD || diff == BotDifficulty.MAX) && roll < 0.48f) {
+                        // Jump-in mixup to pressure grounded blocking opponent with an Air Attack!
+                        st.heldInput = BattleInput(moveX = dirTo * 0.6f, jumpPressed = true)
+                    } else if (target.isBlocking && roll < 0.65f) {
                         val safeBack = escapeAwareMove(bot, -dirTo)
                         st.heldInput = BattleInput(moveX = safeBack * 0.7f, jumpPressed = isNearWall(bot.x, -dirTo) && bot.y <= 1f)
                     } else {
@@ -440,11 +490,19 @@ class BotBrain(
 
             HeroRange.MID -> when {
                 dist > 250f -> {
-                    val dash = if (bot.dashCooldown <= 0f && dist > 300f && roll < 0.32f) dirTo.toInt() else 0
+                    val chaseChance = when (diff) {
+                        BotDifficulty.EASY -> 0.06f
+                        BotDifficulty.MEDIUM -> 0.22f
+                        BotDifficulty.HARD -> 0.40f
+                        BotDifficulty.MAX -> 0.60f
+                    }
+                    val dash = if (bot.dashCooldown <= 0f && dist > 275f && roll < chaseChance) dirTo.toInt() else 0
                     st.heldInput = BattleInput(moveX = dirTo, jumpPressed = roll < 0.18f && bot.y <= 1f, dashDir = dash)
                 }
                 dist <= 150f -> {
-                    if (target.isBlocking && roll < 0.42f) {
+                    if (target.isBlocking && bot.y <= 1f && (diff == BotDifficulty.HARD || diff == BotDifficulty.MAX) && roll < 0.42f) {
+                        st.heldInput = BattleInput(moveX = dirTo * 0.6f, jumpPressed = true)
+                    } else if (target.isBlocking && roll < 0.62f) {
                         val back = escapeAwareMove(bot, -dirTo)
                         st.heldInput = BattleInput(moveX = back * 0.8f)
                     } else {

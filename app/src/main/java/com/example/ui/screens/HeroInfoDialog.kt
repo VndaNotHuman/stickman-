@@ -485,6 +485,20 @@ fun HeroInfoDialog(
                         }
                     }
 
+                    // Basic mechanics guide: Dash & Serangan Udara
+                    InfoSectionCard(title = "DASH & SERANGAN UDARA", accent = SintaCyan) {
+                        Text(
+                            "• Dash: Pencet Kiri/Kanan 2x cepat (CD 1.8 detik, jarak pendek ~164 unit). Tidak kebal & tidak bisa serang di tengah dash, tapi selesai dash langsung bisa combo.",
+                            fontSize = 11.sp,
+                            color = TextWhite
+                        )
+                        Text(
+                            "• Serangan Udara: Saat lompat, pencet Pukul (cepat, jarak dekat) atau Tendang (maju di udara). Maksimal 1x per lompatan & bisa diblokir.",
+                            fontSize = 11.sp,
+                            color = TextWhite
+                        )
+                    }
+
                     // Matchups (Kuat / Lemah Lawan)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(

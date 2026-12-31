@@ -193,6 +193,7 @@ fun BattleScreen(
 
     val p2MoveRef = remember { floatArrayOf(0f) }
     val p2BlockRef = remember { booleanArrayOf(false) }
+    val p2DashQueue = remember { intArrayOf(0) }
     val p2JumpQueue = remember { booleanArrayOf(false) }
     val p2PunchQueue = remember { booleanArrayOf(false) }
     val p2KickQueue = remember { booleanArrayOf(false) }
@@ -256,11 +257,13 @@ fun BattleScreen(
                         BattleInput(
                             moveX = p2MoveRef[0],
                             jumpPressed = p2JumpQueue[0],
+                            dashDir = p2DashQueue[0],
                             blockHeld = p2BlockRef[0],
                             punchPressed = p2PunchQueue[0],
                             kickPressed = p2KickQueue[0],
                             ultimatePressed = p2UltQueue[0]
                         ).also {
+                            p2DashQueue[0] = 0
                             p2JumpQueue[0] = false
                             p2PunchQueue[0] = false
                             p2KickQueue[0] = false
@@ -406,11 +409,58 @@ fun BattleScreen(
                 }
             }
 
-            // Quick Training Control Buttons (top-left under combo)
+            // Small Dash Ready / Cooldown Indicator (visible in all playable modes)
+            if (!isAiSpectateMode && !snapshot.isSpectating && !snapshot.isPaused && !showPreDialog && matchResult == null) {
+                Row(
+                    modifier = Modifier.padding(top = 4.dp, start = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val p1DashCd = snapshot.p1.dashCooldown
+                    val p1DashReady = p1DashCd <= 0.05f
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (p1DashReady) SintaCyan.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.55f))
+                            .border(1.dp, if (p1DashReady) SintaCyan else Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .testTag("badge_p1_dash")
+                    ) {
+                        Text(
+                            text = if (p1DashReady) "⚡ DASH SIAP" else "DASH ${String.format("%.1f", p1DashCd)}d",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (p1DashReady) SintaCyan else TextMuted
+                        )
+                    }
+                    if (mode == GameMode.TWO_PLAYER) {
+                        val p2DashCd = snapshot.p2.dashCooldown
+                        val p2DashReady = p2DashCd <= 0.05f
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (p2DashReady) GoldCoin.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.55f))
+                                .border(1.dp, if (p2DashReady) GoldCoin else Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .testTag("badge_p2_dash")
+                        ) {
+                            Text(
+                                text = if (p2DashReady) "P2 DASH SIAP" else "P2 ${String.format("%.1f", p2DashCd)}d",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                color = if (p2DashReady) GoldCoin else TextMuted
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Quick Training Control Buttons + Dash & Air Attack Tips
             if (mode == GameMode.TRAINING && !snapshot.isPaused && !showPreDialog && matchResult == null) {
                 Row(
-                    modifier = Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     MiniHudPill("Reset", Icons.Default.Refresh, SintaCyan, "btn_train_reset") {
                         engine.trainingResetPositions()
@@ -432,6 +482,19 @@ fun BattleScreen(
                         }
                     }
                 }
+                Text(
+                    text = "Tips: 2x Kiri/Kanan = Dash (CD 1.8d) • Lompat + Pukul/Tendang = Serangan Udara (1x/lompat)",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = GoldCoin,
+                    modifier = Modifier
+                        .padding(top = 3.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .testTag("training_dash_air_tip")
+                )
             }
         }
 
@@ -578,12 +641,14 @@ fun BattleScreen(
                         p1EnergyReady = snapshot.p1.energy >= 100f,
                         p2EnergyReady = snapshot.p2.energy >= 100f,
                         onP1Move = { p1MoveRef[0] = it },
+                        onP1Dash = { dir -> p1DashQueue[0] = dir },
                         onP1Jump = { p1JumpQueue[0] = true },
                         onP1Punch = { p1PunchQueue[0] = true },
                         onP1Kick = { p1KickQueue[0] = true },
                         onP1Block = { p1BlockRef[0] = it },
                         onP1Ult = { p1UltQueue[0] = true },
                         onP2Move = { p2MoveRef[0] = it },
+                        onP2Dash = { dir -> p2DashQueue[0] = dir },
                         onP2Jump = { p2JumpQueue[0] = true },
                         onP2Punch = { p2PunchQueue[0] = true },
                         onP2Kick = { p2KickQueue[0] = true },
@@ -602,6 +667,7 @@ fun BattleScreen(
                         s2Cooldown = snapshot.p1.skill2Cooldown,
                         s3Cooldown = snapshot.p1.skill3Cooldown,
                         onMoveChange = { mx -> p1MoveRef[0] = mx },
+                        onDash = { dir -> p1DashQueue[0] = dir },
                         onJump = { p1JumpQueue[0] = true },
                         onBlockChange = { p1BlockRef[0] = it },
                         onPunch = { p1PunchQueue[0] = true },
