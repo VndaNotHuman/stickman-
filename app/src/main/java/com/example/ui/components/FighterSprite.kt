@@ -92,6 +92,12 @@ fun DrawScope.drawFighterSprite(cx: Float, feetY: Float, u: Float, f: FighterSta
             colorFilter = ColorFilter.tint(tint, BlendMode.Modulate),
             filterQuality = FilterQuality.None,
         )
+        val attacking = f.action == FighterAction.PUNCH || f.action == FighterAction.KICK ||
+            f.action == FighterAction.SKILL || f.action == FighterAction.ULTIMATE
+        drawSpriteAccessories(
+            f.characterId, name, frame,
+            cx - 48 * px, feetY - 84 * px, px, animTime, attacking,
+        )
     }
     return true
 }
