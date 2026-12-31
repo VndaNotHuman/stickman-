@@ -23,6 +23,47 @@ const val FX_ORB = 2
 const val FX_WAVE = 3
 const val FX_ARROW = 4
 
+const val FX2_CRACK = 0
+const val FX2_POOL = 1
+const val FX2_WHIRL = 2
+const val FX2_SPIKE = 3
+const val FX2_ICEWALL = 4
+const val FX2_INKWALL = 5
+const val FX2_HOLE = 6
+const val FX2_HAND = 7
+const val FX2_CHAIN = 8
+const val FX2_TORNADO = 9
+const val FX2_BOLT = 10
+const val FX2_BEAM = 11
+const val FX2_DISC = 12
+const val FX2_PAPER = 13
+const val FX2_PUPPET = 14
+
+private object Fx2Sheet {
+    val image: ImageBitmap? by lazy {
+        Fx2Sheet::class.java.classLoader?.getResourceAsStream("sprites/efek2.png")
+            ?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+    }
+}
+
+/** Efek dari efek2.png, direntangkan ke kotak (left, top, width, height). */
+fun DrawScope.drawPixelBox(
+    row: Int, frame: Int, left: Float, top: Float, width: Float, height: Float,
+    color: Color, alpha: Float = 1f,
+) {
+    val image = Fx2Sheet.image ?: return
+    drawImage(
+        image = image,
+        srcOffset = IntOffset((frame.coerceAtLeast(0) % 4) * CELL, row * CELL),
+        srcSize = IntSize(CELL, CELL),
+        dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+        dstSize = IntSize(width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1)),
+        alpha = alpha.coerceIn(0f, 1f),
+        colorFilter = ColorFilter.tint(color, BlendMode.Modulate),
+        filterQuality = FilterQuality.None,
+    )
+}
+
 private object FxSheet {
     val image: ImageBitmap? by lazy {
         FxSheet::class.java.classLoader?.getResourceAsStream("sprites/efek.png")
