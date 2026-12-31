@@ -20,7 +20,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Custom Canvas skill icons strictly following icon.txt for all 32 playable heroes (4 unique icons each = 128 icons).
+ * Custom Canvas skill icons for all 25 playable heroes (4 unique icons each = 100 icons).
  * slot: 1 = Skill 1, 2 = Skill 2, 3 = Skill 3, 4 = Ulti.
  * Zero emojis, zero external images, zero "S1/S2/S3" text.
  */
@@ -35,9 +35,6 @@ fun skillIconColor(charId: CharacterId, slot: Int): Color = when (charId) {
     CharacterId.NADIA -> when (slot) { 1 -> Color(0xFFFACC15); 2 -> Color(0xFFE2E8F0); 3 -> Color(0xFFC084FC); else -> Color(0xFFFB923C) }
     CharacterId.FAJAR -> when (slot) { 1 -> Color(0xFFFDBA74); 2 -> Color(0xFFFEF08A); 3 -> Color(0xFFF9A8D4); else -> Color(0xFFFFFBEB) }
     CharacterId.KIAN -> when (slot) { 1 -> Color(0xFF6B7280); 2 -> Color(0xFF3B0764); 3 -> Color(0xFF991B1B); else -> Color(0xFF7E22CE) }
-    CharacterId.NARUTO -> when (slot) { 1 -> Color(0xFF3B82F6); 2 -> Color(0xFFF97316); 3 -> Color(0xFFC2410C); else -> Color(0xFF60A5FA) }
-    CharacterId.SASUKE -> when (slot) { 1 -> Color(0xFFEA580C); 2 -> Color(0xFF93C5FD); 3 -> Color(0xFFDC2626); else -> Color(0xFF581C87) }
-    CharacterId.SAKURA -> when (slot) { 1 -> Color(0xFFBE185D); 2 -> Color(0xFFF9A8D4); 3 -> Color(0xFFC084FC); else -> Color(0xFFE0F2FE) }
     CharacterId.LUNA -> when (slot) { 1 -> Color(0xFFE2E8F0); 2 -> Color(0xFFA78BFA); 3 -> Color(0xFF1D4ED8); else -> Color(0xFFCBD5E1) }
     CharacterId.TIKO -> when (slot) { 1 -> Color(0xFF94A3B8); 2 -> Color(0xFFF97316); 3 -> Color(0xFFEAB308); else -> Color(0xFFDC2626) }
     CharacterId.MELODI -> when (slot) { 1 -> Color(0xFFFF66B2); 2 -> Color(0xFFC084FC); 3 -> Color(0xFFFBBF24); else -> Color(0xFFF9A8D4) }
@@ -51,10 +48,6 @@ fun skillIconColor(charId: CharacterId, slot: Int): Color = when (charId) {
     CharacterId.JUSIN -> when (slot) { 1 -> Color(0xFF1E3A8A); 2 -> Color(0xFFD97706); 3 -> Color(0xFF991B1B); else -> Color(0xFFFEF08A) }
     CharacterId.SERA -> when (slot) { 1 -> Color(0xFFF8FAFC); 2 -> Color(0xFFFDE68A); 3 -> Color(0xFFFEF3C7); else -> Color(0xFFFFFFFF) }
     CharacterId.DAMAR -> when (slot) { 1 -> Color(0xFFFB923C); 2 -> Color(0xFFEF4444); 3 -> Color(0xFFA3E635); else -> Color(0xFFFF6D00) }
-    CharacterId.OBITO -> when (slot) { 1 -> Color(0xFFEA580C); 2 -> Color(0xFFF97316); 3 -> Color(0xFFDC2626); else -> Color(0xFF64748B) }
-    CharacterId.MADARA -> when (slot) { 1 -> Color(0xFF9A3412); 2 -> Color(0xFF991B1B); 3 -> Color(0xFF9333EA); else -> Color(0xFFB45309) }
-    CharacterId.KAKASHI -> when (slot) { 1 -> Color(0xFFD4A373); 2 -> Color(0xFFBAE6FD); 3 -> Color(0xFFDC2626); else -> Color(0xFF38BDF8) }
-    CharacterId.HASHIRAMA -> when (slot) { 1 -> Color(0xFF22C55E); 2 -> Color(0xFF92400E); 3 -> Color(0xFFF472B6); else -> Color(0xFFD97706) }
     CharacterId.BAYANGAN_EZA -> when (slot) { 1 -> Color(0xFF6B21A8); 2 -> Color(0xFF64748B); 3 -> Color(0xFFE2E8F0); else -> Color(0xFFEF4444) }
     CharacterId.KEPALA_SEKOLAH_IBLIS -> when (slot) { 1 -> Color(0xFFDC2626); 2 -> Color(0xFF7E22CE); 3 -> Color(0xFFFACC15); else -> Color(0xFFEF4444) }
     else -> when (slot) { 1 -> Color(0xFFA78BFA); 2 -> Color(0xFF38BDF8); 3 -> Color(0xFFF59E0B); else -> Color(0xFFFF4D6D) }
@@ -161,27 +154,6 @@ private fun DrawScope.drawHeroSkillSymbol(
             3 -> drawSingleEye(c, r, d(Color(0xFF991B1B)), d(Color(0xFFFF4D6D)), vertical = false)
             else -> drawTwinWings(c, r, d(Color(0xFF111827)), d(Color(0xFFA855F7)))
         }
-        // 11. Naruto
-        CharacterId.NARUTO -> when (slot) {
-            1 -> drawSpiral(c, r, d(Color(0xFF3B82F6)), d(Color(0xFFBAE6FD)))
-            2 -> drawThreeStickmen(c, r, d(Color(0xFFF97316)))
-            3 -> drawToadHead(c, r, d(Color(0xFFC2410C)), d(Color(0xFFFDE68A)))
-            else -> drawShuriken(c, r, d(Color(0xFF38BDF8)), d(Color(0xFFFFFFFF)))
-        }
-        // 12. Sasuke
-        CharacterId.SASUKE -> when (slot) {
-            1 -> drawFireball(c, r, d(Color(0xFFEA580C)), d(Color(0xFFEF4444)))
-            2 -> drawHandLightning(c, r, d(Color(0xFF93C5FD)), d(Color(0xFFFFFFFF)))
-            3 -> drawSharingan(c, r, d(Color(0xFFDC2626)), d(Color(0xFF111827)))
-            else -> drawSusanooBow(c, r, d(Color(0xFF6B21A8)), d(Color(0xFFC084FC)))
-        }
-        // 13. Sakura
-        CharacterId.SAKURA -> when (slot) {
-            1 -> drawCrackedFist(c, r, d(Color(0xFFBE185D)), d(Color(0xFFF9A8D4)))
-            2 -> drawFlower(c, r, 5, d(Color(0xFFF9A8D4)), d(Color(0xFFFCE7F3)))
-            3 -> drawDiamond(c, r * 0.8f, d(Color(0xFFC084FC)), d(Color(0xFFF472B6)))
-            else -> drawSlug(c, r, d(Color(0xFFE0F2FE)), d(Color(0xFF38BDF8)))
-        }
         // 14. Luna
         CharacterId.LUNA -> when (slot) {
             1 -> drawFullMoon(c, r, d(Color(0xFFE2E8F0)), d(Color(0xFF94A3B8)))
@@ -272,34 +244,6 @@ private fun DrawScope.drawHeroSkillSymbol(
             2 -> drawTorch(c, r, d(Color(0xFFEF4444)), d(Color(0xFFFDE047)))
             3 -> drawThreeFireflies(c, r, d(Color(0xFFFACC15)), d(Color(0xFF4ADE80)))
             else -> drawEyedFireball(c, r, d(Color(0xFFFF6D00)), d(Color(0xFFFDE047)))
-        }
-        // 27. Obito
-        CharacterId.OBITO -> when (slot) {
-            1 -> drawSpiral(c, r, d(Color(0xFFEA580C)), d(Color(0xFF111827)))
-            2 -> drawSpiralMask(c, r, d(Color(0xFFF97316)), d(Color(0xFF111827)))
-            3 -> drawMangekyou(c, r, d(Color(0xFFDC2626)), d(Color(0xFF7E22CE)))
-            else -> drawShuriken(c, r, d(Color(0xFF64748B)), d(Color(0xFF111827)))
-        }
-        // 28. Madara
-        CharacterId.MADARA -> when (slot) {
-            1 -> drawGunbaiFan(c, r, d(Color(0xFF9A3412)), d(Color(0xFFEF4444)))
-            2 -> drawFirePillar(c, r, d(Color(0xFF991B1B)), d(Color(0xFFEF4444)))
-            3 -> drawRinnegan(c, r, d(Color(0xFF9333EA)), d(Color(0xFF64748B)))
-            else -> drawMeteor(c, r, d(Color(0xFFB45309)), d(Color(0xFFFF6D00)))
-        }
-        // 29. Kakashi
-        CharacterId.KAKASHI -> when (slot) {
-            1 -> drawWolfHead(c, r, d(Color(0xFFD4A373)), d(Color(0xFF78350F)))
-            2 -> drawHandLightning(c, r, d(Color(0xFFBAE6FD)), d(Color(0xFFE2E8F0)))
-            3 -> drawClosedSharingan(c, r, d(Color(0xFFDC2626)), d(Color(0xFF94A3B8)))
-            else -> drawSusanooShuriken(c, r, d(Color(0xFF38BDF8)), d(Color(0xFFE0F2FE)))
-        }
-        // 30. Hashirama
-        CharacterId.HASHIRAMA -> when (slot) {
-            1 -> drawSprout(c, r, d(Color(0xFF22C55E)), d(Color(0xFF92400E)))
-            2 -> drawOpenHand(c, r, d(Color(0xFF92400E)), d(Color(0xFFB45309)))
-            3 -> drawFlower(c, r, 6, d(Color(0xFFF472B6)), d(Color(0xFF4ADE80)))
-            else -> drawBuddhaSilhouette(c, r, d(Color(0xFFD97706)), d(Color(0xFFFDE047)))
         }
         // 31. Secret: Bayangan Eza
         CharacterId.BAYANGAN_EZA -> when (slot) {

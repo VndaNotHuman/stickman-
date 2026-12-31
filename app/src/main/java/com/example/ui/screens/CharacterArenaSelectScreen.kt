@@ -391,17 +391,6 @@ private fun CharacterCard(
                 ) {
                     Text("RAHASIA", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold), color = TextWhite)
                 }
-            } else if (def.isCollab) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFFFF6D00))
-                        .padding(horizontal = 5.dp, vertical = 2.dp)
-                ) {
-                    Text("COLLAB", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold), color = TextWhite)
-                }
             }
             if (isSelected || isP2) {
                 Box(

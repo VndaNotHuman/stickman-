@@ -94,11 +94,7 @@ enum class CharacterId(val displayName: String, val isMonster: Boolean = false, 
     NADIA("Nadia"),
     FAJAR("Fajar"),
     KIAN("Kian"),
-    // 3 Collab Characters (Reworked)
-    NARUTO("Naruto"),
-    SASUKE("Sasuke"),
-    SAKURA("Sakura"),
-    // 9 New Characters (Total 22 playable heroes including secret unlocked!)
+    // Original Heroes (23 regular + 2 secret playables!)
     LUNA("Luna"),
     TIKO("Tiko"),
     MELODI("Melodi"),
@@ -108,15 +104,10 @@ enum class CharacterId(val displayName: String, val isMonster: Boolean = false, 
     PASIR("Pasir"),
     DALANG("Dalang"),
     CACA("Caca"),
-    // 8 New Characters (Total 30 regular playable heroes + 2 secrets!)
     MORVA("Morva"),
     JUSIN("Jusin"),
     SERA("Sera"),
     DAMAR("Damar"),
-    OBITO("Obito"),
-    MADARA("Madara"),
-    KAKASHI("Kakashi"),
-    HASHIRAMA("Hashirama"),
     // Secret Playable Characters (unlocked via defeating them or cheat!)
     BAYANGAN_EZA("Bayangan Eza", isMonster = false, isSecretPlayable = true),
     // Monsters & Boss
@@ -194,7 +185,7 @@ data class StatUpgrade(
 
     val damageMult: Float get() = (1f + (damageLv - 1) * 0.025f).coerceAtMost(1.5f)
     val hpBonusRatio: Float get() = ((hpLv - 1) * (0.20f / 19f)).coerceAtMost(0.20f)
-    val bonusHp: Float get() = (hpLv - 1) * 110f // display estimate for 10000-13000 base HP
+    val bonusHp: Float get() = (hpLv - 1) * (5000f * 0.20f / 19f) // display estimate for 5000 base HP
     val speedMult: Float get() = 1f + (speedLv - 1) * 0.01f
     val energyGainMult: Float get() = 1f + (energyLv - 1) * 0.02f
 
@@ -230,7 +221,6 @@ data class CharacterDef(
     val glowColor: Color,
     @DrawableRes val portraitRes: Int,
     @DrawableRes val spiritRes: Int? = null,
-    val isCollab: Boolean = false,
     val isSecret: Boolean = false,
     val element: String = "SHADOW",
     val passiveName: String = "",
@@ -405,7 +395,7 @@ data class CloneEntity(
     val isKurama: Boolean = false,
     val isSusanoo: Boolean = false,
     val isPassive: Boolean = false,
-    val kind: String = "SHADOW", // "NARUTO", "KIRA_MIRROR", "INK_WOLF", "BIMO_PLANT", "CACA_SUMMON", "SHADOW"
+    val kind: String = "SHADOW", // "KIRA_MIRROR", "INK_WOLF", "BIMO_PLANT", "CACA_SUMMON", "SHADOW"
     val hp: Float = 200f,
     val maxHp: Float = 200f,
     val shieldHp: Float = 0f,
@@ -584,8 +574,7 @@ data class FighterState(
     val nadiaStackTimer: Float = 0f,
     val kianIdleTimer: Float = 0f,
     val kianInvisible: Boolean = false,
-    // === Naruto / Sasuke / Sakura Rework ===
-    val narutoPassiveTimer: Float = 0f,
+    // === Buff & Mark Timers ===
     val kuramaModeTimer: Float = 0f,
     val sharinganMarkTimer: Float = 0f,
     val susanooTimer: Float = 0f,
@@ -619,8 +608,8 @@ data class FighterState(
     val fusionPartnerSkinId: String = "",
     val fusionTimer: Float = 0f,
     val fusionName: String = "",
-    val fusionSpecialTag: String = "", // "NARUTO_SASUKE", "RAKA_SINTA", "NADIA_EZA", "DALANG_CACA", "KIRA_INKA", "AUTO"
-    // === 8 New Characters Fields (Morva, Jusin, Sera, Damar, Obito, Madara, Kakashi, Hashirama) ===
+    val fusionSpecialTag: String = "", // "RAKA_SINTA", "NADIA_EZA", "DALANG_CACA", "KIRA_INKA", "AUTO"
+    // === Original 4 New Characters Fields (Morva, Jusin, Sera, Damar) ===
     // Shared shields & status
     val genericShieldHp: Float = 0f,
     val genericShieldMaxHp: Float = 0f,
@@ -938,7 +927,10 @@ data class MatchResult(
     val isNewRecord: Boolean = false,
     val recordNote: String? = null,
     val remainingHpText: String = "",
-    val replayAvailable: Boolean = false
+    val replayAvailable: Boolean = false,
+    val tournamentRound: Int = -1,
+    val tournamentCanAdvance: Boolean = false,
+    val tournamentFinalWin: Boolean = false
 )
 
 enum class RoundPhase { INTRO, FIGHT, ROUND_END, MATCH_END }

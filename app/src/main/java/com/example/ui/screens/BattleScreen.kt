@@ -442,17 +442,27 @@ fun BattleScreen(
             modifier = Modifier.align(Alignment.Center)
         ) {
             val isBerlutut = snapshot.bannerText == "BERLUTUT!"
+            val isKo = snapshot.bannerText == "K.O." || snapshot.bannerText == "KO!"
             Text(
                 text = snapshot.bannerText,
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = if (isBerlutut) 66.sp else 50.sp,
-                    letterSpacing = 2.sp
+                    fontSize = when {
+                        isKo -> 78.sp
+                        isBerlutut -> 66.sp
+                        else -> 50.sp
+                    },
+                    letterSpacing = if (isKo) 6.sp else 2.sp,
+                    fontWeight = FontWeight.Black
                 ),
-                color = if (isBerlutut) EzaMagentaRift else if (snapshot.bannerText == "KO!") GoldCoin else TextWhite,
+                color = when {
+                    isBerlutut -> EzaMagentaRift
+                    isKo -> GoldCoin
+                    else -> TextWhite
+                },
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = if (isBerlutut) 0.55f else 0.42f))
-                    .padding(horizontal = 24.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.Black.copy(alpha = if (isKo) 0.62f else if (isBerlutut) 0.55f else 0.42f))
+                    .padding(horizontal = if (isKo) 36.dp else 24.dp, vertical = if (isKo) 10.dp else 6.dp)
             )
         }
 
@@ -626,7 +636,7 @@ fun BattleScreen(
                         }
                     }
 
-                    // === Hero Special Controls & Status Badges (8 New Characters) ===
+                    // === Hero Special Controls & Status Badges ===
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -634,36 +644,7 @@ fun BattleScreen(
                             .align(Alignment.BottomCenter)
                             .padding(bottom = if (mode == GameMode.DUO_2V2 && snapshot.canFuseTeam0) 76.dp else 14.dp)
                     ) {
-                        if (snapshot.p1.characterId == CharacterId.KAKASHI && snapshot.p1.copiedSkillCharId != null) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Brush.horizontalGradient(listOf(Color(0xFF0284C7), Color(0xFF38BDF8))))
-                                    .border(2.dp, Color.White, RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        engine.triggerKakashiCopy(0)
-                                        snapshot = engine.getSnapshot()
-                                    }
-                                    .padding(horizontal = 16.dp)
-                                    .testTag("btn_kakashi_copy")
-                            ) {
-                                Text(
-                                    "COPY: ${snapshot.p1.copiedSkillName.uppercase()}",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (snapshot.p1.characterId == CharacterId.OBITO) {
-                                StatusMiniBadge("KAMUI ${snapshot.p1.obitoKamuiCharges}/3", Color(0xFFEA580C))
-                            }
-                            if (snapshot.p1.characterId == CharacterId.KAKASHI && snapshot.p1.kakashiUpgradeTimer > 0f) {
-                                StatusMiniBadge("★ UPG ${snapshot.p1.kakashiUpgradeTimer.toInt() + 1}s", GoldCoin)
-                            }
                             if (snapshot.p1.characterId == CharacterId.DAMAR) {
                                 val label = when {
                                     snapshot.p1.damarUltTimer > 0f -> "DUA IBLIS ${snapshot.p1.damarUltTimer.toInt() + 1}s"
@@ -790,7 +771,7 @@ fun BattleScreen(
                         engine.restartMatch()
                         snapshot = engine.getSnapshot()
                     },
-                    onNextStage = if (result.hasNextStoryStage || (mode == GameMode.TOURNAMENT && onNextStoryStage != null)) {
+                    onNextStage = if (result.hasNextStoryStage || (mode == GameMode.TOURNAMENT && onNextStoryStage != null && (result.tournamentCanAdvance || result.tournamentFinalWin))) {
                         {
                             matchResult = null
                             onNextStoryStage?.invoke()

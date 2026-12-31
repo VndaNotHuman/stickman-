@@ -41,6 +41,8 @@ class SoundEffectsManager(context: Context) {
     // Core SFX
     private val punchPcm = buildNoiseThud(0.11f, 190f, 65f, 0.55f)
     private val kickPcm = buildNoiseThud(0.18f, 145f, 45f, 0.78f)
+    private val skillHitPcm = buildNoiseThud(0.16f, 240f, 55f, 0.65f)
+    private val ultHitPcm = buildKoBoom(0.32f)
     private val missPcm = buildWhoosh(0.10f)
     private val blockPcm = buildMetallicClang(0.13f, 540f)
     private val dashPcm = buildWhoosh(0.14f)
@@ -151,6 +153,8 @@ class SoundEffectsManager(context: Context) {
 
     fun playPunch() { playPcm(punchPcm, 0.85f); vibrate(24L, 90) }
     fun playKick() { playPcm(kickPcm, 0.95f); vibrate(42L, 145) }
+    fun playSkillHit() { playPcm(skillHitPcm, 0.92f); vibrate(36L, 130) }
+    fun playUltHit() { playPcm(ultHitPcm, 1.0f); vibrate(75L, 210) }
     fun playMiss() = playPcm(missPcm, 0.35f)
     fun playBlock() { playPcm(blockPcm, 0.72f); vibrate(18L, 70) }
     fun playDash() = playPcm(dashPcm, 0.50f)

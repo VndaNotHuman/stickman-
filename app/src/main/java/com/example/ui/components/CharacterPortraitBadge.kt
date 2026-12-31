@@ -23,7 +23,7 @@ import com.example.game.GameData
 import com.example.ui.theme.GoldCoin
 
 /**
- * Crisp anti-aliased portrait badge matching each of the 13 playable characters' exact silhouette,
+ * Crisp anti-aliased portrait badge matching each playable character's exact silhouette,
  * hair, headband, weapon glint, and spirit aura color. Used across Select, Upgrade, Gacha, Collection & HUD.
  */
 @Composable
@@ -63,9 +63,6 @@ fun CharacterPortraitBadge(
 
             // Shoulders / scarf / collar
             val shoulderCol = when (characterId) {
-                CharacterId.NARUTO -> if (isSilhouette) bodyCol else Color(0xFFFF6D00)
-                CharacterId.SASUKE -> if (isSilhouette) bodyCol else Color(0xFF1E3A8A)
-                CharacterId.SAKURA -> if (isSilhouette) bodyCol else Color(0xFFBE185D)
                 CharacterId.LUNA -> if (isSilhouette) bodyCol else Color(0xFF3B0764)
                 CharacterId.TIKO -> if (isSilhouette) bodyCol else Color(0xFF334155)
                 CharacterId.MELODI -> if (isSilhouette) bodyCol else Color(0xFF9D174D)
@@ -79,10 +76,6 @@ fun CharacterPortraitBadge(
                 CharacterId.JUSIN -> if (isSilhouette) bodyCol else Color(0xFFCBD5E1)
                 CharacterId.SERA -> if (isSilhouette) bodyCol else Color(0xFFFDE047)
                 CharacterId.DAMAR -> if (isSilhouette) bodyCol else Color(0xFF7F1D1D)
-                CharacterId.OBITO -> if (isSilhouette) bodyCol else Color(0xFF111827)
-                CharacterId.MADARA -> if (isSilhouette) bodyCol else Color(0xFFB91C1C)
-                CharacterId.KAKASHI -> if (isSilhouette) bodyCol else Color(0xFF15803D)
-                CharacterId.HASHIRAMA -> if (isSilhouette) bodyCol else Color(0xFF991B1B)
                 else -> bodyCol
             }
             drawOval(shoulderCol, Offset(cx - 22f * u, cy + 8f * u), Size(44f * u, 28f * u))
@@ -162,66 +155,6 @@ fun CharacterPortraitBadge(
                         drawCircle(Color(0xFF78350F), radius = 8f * u, center = Offset(cx + 19f * u, cy + 12f * u))
                         drawCircle(auraColor, radius = 8f * u, center = Offset(cx - 19f * u, cy + 12f * u), style = Stroke(width = 1.6f * u))
                         drawCircle(auraColor, radius = 8f * u, center = Offset(cx + 19f * u, cy + 12f * u), style = Stroke(width = 1.6f * u))
-                    }
-                    CharacterId.NARUTO -> {
-                        // Spiky yellow hair + metal ninja headband!
-                        val yh = Path().apply {
-                            moveTo(cx - 14f * u, headC.y - 6f * u)
-                            lineTo(cx - 18f * u, headC.y - 20f * u)
-                            lineTo(cx - 7f * u, headC.y - 14f * u)
-                            lineTo(cx, headC.y - 26f * u)
-                            lineTo(cx + 7f * u, headC.y - 14f * u)
-                            lineTo(cx + 18f * u, headC.y - 20f * u)
-                            lineTo(cx + 14f * u, headC.y - 6f * u)
-                            close()
-                        }
-                        drawPath(yh, Color(0xFFFFD600))
-                        drawPath(yh, Color(0xFFFF8C00), style = Stroke(width = 1.6f * u))
-                        drawRect(Color(0xFF1E3A8A), Offset(cx - 14f * u, headC.y - 9f * u), Size(28f * u, 6f * u))
-                        drawRect(Color(0xFFE2E8F0), Offset(cx - 8f * u, headC.y - 8.5f * u), Size(16f * u, 5f * u))
-                        // Whisker lines
-                        drawLine(Color(0xFF9A3412), Offset(cx - 10f * u, headC.y + 3f * u), Offset(cx - 4f * u, headC.y + 4f * u), strokeWidth = 1.3f * u)
-                        drawLine(Color(0xFF9A3412), Offset(cx + 10f * u, headC.y + 3f * u), Offset(cx + 4f * u, headC.y + 4f * u), strokeWidth = 1.3f * u)
-                    }
-                    CharacterId.SASUKE -> {
-                        // Spiky dark blue-black hair sweeping forward + katana glint!
-                        val bh = Path().apply {
-                            moveTo(cx - 16f * u, headC.y + 2f * u)
-                            lineTo(cx - 21f * u, headC.y - 15f * u)
-                            lineTo(cx - 8f * u, headC.y - 12f * u)
-                            lineTo(cx, headC.y - 25f * u)
-                            lineTo(cx + 10f * u, headC.y - 13f * u)
-                            lineTo(cx + 21f * u, headC.y - 16f * u)
-                            lineTo(cx + 15f * u, headC.y + 2f * u)
-                            close()
-                        }
-                        drawPath(bh, Color(0xFF0F172A))
-                        drawPath(bh, Color(0xFFA855F7), style = Stroke(width = 1.4f * u))
-                        // Katana slash across corner
-                        drawLine(Color(0xFFDDD6FE), Offset(cx + 12f * u, cy + 20f * u), Offset(cx + 26f * u, cy - 16f * u), strokeWidth = 3f * u, cap = StrokeCap.Round)
-                    }
-                    CharacterId.SAKURA -> {
-                        // Pink hair + forehead diamond seal + red gloves!
-                        val ph = Path().apply {
-                            moveTo(cx - 16f * u, headC.y + 10f * u)
-                            quadraticTo(cx - 18f * u, headC.y - 22f * u, cx, headC.y - 20f * u)
-                            quadraticTo(cx + 18f * u, headC.y - 22f * u, cx + 16f * u, headC.y + 10f * u)
-                            lineTo(cx + 11f * u, headC.y - 6f * u)
-                            lineTo(cx - 11f * u, headC.y - 6f * u)
-                            close()
-                        }
-                        drawPath(ph, Color(0xFFFF6BB5))
-                        // Forehead diamond seal
-                        val seal = Path().apply {
-                            moveTo(cx, headC.y - 10f * u)
-                            lineTo(cx + 3f * u, headC.y - 6f * u)
-                            lineTo(cx, headC.y - 2f * u)
-                            lineTo(cx - 3f * u, headC.y - 6f * u)
-                            close()
-                        }
-                        drawPath(seal, Color(0xFF9333EA))
-                        // Red glove peeking bottom right
-                        drawCircle(Color(0xFFDC2626), radius = 6.5f * u, center = Offset(cx + 17f * u, cy + 16f * u))
                     }
                     CharacterId.BAYANGAN_EZA -> {
                         val sp = Path().apply {
@@ -321,44 +254,13 @@ fun CharacterPortraitBadge(
                         drawCircle(Color(0xFFEF4444), radius = 5.5f * u, center = Offset(cx - 17f * u, headC.y - 10f * u))
                         drawCircle(Color(0xFFF8FAFC), radius = 5.5f * u, center = Offset(cx + 17f * u, headC.y - 10f * u))
                     }
-                    CharacterId.OBITO -> {
-                        // Orange swirl mask covering full face!
-                        drawCircle(Color(0xFFEA580C), radius = headR - 1f * u, center = headC)
-                        drawCircle(Color(0xFF111827), radius = 9f * u, center = headC, style = Stroke(width = 1.8f * u))
-                        drawCircle(Color(0xFF111827), radius = 4.5f * u, center = Offset(cx + 5f * u, headC.y + 1f * u))
-                    }
-                    CharacterId.MADARA -> {
-                        // Wild spiky long dark hair + red armor collar
-                        drawPath(Path().apply {
-                            moveTo(cx - 16f * u, headC.y + 8f * u); lineTo(cx - 22f * u, headC.y - 12f * u)
-                            lineTo(cx - 6f * u, headC.y - 22f * u); lineTo(cx + 14f * u, headC.y - 18f * u)
-                            lineTo(cx + 22f * u, headC.y + 6f * u); close()
-                        }, Color(0xFF09090B))
-                    }
-                    CharacterId.KAKASHI -> {
-                        // Spiky silver hair + slanted headband + face mask
-                        drawPath(Path().apply {
-                            moveTo(cx - 14f * u, headC.y - 6f * u); lineTo(cx - 6f * u, headC.y - 24f * u)
-                            lineTo(cx + 8f * u, headC.y - 22f * u); lineTo(cx + 16f * u, headC.y - 6f * u); close()
-                        }, Color(0xFFE2E8F0))
-                        drawRect(Color(0xFF1E293B), Offset(cx - 13f * u, headC.y + 3f * u), Size(26f * u, 11f * u))
-                        drawRect(Color(0xFF475569), Offset(cx - 14f * u, headC.y - 7f * u), Size(28f * u, 5f * u))
-                    }
-                    CharacterId.HASHIRAMA -> {
-                        // Straight long dark hair + Konoha red headband
-                        drawRect(Color(0xFF09090B), Offset(cx - 15f * u, headC.y - 8f * u), Size(5f * u, 28f * u))
-                        drawRect(Color(0xFF09090B), Offset(cx + 10f * u, headC.y - 8f * u), Size(5f * u, 28f * u))
-                        drawRect(Color(0xFF991B1B), Offset(cx - 14f * u, headC.y - 11f * u), Size(28f * u, 5f * u))
-                    }
                     else -> Unit
                 }
 
                 // Glowing eyes
                 val eyeCol = when (characterId) {
-                    CharacterId.SASUKE, CharacterId.OBITO -> Color(0xFFFF2E63)
-                    CharacterId.NARUTO, CharacterId.JUSIN, CharacterId.KAKASHI -> Color(0xFF38BDF8)
-                    CharacterId.SAKURA, CharacterId.HASHIRAMA -> Color(0xFF4ADE80)
-                    CharacterId.LUNA, CharacterId.DALANG, CharacterId.MADARA -> Color(0xFFC084FC)
+                    CharacterId.JUSIN -> Color(0xFF38BDF8)
+                    CharacterId.LUNA, CharacterId.DALANG -> Color(0xFFC084FC)
                     CharacterId.TIKO, CharacterId.PASIR, CharacterId.SERA -> GoldCoin
                     CharacterId.MELODI -> Color(0xFFF472B6)
                     CharacterId.KIRA -> Color(0xFFE2E8F0)
@@ -368,10 +270,7 @@ fun CharacterPortraitBadge(
                     CharacterId.MORVA, CharacterId.DAMAR -> Color(0xFFEF4444)
                     else -> borderColor
                 }
-                if (characterId == CharacterId.OBITO) {
-                    // Single Sharingan eye in right mask hole!
-                    drawCircle(eyeCol, radius = 2.8f * u, center = Offset(cx + 5f * u, headC.y + 1f * u))
-                } else if (characterId != CharacterId.JUSIN) {
+                if (characterId != CharacterId.JUSIN) {
                     drawCircle(eyeCol, radius = 2.6f * u, center = Offset(cx - 5f * u, headC.y + 1f * u))
                     drawCircle(eyeCol, radius = 2.6f * u, center = Offset(cx + 5f * u, headC.y + 1f * u))
                 }

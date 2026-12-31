@@ -12,8 +12,8 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Combat logic, passives, counters, summons, and ultimates for the 8 new heroes:
- * MORVA, JUSIN, SERA, DAMAR, OBITO, MADARA, KAKASHI, HASHIRAMA.
+ * Combat logic, passives, counters, summons, and ultimates for the 4 original heroes:
+ * MORVA, JUSIN, SERA, DAMAR.
  */
 object NewEightHeroesKit {
 
@@ -21,12 +21,11 @@ object NewEightHeroesKit {
     const val WORLD_MAX_X = 924f
 
     val NEW_EIGHT_SET = setOf(
-        CharacterId.MORVA, CharacterId.JUSIN, CharacterId.SERA, CharacterId.DAMAR,
-        CharacterId.OBITO, CharacterId.MADARA, CharacterId.KAKASHI, CharacterId.HASHIRAMA
+        CharacterId.MORVA, CharacterId.JUSIN, CharacterId.SERA, CharacterId.DAMAR
     )
 
     val SUMMON_KINDS = setOf(
-        "MORVA_ANGEL", "CACA_SUMMON", "ZETSU_PUTIH", "MADARA_CLONE", "WOOD_GOLEM"
+        "MORVA_ANGEL", "CACA_SUMMON"
     )
 
     fun isBoss(f: FighterState): Boolean = f.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS && f.maxHp >= 2500f
@@ -74,43 +73,7 @@ object NewEightHeroesKit {
     )
 
     /**
-     * Triggers Obito passive Kamui Escape if available and not locked by Sera.
-     */
-    fun tryObitoKamuiEscape(
-        f: FighterState,
-        isLowHpTrigger: Boolean,
-        texts: MutableList<FloatingText>,
-        particles: MutableList<Particle>,
-        nextId: () -> Int
-    ): FighterState? {
-        if (f.characterId != CharacterId.OBITO || f.isDead) return null
-        if (f.obitoKamuiCharges <= 0 || f.kamuiHideTimer > 0f) return null
-        if (isAntiKamuiLocked(f)) return null
-        if (isLowHpTrigger && f.obitoLowHpKamuiUsed) return null
-
-        val nextHp = if (isLowHpTrigger) max(f.hp, 300f).coerceAtMost(f.maxHp) else f.hp
-        val cleansed = applyCleanse(f).copy(
-            hp = nextHp,
-            obitoKamuiCharges = (f.obitoKamuiCharges - 1).coerceAtLeast(0),
-            obitoLowHpKamuiUsed = f.obitoLowHpKamuiUsed || isLowHpTrigger,
-            kamuiHideTimer = 1.5f,
-            kamuiNextDmgBoost = true,
-            vx = 0f,
-            vy = 0f,
-            action = FighterAction.DASH
-        )
-        val shielded = addGenericShield(cleansed, 100f, 3.0f)
-        val label = if (isLowHpTrigger) "KAMUI! (+300 HP)" else "KAMUI KABUR! (${shielded.obitoKamuiCharges}/3)"
-        texts.add(FloatingText(nextId(), label, f.x, 164f, Color(0xFFFF7A00), 1.25f, 1.3f, 1.3f))
-        repeat(16) {
-            val a = Random.nextFloat() * 6.28f
-            particles.add(Particle(f.x, f.y + 42f, cos(a) * 140f, sin(a) * 140f, Color(0xFFEA580C), 5f, 0.55f, 0.55f))
-        }
-        return shielded
-    }
-
-    /**
-     * Cancels Jusin's meditating ultimate if hit by hard stun (Sera Ulti stun, Kakashi Giant Dog, Kakashi Kamui).
+     * Cancels Jusin's meditating ultimate if hit by hard stun (Sera Ulti stun).
      */
     fun cancelJusinUltByHardStun(
         target: FighterState,
@@ -127,7 +90,7 @@ object NewEightHeroesKit {
     }
 
     /**
-     * Applies stun safely considering Juubi/Sage/DamarUlt stun immunity and Obito Kamui Escape.
+     * Applies stun safely considering DamarUlt stun immunity.
      */
     fun applyStunSmart(
         target: FighterState,
@@ -147,9 +110,6 @@ object NewEightHeroesKit {
             texts.add(FloatingText(nextId(), "KEBAL STUN!", target.x, 152f, GoldCoin, 0.9f, 0.6f, 0.6f))
             return target
         }
-        // Obito passive Kamui Escape vs stun!
-        val escaped = tryObitoKamuiEscape(target, isLowHpTrigger = false, texts, particles, nextId)
-        if (escaped != null) return escaped
 
         // Jusin meditating Ulti: normal stuns do NOT cancel it! Only hard stuns cancel!
         if (target.characterId == CharacterId.JUSIN && target.karmaUltTimer > 0f) {
@@ -230,8 +190,8 @@ object NewEightHeroesKit {
             }
         }
 
-        // Compute outgoing modifiers
-        var dmg = rawDamage
+        // Compute outgoing modifiers (scale non-percent, non-reflected damage by 0.45x for 5000 HP)
+        var dmg = if (!isPercentDamage && !isReflected) rawDamage * 0.45f else rawDamage
         if (attacker != null && !isDot && !isReflected) {
             if (attacker.morvaRevived && attacker.characterId == CharacterId.MORVA) dmg *= 1.30f
             if (attacker.kamuiNextDmgBoost) {
@@ -267,14 +227,8 @@ object NewEightHeroesKit {
             }
         }
 
-        // Execute check (Morva Ulti: <=35% HP instant kill)
-        if (effectiveExecute && target.hp <= target.maxHp * 0.35f) {
-            // Check Obito Kamui escape before executing
-            val escaped = tryObitoKamuiEscape(target, isLowHpTrigger = false, texts, particles, nextId)
-            if (escaped != null) {
-                fighters[targetSlot] = escaped
-                return 0f
-            }
+        // Execute check (Morva Ulti: <=15% HP instant kill tuned for 5000 HP)
+        if (effectiveExecute && target.hp <= target.maxHp * 0.15f) {
             dmg = target.hp + 999f
             texts.add(FloatingText(nextId(), "EKSEKUSI!", target.x, 182f, Color(0xFFEF4444), 1.45f, 1.3f, 1.3f))
         }
@@ -322,22 +276,8 @@ object NewEightHeroesKit {
 
         val newHp = (target.hp - remaining).coerceAtLeast(0f)
 
-        // Obito low HP < 50 Kamui Escape (1x, counts against 3 charges)
-        if (target.characterId == CharacterId.OBITO && newHp > 0f && newHp < 50f) {
-            val escaped = tryObitoKamuiEscape(target.copy(hp = newHp), isLowHpTrigger = true, texts, particles, nextId)
-            if (escaped != null) {
-                fighters[targetSlot] = escaped
-                return remaining
-            }
-        }
-
-        // Lethal check: Obito Kamui Escape -> Morva Revive -> Real Death
+        // Lethal check: Morva Revive -> Real Death
         if (newHp <= 0f) {
-            val obitoSaved = tryObitoKamuiEscape(target, isLowHpTrigger = false, texts, particles, nextId)
-            if (obitoSaved != null) {
-                fighters[targetSlot] = obitoSaved
-                return remaining
-            }
             val canMorvaRevive = target.characterId == CharacterId.MORVA &&
                 !target.morvaRevived &&
                 !target.isFusion &&
@@ -487,28 +427,10 @@ object NewEightHeroesKit {
                 f = f.copy(morvaAngelCdPending = false, skill2Cooldown = 7.0f)
             }
         }
-        // Obito Zetsu CD starts ONLY after Zetsu disappears
-        if (f.characterId == CharacterId.OBITO && f.obitoZetsuCdPending) {
-            val hasZetsu = clones.any { it.ownerSlot == slot && it.kind == "ZETSU_PUTIH" }
-            if (!hasZetsu) {
-                f = f.copy(obitoZetsuCdPending = false, skill2Cooldown = 6.0f)
-            }
-        }
-
         // Passive heal & energy ticks
         var healAcc = f.passiveHealAcc
         var energyAcc = f.passiveEnergyAcc
         when (f.characterId) {
-            CharacterId.MADARA -> {
-                val hRate = if (f.juubiModeTimer > 0f) 47f else 12f // 12 + 35 in Juubi!
-                healAcc += hRate * dt
-                energyAcc += 2.0f * dt // 2%/s even in Juubi mode
-            }
-            CharacterId.HASHIRAMA -> {
-                val hRate = if (f.sageModeTimer > 0f) 50f else 20f // 20 + 30 in Sage!
-                healAcc += hRate * dt
-                energyAcc += 1.5f * dt
-            }
             CharacterId.DAMAR -> {
                 val hRate = when {
                     f.damarUltTimer > 0f -> 40f
@@ -581,87 +503,11 @@ object NewEightHeroesKit {
             }
         }
 
-        // Madara Juubi Gudodama auto-strike every 2s for 90 dmg (prioritizes Hashirama Wood Golem!)
-        if (f.characterId == CharacterId.MADARA && f.juubiModeTimer > 0f) {
-            var acc = f.juubiGudodamaAcc + dt
-            if (acc >= 2.0f) {
-                acc -= 2.0f
-                val golemIdx = clones.indexOfFirst { it.ownerTeam != f.team && it.kind == "WOOD_GOLEM" }
-                if (golemIdx >= 0) {
-                    val g = clones[golemIdx]
-                    beams.add(BeamEffect(f.x, f.y + 92f, g.x, g.y + 44f, Color(0xFF0F172A), 14f, 0.25f, 0.25f))
-                    val nextHp = g.hp - 90f
-                    if (nextHp <= 0f) clones.removeAt(golemIdx) else clones[golemIdx] = g.copy(hp = nextHp, hitFlashTimer = 0.15f)
-                    texts.add(FloatingText(nextId(), "TAMENG GOLEM -90", g.x, 148f, Color(0xFF4ADE80), 0.9f, 0.7f, 0.7f))
-                    f = f.copy(juubiGudodamaAcc = acc)
-                } else {
-                    val tgt = nearestEnemySlot(slot, fighters)
-                    if (tgt != null) {
-                        val te = fighters[tgt]!!
-                        beams.add(BeamEffect(f.x, f.y + 92f, te.x, te.y + 42f, Color(0xFF0F172A), 14f, 0.25f, 0.25f))
-                        fighters[slot] = f.copy(juubiGudodamaAcc = acc)
-                        applySmartDamage(slot, tgt, fighters, 90f, texts = texts, particles = particles, nextId = nextId)
-                        f = fighters[slot] ?: return
-                    } else f = f.copy(juubiGudodamaAcc = acc)
-                }
-            } else {
-                f = f.copy(juubiGudodamaAcc = acc)
-            }
-        }
-
-        // Obito Ulti Pohon Shinju: 7s roots, 50 dmg/s + slow 40% + drains energy to heal Obito (max 400 HP)
-        if (f.characterId == CharacterId.OBITO && f.shinjuUltTimer > 0f) {
-            var acc = f.shinjuTickAcc + dt
-            if (acc >= 1.0f) {
-                acc -= 1.0f
-                fighters[slot] = f.copy(shinjuTickAcc = acc)
-                for (ei in fighters.indices) {
-                    val e = fighters[ei] ?: continue
-                    if (e.team != f.team && !e.isDead) {
-                        val drained = e.energy
-                        fighters[ei] = HeroKitExtensions.applySlowSafe(e.copy(energy = 0f), 1.5f)
-                        applySmartDamage(slot, ei, fighters, 50f, isDot = true, texts = texts, particles = particles, nextId = nextId)
-                        val curObito = fighters[slot] ?: return
-                        if (drained > 0f && curObito.shinjuHealedTotal < 400f) {
-                            val healAmt = min(drained * 1.6f, 400f - curObito.shinjuHealedTotal)
-                            fighters[slot] = healSafe(curObito, healAmt).copy(shinjuHealedTotal = curObito.shinjuHealedTotal + healAmt)
-                            texts.add(FloatingText(nextId(), "SHINJU +${healAmt.toInt()} HP", curObito.x, 162f, Color(0xFF4ADE80), 0.9f, 0.7f, 0.7f))
-                        }
-                    }
-                }
-                f = fighters[slot] ?: return
-            } else {
-                f = f.copy(shinjuTickAcc = acc)
-            }
-        }
-
-        // Hashirama Ulti Buddha rapid multi-hit flurry (10 hits -> 350 total 1v1, 200 each 2v2, pierces Susanoo & shields!)
-        if (f.characterId == CharacterId.HASHIRAMA && f.buddhaHitsLeft > 0) {
-            var acc = f.buddhaHitAcc + dt
-            if (acc >= 0.14f) {
-                acc -= 0.14f
-                val enemies = fighters.indices.filter { ei ->
-                    val e = fighters[ei]
-                    e != null && e.team != f.team && !e.isDead && e.kamuiHideTimer <= 0f
-                }
-                val perHit = if (enemies.size >= 2) 20f else 35f
-                fighters[slot] = f.copy(buddhaHitsLeft = f.buddhaHitsLeft - 1, buddhaHitAcc = acc)
-                enemies.forEach { ei ->
-                    val e = fighters[ei] ?: return@forEach
-                    applySmartDamage(slot, ei, fighters, perHit, piercesShield = true, piercesSusanoo = true, texts = texts, particles = particles, nextId = nextId)
-                    particles.add(Particle(e.x + Random.nextFloat() * 34f - 17f, e.y + 42f + Random.nextFloat() * 36f, Random.nextFloat() * 80f - 40f, 90f, Color(0xFFD97706), 7f, 0.35f, 0.35f))
-                }
-                f = fighters[slot] ?: return
-            } else {
-                f = f.copy(buddhaHitAcc = acc)
-            }
-        }
-
         fighters[slot] = f
     }
 
     /**
-     * Kakashi Copy Ninja passive hook: called whenever any fighter uses Skill 1/2/3.
+     * Kept as no-op after collab hero removal.
      */
     fun notifyEnemySkillUsed(
         casterSlot: Int,
@@ -670,25 +516,11 @@ object NewEightHeroesKit {
         texts: MutableList<FloatingText>,
         nextId: () -> Int
     ) {
-        val caster = fighters[casterSlot] ?: return
-        if (skillSlot !in 1..3) return
-        val cDef = GameData.getCharacter(caster.characterId)
-        val skName = cDef.skills.firstOrNull { it.slot == skillSlot }?.name ?: "Skill $skillSlot"
-        for (i in fighters.indices) {
-            val k = fighters[i] ?: continue
-            if (k.characterId == CharacterId.KAKASHI && k.team != caster.team && !k.isDead) {
-                fighters[i] = k.copy(
-                    copiedSkillCharId = caster.characterId,
-                    copiedSkillSlot = skillSlot,
-                    copiedSkillName = skName
-                )
-                texts.add(FloatingText(nextId(), "COPY: $skName!", k.x, 172f, Color(0xFF38BDF8), 1.05f, 1.1f, 1.1f))
-            }
-        }
+        // No-op
     }
 
     /**
-     * Handles Kakashi casting his copied skill (+20% dmg, exact effect!).
+     * Kept as no-op after collab hero removal.
      */
     fun castKakashiCopiedSkill(
         slot: Int,
@@ -699,46 +531,7 @@ object NewEightHeroesKit {
         particles: MutableList<Particle>,
         texts: MutableList<FloatingText>,
         nextId: () -> Int
-    ): Boolean {
-        val k = fighters[slot] ?: return false
-        val copiedChar = k.copiedSkillCharId ?: return false
-        val copiedSlot = k.copiedSkillSlot
-        if (copiedSlot !in 1..3 || k.isDead || isUntargetable(k)) return false
-
-        texts.add(FloatingText(nextId(), "COPY ${k.copiedSkillName.uppercase()}! (+20%)", k.x, 178f, Color(0xFF38BDF8), 1.2f, 1.2f, 1.2f))
-        // Clear copy slot before executing
-        fighters[slot] = k.copy(copiedSkillCharId = null, copiedSkillSlot = 0, copiedSkillName = "")
-
-        val tgt = nearestEnemySlot(slot, fighters) ?: return true
-        // If copying Damar S3 (Ganti Kodam): animation only!
-        if (copiedChar == CharacterId.DAMAR && copiedSlot == 3) {
-            texts.add(FloatingText(nextId(), "(TANPA KODAM)", k.x, 152f, Color.White, 0.9f, 0.9f, 0.9f))
-            return true
-        }
-        // If copying one of the 8 new heroes, reuse their exact kit at 1.2x damage!
-        if (copiedChar in NEW_EIGHT_SET) {
-            handleNewHeroSkill(
-                slot = slot,
-                skillSlot = copiedSlot,
-                asCharOverride = copiedChar,
-                dmgMultOverride = 1.20f,
-                fighters = fighters,
-                clones = clones,
-                projectiles = projectiles,
-                beams = beams,
-                particles = particles,
-                texts = texts,
-                nextId = nextId
-            )
-            return true
-        }
-        // Otherwise deal copied skill signature strike at +20% dmg!
-        val baseDmg = when (copiedSlot) { 1 -> 125f; 2 -> 150f; else -> 175f } * 1.20f
-        val te = fighters[tgt] ?: return true
-        beams.add(BeamEffect(k.x, k.y + 48f, te.x, te.y + 44f, Color(0xFF38BDF8), 12f, 0.3f, 0.3f))
-        applySmartDamage(slot, tgt, fighters, baseDmg, texts = texts, particles = particles, nextId = nextId)
-        return true
-    }
+    ): Boolean = false
 
     /**
      * Handles Skill 1 / 2 / 3 for all 8 new characters (and Kakashi copies!).
@@ -766,13 +559,13 @@ object NewEightHeroesKit {
 
         when (charId) {
             CharacterId.MORVA -> when (skillSlot) {
-                1 -> { // Tangan Kubur: 20% max HP, cap 350
-                    val raw = min(target.maxHp * 0.20f, 350f) * dmgMultOverride
+                1 -> { // Tangan Kubur: 4% max HP (200 dmg vs 5000 HP, cap 220)
+                    val raw = min(target.maxHp * 0.04f, 220f) * dmgMultOverride
                     beams.add(BeamEffect(target.x, 0f, target.x, 120f, Color(0xFF334155), 28f, 0.35f, 0.35f))
-                    applySmartDamage(slot, tgt, fighters, raw, isPercentDamage = true, showPercentLabel = true, pctLabelValue = 20, texts = texts, particles = particles, nextId = nextId)
+                    applySmartDamage(slot, tgt, fighters, raw, isPercentDamage = true, showPercentLabel = true, pctLabelValue = 4, texts = texts, particles = particles, nextId = nextId)
                     if (!isCopy) f = fighters[slot]!!.copy(skill1Cooldown = 5.0f, morvaAngelDmgDealtPct = f.morvaAngelDmgDealtPct)
                 }
-                2 -> { // Panggil 2 Malaikat Maut (HP 180, 7s, 2%/hit max 18%)
+                2 -> { // Panggil 2 Malaikat Maut (HP 180, 7s, 1%/hit max 9%)
                     if (f.summonLockTimer > 0f && !isCopy) {
                         texts.add(FloatingText(nextId(), "SUMMON TERKUNCI!", f.x, 160f, GoldCoin, 1.0f, 0.9f, 0.9f))
                         return true
@@ -792,11 +585,11 @@ object NewEightHeroesKit {
                     texts.add(FloatingText(nextId(), "MALAIKAT MAUT!", f.x, 168f, Color(0xFFEF4444), 1.15f, 1.0f, 1.0f))
                     if (!isCopy) f = f.copy(morvaAngelCdPending = true, morvaAngelDmgDealtPct = 0f, skill2Cooldown = 0.2f)
                 }
-                3 -> { // Sedot Nyawa: 220 dmg, heal 350 HP
+                3 -> { // Sedot Nyawa: 220 * 0.45 = 99 dmg, heal 160 HP
                     beams.add(BeamEffect(target.x, target.y + 44f, f.x, f.y + 44f, Color(0xFFDC2626), 14f, 0.38f, 0.38f))
                     applySmartDamage(slot, tgt, fighters, 220f * dmgMultOverride, texts = texts, particles = particles, nextId = nextId)
-                    f = healSafe(fighters[slot] ?: return true, 350f)
-                    texts.add(FloatingText(nextId(), "+350 HP", f.x, 152f, Color(0xFF4ADE80), 1.0f, 0.85f, 0.85f))
+                    f = healSafe(fighters[slot] ?: return true, 160f)
+                    texts.add(FloatingText(nextId(), "+160 HP", f.x, 152f, Color(0xFF4ADE80), 1.0f, 0.85f, 0.85f))
                     if (!isCopy) f = f.copy(skill3Cooldown = 6.0f)
                 }
             }
@@ -926,221 +719,6 @@ object NewEightHeroesKit {
                 }
             }
 
-            CharacterId.OBITO -> when (skillSlot) {
-                1 -> { // Kamui Sedot Chakra: teleport behind + 150 dmg + drain 40% energy (or 150 HP if 0!)
-                    val behindX = (target.x - target.facing * 60f).coerceIn(WORLD_MIN_X, WORLD_MAX_X)
-                    f = f.copy(x = behindX, facing = if (behindX < target.x) 1 else -1)
-                    fighters[slot] = f
-                    val avail = target.energy
-                    if (avail > 1f) {
-                        val drained = min(avail, 40f)
-                        fighters[tgt] = target.copy(energy = (avail - drained).coerceAtLeast(0f))
-                        f = addEnergySafe(f, drained)
-                        texts.add(FloatingText(nextId(), "SEDOT ${drained.toInt()}% CHAKRA!", f.x, 164f, Color(0xFFEA580C), 1.0f, 0.95f, 0.95f))
-                    } else {
-                        f = healSafe(f, 150f)
-                        texts.add(FloatingText(nextId(), "SEDOT +150 HP!", f.x, 164f, Color(0xFF4ADE80), 1.0f, 0.95f, 0.95f))
-                    }
-                    fighters[slot] = f
-                    applySmartDamage(slot, tgt, fighters, 150f * dmgMultOverride, texts = texts, particles = particles, nextId = nextId)
-                    if (!isCopy) f = fighters[slot]!!.copy(skill1Cooldown = 5.0f)
-                }
-                2 -> { // Keluarkan Zetsu Putih (tap again to absorb!)
-                    val existingIdx = clones.indexOfFirst { it.ownerSlot == slot && it.kind == "ZETSU_PUTIH" }
-                    if (existingIdx >= 0) {
-                        val z = clones.removeAt(existingIdx)
-                        f = healSafe(f, z.hp)
-                        texts.add(FloatingText(nextId(), "SERAP ZETSU +${z.hp.toInt()} HP", f.x, 164f, Color(0xFF4ADE80), 1.05f, 1.0f, 1.0f))
-                        if (!isCopy) f = f.copy(obitoZetsuCdPending = false, skill2Cooldown = 6.0f)
-                    } else {
-                        if (f.summonLockTimer > 0f && !isCopy) {
-                            texts.add(FloatingText(nextId(), "SUMMON TERKUNCI!", f.x, 160f, GoldCoin, 1.0f, 0.9f, 0.9f))
-                            return true
-                        }
-                        f = f.copy(hp = (f.hp - 80f).coerceAtLeast(1f))
-                        clones.add(
-                            CloneEntity(
-                                id = nextId(), x = f.x + f.facing * 42f, y = 0f, vx = 0f, vy = 0f, facing = f.facing,
-                                ownerSlot = slot, ownerTeam = f.team, color = Color(0xFFE2E8F0),
-                                life = 24f, maxLife = 24f, kind = "ZETSU_PUTIH", hp = 150f, maxHp = 150f,
-                                damage = 80f, attackCooldown = 1.1f, skillCooldown = 4.0f, displayName = "Zetsu"
-                            )
-                        )
-                        texts.add(FloatingText(nextId(), "ZETSU PUTIH!", f.x, 166f, Color(0xFFE2E8F0), 1.1f, 0.95f, 0.95f))
-                        if (!isCopy) f = f.copy(obitoZetsuCdPending = true, skill2Cooldown = 0.8f)
-                    }
-                }
-                3 -> { // Bakufu Ranbu: piercing fire vortex 180 + burn 30/s x 3s
-                    projectiles.add(
-                        ArenaProjectile(
-                            id = nextId(), kind = ProjectileKind.BAKUFU_FIRE, ownerSlot = slot, ownerTeam = f.team,
-                            x = f.x + f.facing * 32f, y = f.y + 42f, vx = f.facing * 430f,
-                            damage = 180f * dmgMultOverride, color = Color(0xFFFF4D00), radius = 32f, life = 1.8f, pierce = true
-                        )
-                    )
-                    texts.add(FloatingText(nextId(), "BAKUFU RANBU!", f.x, 168f, RakaFlame, 1.15f, 0.9f, 0.9f))
-                    if (!isCopy) f = f.copy(skill3Cooldown = 5.0f)
-                }
-            }
-
-            CharacterId.MADARA -> when (skillSlot) {
-                1 -> { // Mokuton Akar Kayu (or Lempar Gudodama in Juubi mode!)
-                    if (f.juubiModeTimer > 0f) {
-                        projectiles.add(
-                            ArenaProjectile(
-                                id = nextId(), kind = ProjectileKind.GUDODAMA_ORB, ownerSlot = slot, ownerTeam = f.team,
-                                x = f.x + f.facing * 30f, y = f.y + 52f, vx = f.facing * 590f,
-                                damage = 220f * dmgMultOverride, color = Color(0xFF09090B), radius = 20f, life = 2.0f, pierce = true
-                            )
-                        )
-                        texts.add(FloatingText(nextId(), "GUDODAMA!", f.x, 168f, Color.White, 1.15f, 0.85f, 0.85f))
-                    } else {
-                        applySmartDamage(slot, tgt, fighters, 180f * dmgMultOverride, texts = texts, particles = particles, nextId = nextId)
-                        val updT = fighters[tgt]
-                        if (updT != null && !updT.isDead && !isBoss(updT)) {
-                            fighters[tgt] = HeroKitExtensions.applyRootSafe(updT, 1.5f)
-                        }
-                        texts.add(FloatingText(nextId(), "AKAR KAYU!", target.x, 162f, Color(0xFF92400E), 1.05f, 0.9f, 0.9f))
-                    }
-                    if (!isCopy) f = fighters[slot]!!.copy(skill1Cooldown = 5.0f)
-                }
-                2 -> { // Kloning Kayu (250 HP, 10s, 70 dmg, mini Susanoo -40%!)
-                    if (f.summonLockTimer > 0f && !isCopy) {
-                        texts.add(FloatingText(nextId(), "SUMMON TERKUNCI!", f.x, 160f, GoldCoin, 1.0f, 0.9f, 0.9f))
-                        return true
-                    }
-                    if (clones.any { it.ownerSlot == slot && it.kind == "MADARA_CLONE" }) return true
-                    clones.add(
-                        CloneEntity(
-                            id = nextId(), x = f.x + f.facing * 44f, y = 0f, vx = 0f, vy = 0f, facing = f.facing,
-                            ownerSlot = slot, ownerTeam = f.team, color = Color(0xFF3B82F6),
-                            life = 10.0f, maxLife = 10.0f, kind = "MADARA_CLONE", hp = 250f, maxHp = 250f,
-                            damage = 70f, attackCooldown = 0.85f, miniSusanooTimer = 6.0f, displayName = "Kloning"
-                        )
-                    )
-                    texts.add(FloatingText(nextId(), "KLONING KAYU!", f.x, 164f, Color(0xFF3B82F6), 1.1f, 0.95f, 0.95f))
-                    if (!isCopy) f = f.copy(skill2Cooldown = 6.0f)
-                }
-                3 -> { // Susanoo Biru 6s (-40% dmg, +40% basic attack!)
-                    f = f.copy(blueSusanooTimer = 6.0f)
-                    texts.add(FloatingText(nextId(), "SUSANOO BIRU!", f.x, 172f, Color(0xFF3B82F6), 1.2f, 1.0f, 1.0f))
-                    if (!isCopy) f = f.copy(skill3Cooldown = 6.0f)
-                }
-            }
-
-            CharacterId.KAKASHI -> when (skillSlot) {
-                1 -> { // Raikiri (Upg: Kamui Raikiri 260 pierce + 1.5s stun!)
-                    val upg = f.kakashiUpgradeTimer > 0f && !isCopy
-                    val destX = (target.x - target.facing * 54f).coerceIn(WORLD_MIN_X, WORLD_MAX_X)
-                    f = f.copy(x = destX, facing = if (destX < target.x) 1 else -1)
-                    fighters[slot] = f
-                    val dmg = (if (upg) 260f else 200f) * dmgMultOverride
-                    applySmartDamage(slot, tgt, fighters, dmg, piercesShield = upg, texts = texts, particles = particles, nextId = nextId)
-                    val updT = fighters[tgt]
-                    if (updT != null && !updT.isDead) {
-                        fighters[tgt] = applyStunSmart(updT, if (upg) 1.5f else 1.0f, isHardStun = false, texts, particles, nextId)
-                    }
-                    texts.add(FloatingText(nextId(), if (upg) "KAMUI RAIKIRI!" else "RAIKIRI!", f.x, 168f, Color(0xFF38BDF8), 1.15f, 0.9f, 0.9f))
-                    if (!isCopy) f = fighters[slot]!!.copy(skill1Cooldown = 4.0f)
-                }
-                2 -> { // Anjing Ninja (Upg: Anjing Raksasa 180 + 3s HARD stun!)
-                    val upg = f.kakashiUpgradeTimer > 0f && !isCopy
-                    val dmg = (if (upg) 180f else 120f) * dmgMultOverride
-                    applySmartDamage(slot, tgt, fighters, dmg, texts = texts, particles = particles, nextId = nextId)
-                    val updT = fighters[tgt]
-                    if (updT != null && !updT.isDead) {
-                        if (isBoss(updT)) {
-                            fighters[tgt] = HeroKitExtensions.applySlowSafe(updT, if (upg) 3.0f else 2.0f)
-                        } else {
-                            fighters[tgt] = applyStunSmart(updT, if (upg) 3.0f else 2.0f, isHardStun = upg, texts, particles, nextId)
-                        }
-                    }
-                    texts.add(FloatingText(nextId(), if (upg) "ANJING RAKSASA!" else "ANJING NINJA!", target.x, 166f, Color(0xFF94A3B8), 1.1f, 0.95f, 0.95f))
-                    if (!isCopy) f = fighters[slot]!!.copy(skill2Cooldown = 7.0f)
-                }
-                3 -> { // Kamui banish (2.5s / 180, Upg: 3.5s / 250 AoE! Hard stun cancels Jusin!)
-                    val upg = f.kakashiUpgradeTimer > 0f && !isCopy
-                    val banishTargets = if (upg) {
-                        fighters.indices.filter { ei ->
-                            val e = fighters[ei]
-                            e != null && e.team != f.team && !e.isDead && abs(e.x - target.x) < 170f
-                        }
-                    } else listOf(tgt)
-                    banishTargets.forEach { ei ->
-                        val e = fighters[ei] ?: return@forEach
-                        if (e.characterId == CharacterId.OBITO && e.kamuiHideTimer > 0f) return@forEach
-                        val cancelled = cancelJusinUltByHardStun(e, texts, nextId)
-                        fighters[ei] = HeroKitExtensions.applySlowSafe(cancelled.copy(banishTimer = if (upg) 3.5f else 2.5f), if (upg) 3.0f else 2.0f)
-                        applySmartDamage(slot, ei, fighters, (if (upg) 250f else 180f) * dmgMultOverride, texts = texts, particles = particles, nextId = nextId)
-                    }
-                    texts.add(FloatingText(nextId(), if (upg) "KAMUI BESAR!" else "KAMUI!", target.x, 170f, Color(0xFF38BDF8), 1.2f, 1.0f, 1.0f))
-                    if (!isCopy) f = fighters[slot]!!.copy(skill3Cooldown = 7.0f)
-                }
-            }
-
-            CharacterId.HASHIRAMA -> when (skillSlot) {
-                1 -> { // Mokuton Hutan Kayu (Sage: 180 + 2s root; AoE if close!)
-                    val sage = f.sageModeTimer > 0f && !isCopy
-                    val dmg = (if (sage) 180f else 140f) * dmgMultOverride
-                    val rootDur = if (sage) 2.0f else 1.5f
-                    fighters.indices.forEach { ei ->
-                        val e = fighters[ei] ?: return@forEach
-                        if (e.team != f.team && !e.isDead && abs(e.x - target.x) < 180f) {
-                            applySmartDamage(slot, ei, fighters, dmg, texts = texts, particles = particles, nextId = nextId)
-                            val updE = fighters[ei]
-                            if (updE != null && !updE.isDead && !isBoss(updE)) {
-                                fighters[ei] = HeroKitExtensions.applyRootSafe(updE, rootDur)
-                            }
-                        }
-                    }
-                    texts.add(FloatingText(nextId(), "HUTAN KAYU!", target.x, 166f, Color(0xFF22C55E), 1.1f, 0.95f, 0.95f))
-                    if (!isCopy) f = fighters[slot]!!.copy(skill1Cooldown = 6.0f)
-                }
-                2 -> { // Naga Kayu Penekan Juubi: 130 + drain 20% (Sage 30%) + trim transformation 3s!
-                    val sage = f.sageModeTimer > 0f && !isCopy
-                    val drainPct = if (sage) 30f else 20f
-                    val drained = min(target.energy, drainPct)
-                    var updT = target.copy(energy = (target.energy - drained).coerceAtLeast(0f))
-                    val wasTransformed = updT.juubiModeTimer > 0f || updT.damarUltTimer > 0f ||
-                        updT.kuramaModeTimer > 0f || updT.sageModeTimer > 0f || updT.blueSusanooTimer > 0f
-                    if (wasTransformed) {
-                        updT = updT.copy(
-                            juubiModeTimer = (updT.juubiModeTimer - 3.0f).coerceAtLeast(0f),
-                            damarUltTimer = (updT.damarUltTimer - 3.0f).coerceAtLeast(0f),
-                            kuramaModeTimer = (updT.kuramaModeTimer - 3.0f).coerceAtLeast(0f),
-                            sageModeTimer = (updT.sageModeTimer - 3.0f).coerceAtLeast(0f),
-                            blueSusanooTimer = (updT.blueSusanooTimer - 3.0f).coerceAtLeast(0f)
-                        )
-                        if (!isBoss(updT)) updT = HeroKitExtensions.applyRootSafe(updT, 2.0f)
-                        texts.add(FloatingText(nextId(), "POTONG MODE -3 DTK!", updT.x, 180f, GoldCoin, 1.2f, 1.2f, 1.2f))
-                    }
-                    fighters[tgt] = updT
-                    f = addEnergySafe(f, drained)
-                    fighters[slot] = f
-                    applySmartDamage(slot, tgt, fighters, 130f * dmgMultOverride, texts = texts, particles = particles, nextId = nextId)
-                    if (!isCopy) f = fighters[slot]!!.copy(skill2Cooldown = 7.0f)
-                }
-                3 -> { // Golem Kayu (HP 250 / Sage 350, dmg 60 / Sage 80, shield vs Gudodama!)
-                    if (f.summonLockTimer > 0f && !isCopy) {
-                        texts.add(FloatingText(nextId(), "SUMMON TERKUNCI!", f.x, 160f, GoldCoin, 1.0f, 0.9f, 0.9f))
-                        return true
-                    }
-                    if (clones.any { it.ownerSlot == slot && it.kind == "WOOD_GOLEM" }) return true
-                    val sage = f.sageModeTimer > 0f && !isCopy
-                    val gHp = if (sage) 350f else 250f
-                    val gDmg = if (sage) 80f else 60f
-                    clones.add(
-                        CloneEntity(
-                            id = nextId(), x = f.x + f.facing * 52f, y = 0f, vx = 0f, vy = 0f, facing = f.facing,
-                            ownerSlot = slot, ownerTeam = f.team, color = Color(0xFFB45309),
-                            life = 10.0f, maxLife = 10.0f, kind = "WOOD_GOLEM", hp = gHp, maxHp = gHp,
-                            damage = gDmg, attackCooldown = 0.9f, displayName = "Golem Kayu"
-                        )
-                    )
-                    texts.add(FloatingText(nextId(), "GOLEM KAYU!", f.x, 168f, Color(0xFF4ADE80), 1.15f, 1.0f, 1.0f))
-                    if (!isCopy) f = f.copy(skill3Cooldown = 9.0f)
-                }
-            }
             else -> return false
         }
 
@@ -1167,10 +745,10 @@ object NewEightHeroesKit {
         val target = fighters[tgt] ?: return false
 
         when (f.characterId) {
-            CharacterId.MORVA -> { // VONIS KEMATIAN: 35% max HP + execute if <=35% HP!
-                val raw = target.maxHp * 0.35f
+            CharacterId.MORVA -> { // VONIS KEMATIAN: 10% max HP (500 dmg vs 5000 HP) + execute if <=15% HP!
+                val raw = target.maxHp * 0.10f
                 beams.add(BeamEffect(target.x - 40f, 180f, target.x + 40f, 10f, Color(0xFFEF4444), 26f, 0.55f, 0.55f))
-                applySmartDamage(slot, tgt, fighters, raw, isPercentDamage = true, isExecute = true, showPercentLabel = true, pctLabelValue = 35, texts = texts, particles = particles, nextId = nextId)
+                applySmartDamage(slot, tgt, fighters, raw, isPercentDamage = true, isExecute = true, showPercentLabel = true, pctLabelValue = 10, texts = texts, particles = particles, nextId = nextId)
             }
             CharacterId.JUSIN -> { // CERMIN KARMA: 10s meditate reflect 100% + 20 HP/s
                 f = f.copy(karmaUltTimer = 10.0f, vx = 0f, vy = 0f)
@@ -1209,62 +787,6 @@ object NewEightHeroesKit {
                 f = applyCleanse(f)
                 fighters[slot] = f
                 texts.add(FloatingText(nextId(), "DUA IBLIS BERSATU!", f.x, 182f, Color(0xFFFF3B4E), 1.3f, 1.4f, 1.4f))
-            }
-            CharacterId.OBITO -> { // POHON SHINJU: 7s roots draining all enemies
-                f = f.copy(shinjuUltTimer = 7.0f, shinjuTickAcc = 0f, shinjuHealedTotal = 0f)
-                fighters[slot] = f
-                texts.add(FloatingText(nextId(), "POHON SHINJU!", f.x, 184f, Color(0xFF4ADE80), 1.35f, 1.4f, 1.4f))
-            }
-            CharacterId.MADARA -> { // JINCHURIKI JUUBI + MUGEN TSUKUYOMI
-                f = f.copy(juubiModeTimer = 12.0f, mugenMoonTimer = 4.0f, juubiGudodamaAcc = 0f)
-                fighters[slot] = f
-                for (ei in fighters.indices) {
-                    val e = fighters[ei] ?: continue
-                    if (e.team != f.team && !e.isDead) {
-                        // Hashirama is immune to genjutsu! Obito in Kamui & stun immune skip!
-                        if (e.characterId == CharacterId.HASHIRAMA) {
-                            texts.add(FloatingText(nextId(), "KEBAL GENJUTSU!", e.x, 174f, Color(0xFF4ADE80), 1.15f, 1.3f, 1.3f))
-                            continue
-                        }
-                        if (e.juubiModeTimer > 0f || e.sageModeTimer > 0f || e.kamuiHideTimer > 0f || e.damarUltTimer > 0f) continue
-                        val obitoSaved = tryObitoKamuiEscape(e, isLowHpTrigger = false, texts, particles, nextId)
-                        if (obitoSaved != null) {
-                            fighters[ei] = obitoSaved
-                            continue
-                        }
-                        val sleepDur = if (isBoss(e)) 2.5f else 3.5f
-                        fighters[ei] = e.copy(sleepTimer = sleepDur, energy = 0f, vx = 0f, action = FighterAction.STUN)
-                        texts.add(FloatingText(nextId(), "MUGEN TSUKUYOMI!", e.x, 180f, Color(0xFFDC2626), 1.2f, 1.4f, 1.4f))
-                    }
-                }
-            }
-            CharacterId.KAKASHI -> { // SUSANOO KAKASHI: Kamui Shuriken 380 (200 splash) + 12s upgrade!
-                f = f.copy(kakashiUpgradeTimer = 12.0f) // resets to 12s, never stacks to 24s!
-                fighters[slot] = f
-                projectiles.add(
-                    ArenaProjectile(
-                        id = nextId(), kind = ProjectileKind.KAMUI_SHURIKEN, ownerSlot = slot, ownerTeam = f.team,
-                        x = f.x + f.facing * 42f, y = f.y + 68f, vx = f.facing * 520f,
-                        damage = 380f, color = Color(0xFF38BDF8), radius = 44f, life = 2.0f, pierce = true, applySlow = true
-                    )
-                )
-                for (ei in fighters.indices) {
-                    val e = fighters[ei] ?: continue
-                    if (e.team != f.team && !e.isDead) {
-                        val d = if (ei == tgt) 380f else if (abs(e.x - target.x) < 200f) 200f else 0f
-                        if (d > 0f) {
-                            applySmartDamage(slot, ei, fighters, d, texts = texts, particles = particles, nextId = nextId)
-                            val updE = fighters[ei]
-                            if (updE != null && !updE.isDead) fighters[ei] = HeroKitExtensions.applySlowSafe(updE, 3.0f)
-                        }
-                    }
-                }
-                texts.add(FloatingText(nextId(), "SUSANOO + UPGRADE 12 DTK!", f.x, 182f, Color(0xFF38BDF8), 1.25f, 1.4f, 1.4f))
-            }
-            CharacterId.HASHIRAMA -> { // SERIBU TANGAN BUDDHA + SAGE MODE 10s
-                f = f.copy(sageModeTimer = 10.0f, buddhaHitsLeft = 10, buddhaHitAcc = 0f)
-                fighters[slot] = f
-                texts.add(FloatingText(nextId(), "SERIBU TANGAN BUDDHA!", f.x, 186f, Color(0xFFD97706), 1.35f, 1.5f, 1.5f))
             }
             else -> return false
         }

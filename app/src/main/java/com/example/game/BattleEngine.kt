@@ -93,13 +93,20 @@ class BattleEngine(
     private var pendingStonePunchCasterSlot = -1
     private var pendingStonePunchDmg = 18f
 
-    private var pendingShurikens = 0
-    private var pendingShurikenTimer = 0f
-    private var pendingShurikenCasterSlot = -1
+    // Per-cast & cooldown tracking for defender energy gain (fixes multi-hit Ulti energy bug)
+    private var castSeq = 0
+    private val lastDefenderEnergyTime = HashMap<Pair<Int, String>, Float>()
+    private val castDefenderEnergyAccum = HashMap<Pair<Int, String>, Float>()
+    private val castDefenderEnergyTime = HashMap<Pair<Int, String>, Float>()
+    private var pendingLightningCastId = ""
+    private var pendingClawCastId = ""
+    private var pendingTenSlashCastId = ""
+    private var pendingStonePunchCastId = ""
+    private fun nextCastId(prefix: String): String = "${prefix}_${++castSeq}"
 
-    private var pendingNarutoFlurry = 0
-    private var pendingNarutoFlurryTimer = 0f
-    private var pendingNarutoFlurryCasterSlot = -1
+    // Combat juice timers
+    private var hitstopTimer = 0f
+    private var koSlowMoTimer = 0f
 
     // Training DPS tracking
     private val trainingHitLog = mutableListOf<Pair<Float, Int>>()
@@ -187,25 +194,7 @@ class BattleEngine(
     }
 
     fun triggerKakashiCopy(slot: Int = 0) {
-        if (snapshot.roundPhase != RoundPhase.FIGHT) return
-        val fighters = arrayOf(snapshot.p1, snapshot.p2, snapshot.p3, snapshot.p4)
-        val clones = snapshot.clones.toMutableList()
-        val projectiles = snapshot.projectiles.toMutableList()
-        val beams = snapshot.beams.toMutableList()
-        val particles = snapshot.particles.toMutableList()
-        val texts = snapshot.floatingTexts.toMutableList()
-        val cast = NewEightHeroesKit.castKakashiCopiedSkill(
-            slot = slot, fighters = fighters, clones = clones, projectiles = projectiles,
-            beams = beams, particles = particles, texts = texts, nextId = { nextId++ }
-        )
-        if (cast) {
-            sfx?.playDash()
-            snapshot = snapshot.copy(
-                p1 = fighters[0]!!, p2 = fighters[1]!!, p3 = fighters[2], p4 = fighters[3],
-                clones = clones, projectiles = projectiles, beams = beams,
-                particles = particles, floatingTexts = texts, screenShake = 12f
-            )
-        }
+        // Removed with collab heroes
     }
 
     fun setTrainingBehavior(behavior: TrainingBehavior) {
@@ -326,8 +315,15 @@ class BattleEngine(
         pendingClaws = 0
         pendingTenSlashes = 0
         pendingStonePunches = 0
-        pendingShurikens = 0
-        pendingNarutoFlurry = 0
+        pendingLightningCastId = ""
+        pendingClawCastId = ""
+        pendingTenSlashCastId = ""
+        pendingStonePunchCastId = ""
+        lastDefenderEnergyTime.clear()
+        castDefenderEnergyAccum.clear()
+        castDefenderEnergyTime.clear()
+        hitstopTimer = 0f
+        koSlowMoTimer = 0f
     }
 
     private fun createFighter(
@@ -483,8 +479,8 @@ class BattleEngine(
         CharacterId.EZA, CharacterId.BAYANGAN_EZA, CharacterId.GILANG -> "CLAW"
         CharacterId.TANIA -> "WHIP"
         CharacterId.NADIA -> "FAN"
-        CharacterId.FAJAR, CharacterId.SASUKE -> "SWORD"
-        CharacterId.KIAN, CharacterId.SAKURA, CharacterId.RAKA -> "FIST"
+        CharacterId.FAJAR -> "SWORD"
+        CharacterId.KIAN, CharacterId.RAKA -> "FIST"
         else -> "ARC"
     }
 
@@ -522,6 +518,13 @@ class BattleEngine(
                 return
             }
             ultCutInTimer = 0f
+        }
+        // Brief hitstop freeze on heavy skill / Ulti impacts (NOT on basic punches)
+        if (hitstopTimer > 0f) {
+            hitstopTimer = max(0f, hitstopTimer - dt)
+            val decayedShake = max(0f, snapshot.screenShake - dt * 16f)
+            snapshot = snapshot.copy(screenShake = decayedShake)
+            return
         }
         var ultOverlayTimer = max(0f, snapshot.ultimateOverlayTimer - dt)
         val ultDuration = snapshot.ultimateOverlayDuration.coerceAtLeast(0.1f)
@@ -583,8 +586,12 @@ class BattleEngine(
         }
 
         if (phase == RoundPhase.ROUND_END) {
+            val simDt = if (koSlowMoTimer > 0f) dt * 0.25f else dt
+            if (koSlowMoTimer > 0f) {
+                koSlowMoTimer = max(0f, koSlowMoTimer - dt)
+            }
             phaseTimer -= dt
-            for (s in 0..3) fighters[s] = fighters[s]?.let { applyPassiveTimersAndGravity(it, dt) }
+            for (s in 0..3) fighters[s] = fighters[s]?.let { applyPassiveTimersAndGravity(it, simDt) }
             if (phaseTimer <= 0f) {
                 val p1 = fighters[0]!!
                 val p2 = fighters[1]!!
@@ -681,7 +688,7 @@ class BattleEngine(
                 }
             }
         }
-        // Tick 8 new characters' passives, shields, revives, chains, Gudodama, Shinju, Buddha!
+        // Tick 4 original heroes' passives, shields, revives, chains!
         for (s in 0..3) {
             NewEightHeroesKit.tickAllNewEffects(s, fighters, clones, particles, texts, beams, dt) { nextId++ }
         }
@@ -804,7 +811,7 @@ class BattleEngine(
                 val away = if (nearest != null && f.x < nearest.x) -1f else 1f
                 inputs[s] = BattleInput(moveX = away)
             }
-            // Hard locks: sleep (Mugen Tsukuyomi), banish (Kakashi Kamui), kamuiHide (Obito passive), morvaReviving, Jusin meditating Ult!
+            // Hard locks: sleep, banish, kamuiHide, morvaReviving, Jusin meditating Ult!
             if (f.sleepTimer > 0f || f.banishTimer > 0f || f.kamuiHideTimer > 0f || f.morvaRevivingTimer > 0f || f.karmaUltTimer > 0f) {
                 inputs[s] = BattleInput()
             }
@@ -856,8 +863,6 @@ class BattleEngine(
                 else -> 0 to 0f
             }
             if (skillSlot > 0) {
-                // Kakashi Copy Ninja passive: notify enemy Kakashi whenever S1-S3 is used!
-                NewEightHeroesKit.notifyEnemySkillUsed(s, skillSlot, fighters, texts) { nextId++ }
                 val handledNew = NewEightHeroesKit.handleNewHeroSkill(
                     slot = s, skillSlot = skillSlot, fighters = fighters,
                     clones = clones, projectiles = projectiles, beams = beams,
@@ -1213,13 +1218,18 @@ class BattleEngine(
             }
             if (team0Won) {
                 fighters[0] = fighters[0]!!.copy(roundWins = fighters[0]!!.roundWins + 1)
-                bannerText = if (!team1Alive) "KO!" else "WAKTU HABIS!"
+                bannerText = if (!team1Alive) "K.O." else "WAKTU HABIS!"
             } else {
                 fighters[1] = fighters[1]!!.copy(roundWins = fighters[1]!!.roundWins + 1)
-                bannerText = if (!team0Alive) "KO!" else "WAKTU HABIS!"
+                bannerText = if (!team0Alive) "K.O." else "WAKTU HABIS!"
+            }
+            if (!team0Alive || !team1Alive) {
+                koSlowMoTimer = 1.0f
+                phaseTimer = 1.8f
+            } else {
+                phaseTimer = 1.4f
             }
             phase = RoundPhase.ROUND_END
-            phaseTimer = 1.5f
         }
 
         snapshot = snapshot.copy(
@@ -1313,12 +1323,12 @@ class BattleEngine(
                 val tSlot = c?.let { findNearestEnemySlot(it.slot, fighters) }
                 val t = tSlot?.let { fighters[it] }
                 if (c != null && t != null) {
-                    val dmg = (60f * c.damageBonusMult * 0.70f).coerceAtMost(500f)
+                    val dmg = (68f * c.damageBonusMult * 0.70f).coerceAtMost(500f)
                     bolts.add(LightningBolt(t.x + (Random.nextFloat() - 0.5f) * 26f, 0.34f, 0.34f, Random.nextInt(), pendingLightningColor))
-                    fighters[tSlot] = applyDamage(t, dmg, t.facing * -1, true, particles, texts, "⚡ -${dmg.toInt()}", isUltimate = true, maxCap = 500f)
+                    fighters[tSlot] = applyDamage(t, dmg, t.facing * -1, true, particles, texts, "⚡ -${dmg.toInt()}", isUltimate = true, maxCap = 500f, sourceKey = "dewi_ult", castId = pendingLightningCastId)
                     fighters[c.slot] = addComboAndDamage(c, dmg.toInt(), texts)
                     spawnBurst(particles, t.x, t.y + 40f, pendingLightningColor, 14)
-                    sfx?.playKick(); shake = max(shake, 9f)
+                    sfx?.playUltHit(); shake = max(shake, 12f)
                 }
             }
         }
@@ -1333,9 +1343,9 @@ class BattleEngine(
                     slashes.add(SlashEffect(c.x + c.facing * 76f, c.y + 62f, c.facing, c.auraColor, true, false, 0.26f, 0.26f, style = "CLAW", scale = 1.15f))
                     if (abs(t.x - c.x) < 205f) {
                         val dmg = 38f * c.damageBonusMult // 3x38 = 114 total (<=120!)
-                        fighters[tSlot] = applyDamage(t, dmg, c.facing, false, particles, texts, "-${dmg.toInt()}", customColor = c.auraColor)
+                        fighters[tSlot] = applyDamage(t, dmg, c.facing, false, particles, texts, "-${dmg.toInt()}", customColor = c.auraColor, sourceKey = "eza_claw", castId = pendingClawCastId)
                         fighters[c.slot] = addComboAndDamage(c, dmg.toInt(), texts)
-                        sfx?.playPunch(); shake = max(shake, 6f)
+                        sfx?.playSkillHit(); shake = max(shake, 7f)
                     }
                 }
             }
@@ -1351,11 +1361,11 @@ class BattleEngine(
                     val side = if (pendingTenSlashes % 2 == 0) 1 else -1
                     val dashX = (t.x - side * 52f).coerceIn(worldMinX, worldMaxX)
                     slashes.add(SlashEffect(t.x, t.y + 60f, side, c.auraColor, true, true, 0.22f, 0.22f, style = "CROSS", scale = 0.95f))
-                    // 10 * 32 = 320 pre-mult * 0.7 = 224 total scaled!
-                    val dmg = (32f * c.damageBonusMult * 0.70f).coerceAtMost(500f)
-                    fighters[tSlot] = applyDamage(t, dmg, side, pendingTenSlashes == 0, particles, texts, "-${dmg.toInt()}", isUltimate = true, customColor = c.auraColor, maxCap = 500f)
+                    // Buffed multi-hit: 10 * 34 = 340 pre-mult * 0.7 = 238 total scaled!
+                    val dmg = (34f * c.damageBonusMult * 0.70f).coerceAtMost(500f)
+                    fighters[tSlot] = applyDamage(t, dmg, side, pendingTenSlashes == 0, particles, texts, "-${dmg.toInt()}", isUltimate = true, customColor = c.auraColor, maxCap = 500f, sourceKey = "gilang_ult", castId = pendingTenSlashCastId)
                     fighters[c.slot] = addComboAndDamage(c.copy(x = dashX, facing = side, spiritLunge = 1f), dmg.toInt(), texts)
-                    sfx?.playPunch(); shake = max(shake, 7f)
+                    sfx?.playUltHit(); shake = max(shake, 11f)
                 }
             }
         }
@@ -1372,43 +1382,11 @@ class BattleEngine(
                         val isUlt = pendingStonePunchDmg <= 18f
                         val scale = if (isUlt) 0.70f else 1.0f
                         val dmg = (pendingStonePunchDmg * c.damageBonusMult * scale).coerceAtMost(if (isUlt) 500f else 400f)
-                        fighters[tSlot] = applyDamage(t, dmg, c.facing, pendingStonePunches == 0, particles, texts, "-${dmg.toInt()}", isUltimate = isUlt, customColor = c.auraColor)
+                        fighters[tSlot] = applyDamage(t, dmg, c.facing, pendingStonePunches == 0, particles, texts, "-${dmg.toInt()}", isUltimate = isUlt, customColor = c.auraColor, sourceKey = if (isUlt) "kian_ult" else "kian_s1", castId = pendingStonePunchCastId)
                         fighters[c.slot] = addComboAndDamage(c.copy(spiritLunge = 0.9f), dmg.toInt(), texts)
                         spawnBurst(particles, t.x, t.y + 54f, c.auraColor, 6, isDebris = true)
-                        sfx?.playPunch(); shake = max(shake, 5.5f)
+                        if (isUlt) sfx?.playUltHit() else sfx?.playSkillHit(); shake = max(shake, if (isUlt) 10f else 7f)
                     }
-                }
-            }
-        }
-        if (pendingShurikens > 0) {
-            pendingShurikenTimer -= dt
-            if (pendingShurikenTimer <= 0f) {
-                pendingShurikenTimer = 0.09f; pendingShurikens--
-                val c = fighters.getOrNull(pendingShurikenCasterSlot)
-                val tSlot = c?.let { findNearestEnemySlot(it.slot, fighters) }
-                val t = tSlot?.let { fighters[it] }
-                if (c != null && t != null) {
-                    val dir = if (t.x >= c.x) 1f else -1f
-                    // 5 * 24 = 120 total (<=150!)
-                    projectiles.add(ArenaProjectile(nextId++, ProjectileKind.SHURIKEN, c.slot, c.team, c.x + dir * 34f, c.y + 58f, dir * 720f, 0f, 24f * c.damageBonusMult, c.auraColor, 12f, 2.5f))
-                    sfx?.playDash()
-                }
-            }
-        }
-        if (pendingNarutoFlurry > 0) {
-            pendingNarutoFlurryTimer -= dt
-            if (pendingNarutoFlurryTimer <= 0f) {
-                pendingNarutoFlurryTimer = 0.055f; pendingNarutoFlurry--
-                val c = fighters.getOrNull(pendingNarutoFlurryCasterSlot)
-                val tSlot = c?.let { findNearestEnemySlot(it.slot, fighters) }
-                val t = tSlot?.let { fighters[it] }
-                if (c != null && t != null) {
-                    // BAGIAN 1: Naruto Skill 3 = 20 hits, TOTAL MAX 180 pre-mult! (20 * 9 = 180!)
-                    val dmg = (9f * c.damageBonusMult).coerceAtMost(400f)
-                    fighters[tSlot] = applyDamage(t, dmg, c.facing, pendingNarutoFlurry == 0, particles, texts, "-${dmg.toInt()}", customColor = Color(0xFF38BDF8))
-                    fighters[c.slot] = addComboAndDamage(c, dmg.toInt(), texts)
-                    slashes.add(SlashEffect(t.x, t.y + 58f + (Random.nextFloat() - 0.5f) * 32f, c.facing, Color(0xFF38BDF8), false, false, 0.14f, 0.14f, scale = 0.72f))
-                    if (pendingNarutoFlurry % 3 == 0) sfx?.playPunch()
                 }
             }
         }
@@ -1514,8 +1492,7 @@ class BattleEngine(
                 val ownerDead = fighters.getOrNull(cl.ownerSlot)?.isDead == true
                 if (ownerDead && cl.kind in NewEightHeroesKit.SUMMON_KINDS) { clIter.remove(); continue }
                 val isPersistent = cl.kind == "CACA_SUMMON" || cl.kind == "KIRA_MIRROR" || cl.kind == "INK_WOLF" ||
-                    cl.kind == "MORVA_ANGEL" || cl.kind == "ZETSU_PUTIH" || cl.kind == "MADARA_CLONE" ||
-                    cl.kind == "WOOD_GOLEM" || (cl.isNaruto && cl.maxLife > 3f)
+                    cl.kind == "MORVA_ANGEL"
                 val nextVx = if (isPersistent && tgt != null) {
                     val d = tgt.x - cl.x
                     if (abs(d) > 46f) (if (d >= 0) 1f else -1f) * (if (cl.kind == "MORVA_ANGEL") 245f else 210f) else 0f
@@ -1534,39 +1511,15 @@ class BattleEngine(
                         val t = fighters[s] ?: continue
                         if (t.isDead || t.team == cl.ownerTeam || NewEightHeroesKit.isUntargetable(t)) continue
                         if (abs(nx - t.x) < 68f && (cl.kind == "MORVA_ANGEL" || abs(ny - t.y) < 78f)) {
-                            // Hashirama Wood Golem shields Hashirama from enemy summons!
-                            val golemIdx = if (t.characterId == CharacterId.HASHIRAMA && cl.kind != "WOOD_GOLEM") {
-                                clones.indexOfFirst { it.ownerSlot == s && it.kind == "WOOD_GOLEM" && abs(it.x - t.x) < 120f }
-                            } else -1
-                            if (golemIdx >= 0 && cl.kind != "MORVA_ANGEL") {
-                                val g = clones[golemIdx]
-                                clones[golemIdx] = g.copy(hp = g.hp - cl.damage, hitFlashTimer = 0.14f)
-                                atkCd = 1.05f
-                                break
-                            }
                             hitApplied = true
                             atkCd = if (isPersistent) (if (cl.kind == "MORVA_ANGEL") 0.85f else 1.05f) else 99f
                             when (cl.kind) {
                                 "MORVA_ANGEL" -> {
                                     val owner = fighters.getOrNull(cl.ownerSlot)
-                                    if (owner != null && owner.morvaAngelDmgDealtPct < 18f) {
-                                        fighters[cl.ownerSlot] = owner.copy(morvaAngelDmgDealtPct = owner.morvaAngelDmgDealtPct + 2f)
-                                        val pctDmg = t.maxHp * 0.02f
-                                        NewEightHeroesKit.applySmartDamage(cl.ownerSlot, s, fighters, pctDmg, isPercentDamage = true, showPercentLabel = true, pctLabelValue = 2, texts = texts, particles = particles, nextId = { nextId++ })
-                                    }
-                                }
-                                "ZETSU_PUTIH" -> {
-                                    if (skCd <= 0f) {
-                                        skCd = 6.0f
-                                        fighters[s] = HeroKitExtensions.applySlowSafe(t, 3.0f)
-                                        clIter.set(cl.copy(hp = (cl.hp + 70f).coerceAtMost(cl.maxHp), skillCooldown = skCd, attackCooldown = atkCd))
-                                        fighters.getOrNull(cl.ownerSlot)?.let { fighters[cl.ownerSlot] = NewEightHeroesKit.healSafe(it, 70f) }
-                                        texts.add(FloatingText(nextId++, "ZETSU TEMPEL +70 HP", t.x, 152f, Color(0xFF4ADE80), 0.9f))
-                                    } else {
-                                        val drained = min(t.energy, 15f)
-                                        fighters[s] = t.copy(energy = (t.energy - drained).coerceAtLeast(0f))
-                                        fighters.getOrNull(cl.ownerSlot)?.let { fighters[cl.ownerSlot] = NewEightHeroesKit.addEnergySafe(it, drained) }
-                                        NewEightHeroesKit.applySmartDamage(cl.ownerSlot, s, fighters, 80f, texts = texts, particles = particles, nextId = { nextId++ })
+                                    if (owner != null && owner.morvaAngelDmgDealtPct < 9f) {
+                                        fighters[cl.ownerSlot] = owner.copy(morvaAngelDmgDealtPct = owner.morvaAngelDmgDealtPct + 1f)
+                                        val pctDmg = t.maxHp * 0.01f
+                                        NewEightHeroesKit.applySmartDamage(cl.ownerSlot, s, fighters, pctDmg, isPercentDamage = true, showPercentLabel = true, pctLabelValue = 1, texts = texts, particles = particles, nextId = { nextId++ })
                                     }
                                 }
                                 "JUSIN_CLONE" -> {
@@ -1692,7 +1645,7 @@ class BattleEngine(
 
         when (caster.characterId) {
             CharacterId.EZA, CharacterId.BAYANGAN_EZA -> when (slot) {
-                1 -> { pendingClaws = 3; pendingClawTimer = 0.04f; pendingClawCasterSlot = caster.slot; texts.add(FloatingText(nextId++, "CAKAR BAYANGAN!", c.x, c.y + 132f, col, 1.05f)); sfx?.playDash() }
+                1 -> { pendingClaws = 3; pendingClawTimer = 0.04f; pendingClawCasterSlot = caster.slot; pendingClawCastId = nextCastId("eza_claw"); texts.add(FloatingText(nextId++, "CAKAR BAYANGAN!", c.x, c.y + 132f, col, 1.05f)); sfx?.playDash() }
                 2 -> {
                     val behindX = (t.x - t.facing * 92f).coerceIn(worldMinX, worldMaxX)
                     c = c.copy(x = behindX, facing = if (t.x >= behindX) 1 else -1, ghostPositions = listOf(c.x to c.y))
@@ -1776,9 +1729,9 @@ class BattleEngine(
                     sfx?.playRoot()
                 }
                 3 -> {
-                    // BAGIAN 1: Bimo 200 HP brown shield bar (8s) + capped sharp leaves (5 * 24 = 120!)
+                    // BAGIAN 1: Bimo 200 HP brown shield bar (8s) + buffed sharp leaves (5 * 28 = 140!)
                     c = c.copy(bimoShieldHp = 200f, bimoShieldMaxHp = 200f, bimoShieldTimer = 8.0f)
-                    repeat(5) { i -> projectiles.add(ArenaProjectile(nextId++, ProjectileKind.SHARP_LEAF, c.slot, c.team, c.x, c.y + 62f, 0f, 0f, 24f * mult, col, 11f, 4.0f, orbitTimer = 0.42f + i * 0.15f, orbitAngle = i * 1.25f)) }
+                    repeat(5) { i -> projectiles.add(ArenaProjectile(nextId++, ProjectileKind.SHARP_LEAF, c.slot, c.team, c.x, c.y + 62f, 0f, 0f, 28f * mult, col, 11f, 4.0f, orbitTimer = 0.42f + i * 0.15f, orbitAngle = i * 1.25f)) }
                     texts.add(FloatingText(nextId++, "PERISAI 200 HP!", c.x, c.y + 138f, Color(0xFFB45309), 1.15f)); sfx?.playRoot()
                 }
             }
@@ -1878,7 +1831,7 @@ class BattleEngine(
             CharacterId.KIAN -> when (slot) {
                 1 -> {
                     // 6 * 18 = 108 total (<=120!)
-                    pendingStonePunches = 6; pendingStonePunchTimer = 0.04f; pendingStonePunchCasterSlot = caster.slot; pendingStonePunchDmg = 18f
+                    pendingStonePunches = 6; pendingStonePunchTimer = 0.04f; pendingStonePunchCasterSlot = caster.slot; pendingStonePunchDmg = 18f; pendingStonePunchCastId = nextCastId("kian_s1")
                     texts.add(FloatingText(nextId++, "TINJU BERUNTUN!", c.x, c.y + 132f, col, 1.05f)); sfx?.playPunch()
                 }
                 2 -> {
@@ -1901,61 +1854,6 @@ class BattleEngine(
                         c = addComboAndDamage(c, dmg.toInt(), texts)
                     }
                     shake = 12f; sfx?.playKick()
-                }
-            }
-            CharacterId.NARUTO -> when (slot) {
-                1 -> { projectiles.add(ArenaProjectile(nextId++, ProjectileKind.RASENGAN, c.slot, c.team, c.x + dir * 38f, c.y + 56f, dir * 590f, 0f, 108f * mult, Color(0xFF38BDF8), 24f, 2.8f, knockHeavy = true)); sfx?.playDash() }
-                2 -> {
-                    // 3 * 40 = 120 total (<=150!)
-                    clones.add(CloneEntity(nextId++, (t.x - 140f).coerceIn(worldMinX, worldMaxX), 0f, 380f, 0f, 1, c.slot, c.team, Color(0xFFFF6D00), 1.1f, 1.1f, isNaruto = true, damage = 40f))
-                    clones.add(CloneEntity(nextId++, (t.x + 140f).coerceIn(worldMinX, worldMaxX), 0f, -380f, 0f, -1, c.slot, c.team, Color(0xFFFF6D00), 1.1f, 1.1f, isNaruto = true, damage = 40f))
-                    clones.add(CloneEntity(nextId++, t.x, 220f, 0f, -340f, dir, c.slot, c.team, Color(0xFFFF6D00), 1.1f, 1.1f, isNaruto = true, damage = 40f))
-                    texts.add(FloatingText(nextId++, "KAGE BUNSHIN!", c.x, c.y + 138f, GoldCoin, 1.15f)); sfx?.playItem()
-                }
-                3 -> {
-                    // BAGIAN 1: Naruto Skill 3 = 20 hits TOTAL MAX 180 pre-mult!
-                    pendingNarutoFlurry = 20; pendingNarutoFlurryTimer = 0.04f; pendingNarutoFlurryCasterSlot = caster.slot
-                    texts.add(FloatingText(nextId++, "SHURIKEN x20!", c.x, c.y + 132f, Color(0xFF38BDF8), 1.15f)); sfx?.playKick()
-                }
-            }
-            CharacterId.SASUKE -> when (slot) {
-                1 -> {
-                    val passX = (t.x + dir * 88f).coerceIn(worldMinX, worldMaxX)
-                    beams.add(BeamEffect(c.x, c.y + 54f, passX, c.y + 54f, Color(0xFF38BDF8), 22f, 0.34f, 0.34f))
-                    c = c.copy(x = passX, facing = -dir)
-                    val dmg = 110f * mult
-                    t = applyDamage(t, dmg, dir, true, particles, texts, "CHIDORI -${dmg.toInt()}", customColor = Color(0xFF60A5FA))
-                    c = addComboAndDamage(c, dmg.toInt(), texts); shake = 9f; sfx?.playKick()
-                }
-                2 -> {
-                    val dmg = 100f * mult
-                    t = applyDamage(t, dmg, dir, false, particles, texts, "AMATERASU!", customColor = Color(0xFFC084FC)).copy(burnTimer = 5.0f, amaterasuBurn = true)
-                    c = addComboAndDamage(c, dmg.toInt(), texts); sfx?.playBurn()
-                }
-                3 -> {
-                    val behindX = (t.x - t.facing * 72f).coerceIn(worldMinX, worldMaxX)
-                    c = c.copy(x = behindX, facing = if (t.x >= behindX) 1 else -1)
-                    val dmg = 152f * mult
-                    t = applyDamage(t, dmg, c.facing, true, particles, texts, "-${dmg.toInt()}", customColor = Color(0xFFA855F7))
-                    c = addComboAndDamage(c, dmg.toInt(), texts); sfx?.playDash()
-                }
-            }
-            CharacterId.SAKURA -> when (slot) {
-                1 -> {
-                    c = c.copy(vy = 320f); cracks.add(GroundCrack(c.x + dir * 65f, 2.4f, 2.4f, col))
-                    if (abs(t.x - (c.x + dir * 65f)) < 175f) {
-                        val dmg = 112f * mult
-                        t = applyDamage(t, dmg, dir, true, particles, texts, "HANCUR -${dmg.toInt()}", customColor = GoldCoin).copy(vy = 300f)
-                        c = addComboAndDamage(c, dmg.toInt(), texts)
-                    }
-                    shake = 10f; sfx?.playKo()
-                }
-                2 -> { pendingShurikens = 5; pendingShurikenTimer = 0.04f; pendingShurikenCasterSlot = caster.slot; texts.add(FloatingText(nextId++, "SHURIKEN x5!", c.x, c.y + 132f, col, 1.05f)); sfx?.playDash() }
-                3 -> {
-                    // BAGIAN 1: SAKURA ONLY REGEN = 20 HP/s for 10 seconds (+20 green floating text)!
-                    c = c.copy(regenTimer = 10.0f, regenTickAcc = 0f, rainHealTimer = 10.0f)
-                    texts.add(FloatingText(nextId++, "REGEN +20/dtk (10s)", c.x, c.y + 138f, Color(0xFF4ADE80), 1.2f))
-                    spawnBurst(particles, c.x, c.y + 56f, Color(0xFF4ADE80), 22); sfx?.playRegen()
                 }
             }
             CharacterId.KEPALA_SEKOLAH_IBLIS -> when (slot) {
@@ -2002,7 +1900,7 @@ class BattleEngine(
                 nf.copy(hp = (nf.hp - 14f).coerceAtLeast(0f), poisonTimer = nextP, poisonTickAcc = acc - 1.0f)
             } else nf.copy(poisonTimer = nextP, poisonTickAcc = acc)
         }
-        // BAGIAN 1: SAKURA ONLY REGEN = +20 HP/s for 10s (green "+20" floating text!)
+        // Regen status tick: +20 HP/s for 10s (green "+20" floating text!)
         if (nf.regenTimer > 0f && nf.hp > 0f) {
             val nextR = max(0f, nf.regenTimer - dt)
             val acc = nf.regenTickAcc + dt
@@ -2088,17 +1986,18 @@ class BattleEngine(
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.BIMO -> {
-                val dmg = (280f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (330f * mult * ultScale).coerceAtMost(500f)
                 spikes.add(GroundSpikeEffect(nextId++, newTarget.x, col, "ROOT", 1.5f, 1.5f))
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "AKAR -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(rootTimer = 1.5f, vx = 0f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "AKAR -${dmg.toInt()}", isUltimate = true, maxCap = 500f, sourceKey = "bimo_ult", castId = nextCastId("bimo_ult")).copy(rootTimer = 1.5f, vx = 0f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.DEWI -> {
+                pendingLightningCastId = nextCastId("dewi_ult")
                 pendingLightningStrikes = 4; pendingLightningTimer = 0.21f; pendingLightningCasterSlot = caster.slot; pendingLightningColor = col
                 bolts.add(LightningBolt(newTarget.x, 0.34f, 0.34f, Random.nextInt(), col))
-                val dmg = (60f * mult * ultScale).coerceAtMost(500f)
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "⚡ -${dmg.toInt()}", isUltimate = true, maxCap = 500f)
+                val dmg = (68f * mult * ultScale).coerceAtMost(500f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "⚡ -${dmg.toInt()}", isUltimate = true, maxCap = 500f, sourceKey = "dewi_ult", castId = pendingLightningCastId)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
@@ -2109,6 +2008,7 @@ class BattleEngine(
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.GILANG -> {
+                pendingTenSlashCastId = nextCastId("gilang_ult")
                 pendingTenSlashes = 10; pendingTenSlashTimer = 0.05f; pendingTenSlashCasterSlot = caster.slot
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
@@ -2130,28 +2030,8 @@ class BattleEngine(
             CharacterId.KIAN -> {
                 // BAGIAN 1: Kian Ult = 350 pre-mult + Super Armor -50% dmg taken!
                 newCaster = newCaster.copy(armorTimer = 2.8f)
+                pendingStonePunchCastId = nextCastId("kian_ult")
                 pendingStonePunches = 20; pendingStonePunchTimer = 0.04f; pendingStonePunchCasterSlot = caster.slot; pendingStonePunchDmg = 17.5f
-                return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
-            }
-            CharacterId.NARUTO -> {
-                val dmg = (330f * mult * ultScale).coerceAtMost(500f)
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "RASENSHURIKEN -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(vx = dir * 600f, vy = 290f)
-                newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
-                return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
-            }
-            CharacterId.SASUKE -> {
-                val dmg = (310f * mult * ultScale).coerceAtMost(500f)
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "SUSANOO -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(vx = dir * 520f, vy = 260f)
-                newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
-                return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
-            }
-            CharacterId.SAKURA -> {
-                val dmg = (310f * mult * ultScale).coerceAtMost(500f)
-                // BAGIAN 1: Sakura Ult ALSO triggers 20 HP/s regen for 10s!
-                newCaster = newCaster.copy(sealTimer = 4.0f, regenTimer = 10.0f, regenTickAcc = 0f, rainHealTimer = 10.0f, totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
-                cracks.add(GroundCrack(newTarget.x, 3.5f, 3.5f, Color(0xFFFF6BB5)))
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "SHANNARO! -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(vx = dir * 650f, vy = 340f)
-                texts.add(FloatingText(nextId++, "REGEN +20/dtk (10s)", newCaster.x, 150f, Color(0xFF4ADE80), 1.15f))
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             else -> {
@@ -2336,12 +2216,6 @@ class BattleEngine(
 
         slashes.add(SlashEffect(attacker.x + attacker.facing * (if (isKick) 78f else 62f), attacker.y + (if (isKick) 54f else 74f), attacker.facing, fxColor, isKick, false, if (isKick) 0.28f else 0.22f, if (isKick) 0.28f else 0.22f, style = slashStyleFor(attacker.characterId), scale = if (isKick) 1.2f else 1.0f))
 
-        if (attacker.characterId == CharacterId.SAKURA && !isKick) cracks.add(GroundCrack(attacker.x + attacker.facing * 64f, 1.5f, 1.5f, Color(0xFFFF9BD2)))
-        if (attacker.characterId == CharacterId.NARUTO && !isKick && attacker.slot == 0) {
-            p1PunchComboStep++
-            if (p1PunchComboStep % 3 == 0) clones.add(CloneEntity(nextId++, (attacker.x - attacker.facing * 52f).coerceIn(worldMinX, worldMaxX), 0f, attacker.facing * 360f, 0f, attacker.facing, attacker.slot, attacker.team, Color(0xFFFF6D00), 0.75f, 0.75f, isNaruto = true, damage = 24f))
-        }
-
         for (i in desks.indices) {
             val d = desks[i]
             if (!d.broken && (d.x - attacker.x) * attacker.facing in -10f..(range + 25f) && attacker.y < 85f) {
@@ -2392,7 +2266,7 @@ class BattleEngine(
             }
             val finalDmg = dmg.coerceIn(1f, 400f)
             val label = when { blocked -> "BLOK -${finalDmg.toInt()}"; ezaBonus > 1f -> "x1.3 -${finalDmg.toInt()}!"; else -> "-${finalDmg.toInt()}" }
-            newDefender = applyDamage(newDefender, finalDmg, attacker.facing, isKick, particles, texts, label, blocked = blocked)
+            newDefender = applyDamage(newDefender, finalDmg, attacker.facing, isKick, particles, texts, label, blocked = blocked, sourceKey = if (isKick) "kick_${attacker.slot}" else "punch_${attacker.slot}", isBasic = true)
             if (!blocked && attacker.bossPhase == 3) newDefender = newDefender.copy(burnTimer = max(newDefender.burnTimer, 5.0f))
 
             if (!blocked) {
@@ -2401,8 +2275,8 @@ class BattleEngine(
                 newDefender = pd
             }
 
-            newAttacker = addComboAndDamage(newAttacker.copy(energy = (newAttacker.energy + 9f * newAttacker.energyGainMult).coerceAtMost(100f)), finalDmg.toInt(), texts)
-            shake = if (isKick) 9.5f else 5f
+            newAttacker = addComboAndDamage(newAttacker.copy(energy = (newAttacker.energy + 9f * newAttacker.energyGainMult).coerceAtMost(100f)), (finalDmg * 0.45f).toInt().coerceAtLeast(1), texts)
+            shake = if (isKick) 5.5f else 3.5f
         } else sfx?.playMiss()
         return HitResolution(newAttacker, newDefender, shake)
     }
@@ -2411,7 +2285,10 @@ class BattleEngine(
         defender: FighterState, dmg: Float, knockDir: Int, isHeavy: Boolean,
         particles: MutableList<Particle>, texts: MutableList<FloatingText>, label: String,
         blocked: Boolean = false, isUltimate: Boolean = false, customColor: Color? = null,
-        maxCap: Float = if (isUltimate) 500f else 400f
+        maxCap: Float = if (isUltimate) 500f else 400f,
+        sourceKey: String = if (isUltimate) "ult" else "skill",
+        castId: String = "",
+        isBasic: Boolean = false
     ): FighterState {
         // Kian super armor: -50% damage taken & uninterruptible!
         // Pasir sandBodyTimer: intangible evade!
@@ -2421,7 +2298,9 @@ class BattleEngine(
         }
         // Untargetable states (Kamui vanish, Banish, Morva reviving) take 0 damage!
         if (NewEightHeroesKit.isUntargetable(defender)) return defender
-        var adjDmg = dmg.coerceAtMost(maxCap)
+        // Proportional scaling for uniform 5000 HP roster (45% of legacy damage)
+        val rawCapped = dmg.coerceAtMost(maxCap)
+        var adjDmg = rawCapped * 0.45f
         if (defender.armorTimer > 0f) adjDmg *= 0.5f
         if (defender.kuramaModeTimer > 0f) adjDmg *= 0.85f
         if (defender.susanooTimer > 0f) adjDmg *= 0.75f
@@ -2440,7 +2319,7 @@ class BattleEngine(
         val nextDalangDmg = if (defender.dalangControllingTimer > 0f) defender.dalangControlDmgTaken + adjDmg else 0f
         val brokeControl = defender.dalangControllingTimer > 0f && nextDalangDmg >= 150f
 
-        // Generic Shield (Jusin/Sera/Damar/Obito) & Bimo 200 HP brown shield absorb damage before HP!
+        // Generic Shield (Jusin/Sera/Damar) & Bimo 200 HP brown shield absorb damage before HP!
         var genShieldLeft = defender.genericShieldHp
         if (genShieldLeft > 0f) {
             val absorbed = min(genShieldLeft, adjDmg)
@@ -2459,33 +2338,70 @@ class BattleEngine(
         var nextHp = (defender.hp - adjDmg).coerceAtLeast(0f)
         var nextRevived = defender.morvaRevived
         var nextReviving = defender.morvaRevivingTimer
-        var obitoCharges = defender.obitoKamuiCharges
-        var obitoLowUsed = defender.obitoLowHpKamuiUsed
-        var kamuiHide = defender.kamuiHideTimer
-        // Obito Kamui Escape on lethal or HP < 50!
-        if (defender.characterId == CharacterId.OBITO && obitoCharges > 0 && !NewEightHeroesKit.isAntiKamuiLocked(defender)) {
-            if (nextHp <= 0f) {
-                obitoCharges--; kamuiHide = 1.5f; nextHp = defender.hp
-                texts.add(FloatingText(nextId++, "KAMUI KABUR! ($obitoCharges/3)", defender.x, 168f, Color(0xFFEA580C), 1.25f))
-            } else if (nextHp < 50f && !obitoLowUsed) {
-                obitoCharges--; obitoLowUsed = true; kamuiHide = 1.5f; nextHp = 300f.coerceAtMost(defender.maxHp)
-                texts.add(FloatingText(nextId++, "KAMUI +300 HP!", defender.x, 168f, Color(0xFFEA580C), 1.25f))
-            }
-        }
         // Morva 1st death revive!
         if (nextHp <= 0f && defender.characterId == CharacterId.MORVA && !nextRevived && !defender.isFusion && !defender.isCacaSummon && !NewEightHeroesKit.isAntiReviveLocked(defender)) {
             nextHp = 1f; nextRevived = true; nextReviving = 1.5f
             texts.add(FloatingText(nextId++, "BANGKIT DARI KUBUR!", defender.x, 178f, Color(0xFFEF4444), 1.3f))
         }
         val noKnock = defender.rootTimer > 0f || defender.armorTimer > 0f || defender.freezeTimer > 0f || defender.sageModeTimer > 0f || defender.juubiModeTimer > 0f
-        val kbVx = if (noKnock) 0f else if (blocked) knockDir * 90f else if (isHeavy) knockDir * 290f else knockDir * 130f
-        val kbVy = if (!blocked && isHeavy && !noKnock) 200f else defender.vy
+        val dmgScale = (adjDmg / 40f).coerceIn(0.6f, 2.2f)
+        val baseKb = when {
+            blocked -> 90f
+            isUltimate -> 340f
+            isHeavy -> 250f
+            else -> 120f
+        }
+        val kbVx = if (noKnock) 0f else knockDir * baseKb * dmgScale
+        val kbVy = if (!blocked && (isHeavy || isUltimate) && !noKnock) (if (isUltimate) 280f else 220f) else defender.vy
         val hitstun = if (defender.armorTimer > 0f) 0f else if (blocked) 0.10f else 0.20f
 
-        val textCol = when { blocked -> SintaCyan; isUltimate -> HpRed; adjDmg >= 100f -> GoldCoin; customColor != null -> customColor; else -> Color.White }
-        texts.add(FloatingText(nextId++, label, defender.x + (Random.nextFloat() - 0.5f) * 24f, defender.y + 120f, textCol, if (isUltimate) 1.45f else if (adjDmg >= 100f) 1.25f else 1.0f, 0.85f, 0.85f))
-        if (!blocked) spawnBurst(particles, defender.x, defender.y + 58f, Color.White, 6)
-        val energyAdd = if (NewEightHeroesKit.isEnergyGainSealed(defender)) 0f else 5f * defender.energyGainMult
+        // Hitstop & distinct SFX for non-basic skills/Ultis only (never on basic punches!)
+        if (!blocked && !isBasic) {
+            if (isUltimate) {
+                hitstopTimer = max(hitstopTimer, 0.09f)
+                sfx?.playUltHit()
+            } else {
+                hitstopTimer = max(hitstopTimer, 0.06f)
+                sfx?.playSkillHit()
+            }
+        }
+
+        val oldInt = rawCapped.toInt()
+        val newInt = adjDmg.toInt().coerceAtLeast(1)
+        val displayLabel = if (oldInt > 0 && label.contains("-$oldInt")) {
+            label.replace("-$oldInt", "-$newInt")
+        } else label
+
+        val textCol = when { blocked -> SintaCyan; isUltimate -> HpRed; adjDmg >= 65f -> GoldCoin; customColor != null -> customColor; else -> Color.White }
+        texts.add(FloatingText(nextId++, displayLabel, defender.x + (Random.nextFloat() - 0.5f) * 24f, defender.y + 120f, textCol, if (isUltimate) 1.45f else if (adjDmg >= 65f) 1.25f else 1.0f, 0.85f, 0.85f))
+        if (!blocked) spawnBurst(particles, defender.x, defender.y + 58f, Color.White, if (isUltimate) 10 else 6)
+
+        // Defender energy gain fix: damage-based, >=0.5s cooldown per source, max 15% per single cast!
+        val energyAdd = if (NewEightHeroesKit.isEnergyGainSealed(defender) || adjDmg <= 0f) {
+            0f
+        } else {
+            val now = snapshot.elapsedMatchTime
+            val cdKey = defender.slot to sourceKey
+            val lastTime = lastDefenderEnergyTime[cdKey]
+            val canGainByCd = lastTime == null || (now - lastTime) >= 0.5f
+            if (!canGainByCd) {
+                0f
+            } else {
+                val effCastId = castId.ifEmpty { sourceKey }
+                val capKey = defender.slot to effCastId
+                val lastCastTime = castDefenderEnergyTime[capKey]
+                val prevAccum = if (lastCastTime == null || (now - lastCastTime) > 2.5f) 0f else (castDefenderEnergyAccum[capKey] ?: 0f)
+                val remainingCap = (15f - prevAccum).coerceAtLeast(0f)
+                val rawGain = (adjDmg / defender.maxHp.coerceAtLeast(1f)) * 100f * 1.2f * defender.energyGainMult
+                val allowed = rawGain.coerceAtMost(remainingCap)
+                if (allowed > 0f) {
+                    lastDefenderEnergyTime[cdKey] = now
+                    castDefenderEnergyAccum[capKey] = prevAccum + allowed
+                    castDefenderEnergyTime[capKey] = now
+                }
+                allowed
+            }
+        }
         var resDef = defender.copy(
             hp = nextHp, bimoShieldHp = shieldLeft, genericShieldHp = genShieldLeft,
             energy = (defender.energy + energyAdd).coerceAtMost(100f),
@@ -2496,8 +2412,7 @@ class BattleEngine(
             comboCount = if (!blocked && defender.armorTimer <= 0f) 0 else defender.comboCount,
             dalangControlDmgTaken = if (brokeControl) 0f else nextDalangDmg,
             dalangControllingTimer = if (brokeControl) 0f else defender.dalangControllingTimer,
-            morvaRevived = nextRevived, morvaRevivingTimer = nextReviving,
-            obitoKamuiCharges = obitoCharges, obitoLowHpKamuiUsed = obitoLowUsed, kamuiHideTimer = kamuiHide
+            morvaRevived = nextRevived, morvaRevivingTimer = nextReviving
         )
         // Jusin Passive heal on >80 dmg
         if (resDef.characterId == CharacterId.JUSIN && resDef.karmaUltTimer <= 0f && resDef.karmaPassiveCd <= 0f && adjDmg > 80f && nextHp > 0f) {
@@ -2593,10 +2508,7 @@ class BattleEngine(
                 return AiResult(aiInputs[slot], newBot)
             }
         }
-        // Smart AI for Kakashi: cast copied skill before it gets overwritten!
-        if (bot.characterId == CharacterId.KAKASHI && bot.copiedSkillCharId != null && Random.nextFloat() < 0.35f) {
-            triggerKakashiCopy(slot)
-        }
+
 
         if (bot.energy >= 100f) { aiInputs[slot] = BattleInput(ultimatePressed = true); return AiResult(aiInputs[slot], newBot) }
 
@@ -2620,9 +2532,6 @@ class BattleEngine(
         val canUseSkills = bot.monsterId == null || bot.characterId == CharacterId.BAYANGAN_EZA || bot.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS
         if (canUseSkills && aiSkillCooldownTry[slot] <= 0f) {
             aiSkillCooldownTry[slot] = 1.4f + Random.nextFloat() * 1.1f
-            if (bot.characterId == CharacterId.SAKURA && hpRatio < 0.65f && bot.skill3Cooldown <= 0f) {
-                aiInputs[slot] = BattleInput(skill3Pressed = true); return AiResult(aiInputs[slot], newBot)
-            }
             val sr = Random.nextFloat()
             if (sr < diff.skillChance) {
                 val chosen = when {
@@ -2680,7 +2589,9 @@ class BattleEngine(
     }
 
     private fun spawnBurst(particles: MutableList<Particle>, x: Float, y: Float, color: Color, count: Int, isDebris: Boolean = false, isLeaf: Boolean = false) {
-        repeat(count) {
+        if (particles.size >= 110) return
+        val allowed = min(count, 110 - particles.size)
+        repeat(allowed) {
             val angle = Random.nextFloat() * 6.28318f
             val speed = if (isDebris) Random.nextFloat() * 280f + 95f else Random.nextFloat() * 260f + 65f
             particles.add(Particle(x, y, cos(angle) * speed, if (isDebris) Random.nextFloat() * 300f + 170f else sin(angle) * speed, color, if (isDebris) Random.nextFloat() * 8f + 5f else Random.nextFloat() * 6f + 3f, if (isDebris) 0.7f else 0.48f, if (isDebris) 0.7f else 0.58f, isDebris = isDebris, isLeaf = isLeaf))

@@ -288,7 +288,7 @@ fun DuoSetupScreen(
         GameData.playableCharacters.filter { !it.isSecret || profile.unlockedSecretChars.contains(it.id) }.map { it.id }
     }
     var p1 by remember { mutableStateOf(profile.selectedCharacter) }
-    var ally by remember { mutableStateOf(CharacterId.SAKURA) }
+    var ally by remember { mutableStateOf(CharacterId.SINTA) }
     var diff by remember { mutableStateOf(BotDifficulty.MEDIUM) }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF131B42), ShadowDeep)))) {

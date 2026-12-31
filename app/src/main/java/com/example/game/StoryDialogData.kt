@@ -4,7 +4,7 @@ package com.example.game
  * BAGIAN 7: 10-Chapter Story Mode with assigned hero per chapter and 4-8 line casual Bahasa Indonesia dialogs.
  * Personalities:
  * - Eza: santai
- * - Sakura: lembut
+ * - Dewi: lembut
  * - Kian: keras
  * - Nadia: dingin
  * - Bimo: kalem
@@ -28,25 +28,25 @@ object StoryDialogData {
                 StoryDialogLine("Eza", CharacterId.EZA, "Beres. Ternyata cuma lendir tinta yang kelewat aktif."),
                 StoryDialogLine("Bimo", CharacterId.BIMO, "Bagus, Za. Tapi aura ungu di koridor makin terasa."),
                 StoryDialogLine("Eza", CharacterId.EZA, "Iya, nih. Kayak ada yang manggil dari arah kantin."),
-                StoryDialogLine("Sakura", CharacterId.SAKURA, "Hati-hati ya, Za. Kalau luka, nanti aku bantu obati.")
+                StoryDialogLine("Dewi", CharacterId.DEWI, "Hati-hati ya, Za. Kalau ada apa-apa, panggil aku.")
             )
         ),
         StoryStageDef(
             stageNumber = 2, title = "Bab 2", subtitle = "Bau Aneh di Kantin",
-            assignedHero = CharacterId.SAKURA, enemyId = CharacterId.TIKUS_GOT, monsterId = "tikus_got_sekolah",
+            assignedHero = CharacterId.DEWI, enemyId = CharacterId.TIKUS_GOT, monsterId = "tikus_got_sekolah",
             arenaId = ArenaId.KANTIN, coinReward = 450, replayReward = 110,
             preDialog = listOf(
-                StoryDialogLine("Sakura", CharacterId.SAKURA, "Kantinnya berantakan sekali... kasihan Ibu Kantin."),
+                StoryDialogLine("Dewi", CharacterId.DEWI, "Kantinnya berantakan sekali... kasihan Ibu Kantin."),
                 StoryDialogLine("Raka", CharacterId.RAKA, "Gue hajar semua monster selokan yang berani ngacak-ngacak!"),
-                StoryDialogLine("Sakura", CharacterId.SAKURA, "Pelan-pelan, Raka. Jangan sampai mejanya ikut hancur."),
+                StoryDialogLine("Dewi", CharacterId.DEWI, "Pelan-pelan, Raka. Jangan sampai mejanya ikut hancur."),
                 StoryDialogLine("Tikus Got", CharacterId.TIKUS_GOT, "Ciiit! Nasi kantin ini milik kami!", isEnemy = true),
-                StoryDialogLine("Sakura", CharacterId.SAKURA, "Maaf ya, tapi aku nggak bisa biarin kamu ganggu teman-temanku.")
+                StoryDialogLine("Dewi", CharacterId.DEWI, "Maaf ya, tapi aku nggak bisa biarin kamu ganggu teman-temanku.")
             ),
             postDialog = listOf(
-                StoryDialogLine("Sakura", CharacterId.SAKURA, "Syukurlah, selesai juga. Kamu nggak apa-apa, Raka?"),
+                StoryDialogLine("Dewi", CharacterId.DEWI, "Syukurlah, selesai juga. Kamu nggak apa-apa, Raka?"),
                 StoryDialogLine("Raka", CharacterId.RAKA, "Aman! Cuma pemanasan doang!"),
-                StoryDialogLine("Eza", CharacterId.EZA, "Mantap, Sakura. Tinju lembutmu ternyata bikin lantai retak juga."),
-                StoryDialogLine("Sakura", CharacterId.SAKURA, "Ehh... maaf ya, nggak sengaja kebawa emosi.")
+                StoryDialogLine("Eza", CharacterId.EZA, "Mantap, Dewi. Sambaran petirmu ternyata bikin lantai gosong juga."),
+                StoryDialogLine("Dewi", CharacterId.DEWI, "Ehh... maaf ya, nggak sengaja kebawa emosi.")
             )
         ),
         StoryStageDef(
@@ -91,7 +91,7 @@ object StoryDialogData {
             arenaId = ArenaId.KANTIN, coinReward = 750, replayReward = 170,
             preDialog = listOf(
                 StoryDialogLine("Raka", CharacterId.RAKA, "Panas banget di sini! Ini baru arena yang cocok buat gue!"),
-                StoryDialogLine("Sakura", CharacterId.SAKURA, "Jangan ceroboh ya, Raka. Apinya kelihatan berbahaya."),
+                StoryDialogLine("Dewi", CharacterId.DEWI, "Jangan ceroboh ya, Raka. Apinya kelihatan berbahaya."),
                 StoryDialogLine("Raka", CharacterId.RAKA, "Tenang aja! Api gue jauh lebih panas dari dia!"),
                 StoryDialogLine("Harimau Api", CharacterId.KECOA_RAKSASA, "RAWRRR! Terbakarlah kalian!", isEnemy = true),
                 StoryDialogLine("Raka", CharacterId.RAKA, "Oke! Siap-siap jadi abu!")
@@ -116,7 +116,7 @@ object StoryDialogData {
             ),
             postDialog = listOf(
                 StoryDialogLine("Bimo", CharacterId.BIMO, "Sudah tenang. Akarnya kembali tidur."),
-                StoryDialogLine("Sakura", CharacterId.SAKURA, "Kamu selalu sabar ya, Bimo."),
+                StoryDialogLine("Dewi", CharacterId.DEWI, "Kamu selalu sabar ya, Bimo."),
                 StoryDialogLine("Bimo", CharacterId.BIMO, "Kekerasan nggak menyelesaikan semuanya... kecuali ke bos terakhir."),
                 StoryDialogLine("Eza", CharacterId.EZA, "Nah, setuju banget.")
             )
@@ -163,7 +163,7 @@ object StoryDialogData {
                 StoryDialogLine("Bayangan Eza", CharacterId.BAYANGAN_EZA, "Aku adalah sisi terkuatmu yang kau sembunyikan.", isEnemy = true),
                 StoryDialogLine("Eza", CharacterId.EZA, "Gaya banget sih ngomongnya. Santai dikit kenapa?"),
                 StoryDialogLine("Bayangan Eza", CharacterId.BAYANGAN_EZA, "Aku akan memaksamu berlutut di depan dirimu sendiri!", isEnemy = true),
-                StoryDialogLine("Sakura", CharacterId.SAKURA, "Kamu pasti bisa, Eza! Percaya pada dirimu sendiri!"),
+                StoryDialogLine("Dewi", CharacterId.DEWI, "Kamu pasti bisa, Eza! Percaya pada dirimu sendiri!"),
                 StoryDialogLine("Eza", CharacterId.EZA, "Oke deh. Kalau emang aku kuat, berarti versi aslinya harus menang.")
             ),
             postDialog = listOf(
@@ -183,12 +183,12 @@ object StoryDialogData {
                 StoryDialogLine("Raka", CharacterId.RAKA, "Gak usah banyak bacot! Bakar habis!"),
                 StoryDialogLine("Kian", CharacterId.KIAN, "Hajar bareng-bareng sampai tumbang!"),
                 StoryDialogLine("Nadia", CharacterId.NADIA, "Siap. Jangan beri dia celah."),
-                StoryDialogLine("Sakura", CharacterId.SAKURA, "Aku akan jaga kalian semua!"),
+                StoryDialogLine("Dewi", CharacterId.DEWI, "Aku akan jaga kalian semua!"),
                 StoryDialogLine("Kepala Sekolah Iblis", CharacterId.KEPALA_SEKOLAH_IBLIS, "BERLUTUT DI DEPAN SKORSING NERAKA!", isEnemy = true)
             ),
             postDialog = listOf(
                 StoryDialogLine("Eza", CharacterId.EZA, "Akhirnya... beres juga. Bisa pulang tidur siang."),
-                StoryDialogLine("Sakura", CharacterId.SAKURA, "Sekolah kita kembali cerah! Makasih semuanya!"),
+                StoryDialogLine("Dewi", CharacterId.DEWI, "Sekolah kita kembali cerah! Makasih semuanya!"),
                 StoryDialogLine("Raka", CharacterId.RAKA, "Makan bakso kantin yuk, gue traktir... pake koin menang!"),
                 StoryDialogLine("Bimo", CharacterId.BIMO, "Damai kembali. Tapi petualangan kita baru dimulai."),
                 StoryDialogLine("Kian", CharacterId.KIAN, "Kalau ada bos baru lagi, panggil gue duluan!")

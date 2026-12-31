@@ -153,6 +153,12 @@ fun MatchResultOverlay(
                         if (onChangeChars != null) {
                             ResultBtn("GANTI", Brush.horizontalGradient(listOf(ShadowSurface, ShadowSurface)), SintaCyan, "btn_change_chars", Modifier.weight(0.8f), onChangeChars)
                         }
+                    } else if (result.mode == GameMode.TOURNAMENT && result.tournamentFinalWin && onNextStage != null) {
+                        ResultBtn("SELESAI", Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)), Color.White, "btn_tournament_finish", Modifier.weight(1f), onNextStage)
+                    } else if (result.mode == GameMode.TOURNAMENT && result.tournamentCanAdvance && onNextStage != null) {
+                        ResultBtn("LANJUT", Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)), Color.White, "btn_next_stage", Modifier.weight(1f), onNextStage)
+                    } else if (result.mode == GameMode.TOURNAMENT && !result.playerWon) {
+                        ResultBtn("COBA LAGI", Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)), Color.White, "btn_play_again", Modifier.weight(1f), onPlayAgain)
                     } else if (result.hasNextStoryStage && onNextStage != null) {
                         ResultBtn("LANJUT", Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)), Color.White, "btn_next_stage", Modifier.weight(1f), onNextStage)
                     } else {

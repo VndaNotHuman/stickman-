@@ -294,6 +294,9 @@ class MainActivity : ComponentActivity() {
 
                     var tournamentNote: String? = null
                     var bonusTrophy = 0
+                    val tournamentRoundNow = if (currentMode == GameMode.TOURNAMENT) tournamentState.round else 0
+                    val tournamentCanAdvance = currentMode == GameMode.TOURNAMENT && p1Won && tournamentRoundNow < 2
+                    val tournamentFinalWin = currentMode == GameMode.TOURNAMENT && p1Won && tournamentRoundNow >= 2
                     val hpRatio = (snap.p1.hp / snap.p1.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
                     val starsEarned = if (p1Won && storyDef != null) {
                         when {
@@ -306,10 +309,25 @@ class MainActivity : ComponentActivity() {
                     val coinsEarned = when {
                         isAiVsAi || currentMode == GameMode.TRAINING -> 0
                         currentMode == GameMode.TOURNAMENT -> {
-                            val (prize, note) = advanceTournamentBracket(p1Won)
-                            tournamentNote = note
-                            if (prize == 15000) bonusTrophy = 1
-                            prize
+                            when {
+                                tournamentFinalWin -> {
+                                    bonusTrophy = 1
+                                    tournamentNote = "JUARA TURNAMEN! +15.000 Koin & +1 Piala!"
+                                    15000
+                                }
+                                p1Won && tournamentRoundNow == 0 -> {
+                                    tournamentNote = "Lolos ke Semifinal!"
+                                    0
+                                }
+                                p1Won && tournamentRoundNow == 1 -> {
+                                    tournamentNote = "Lolos ke FINAL vs Kepala Sekolah Iblis!"
+                                    0
+                                }
+                                else -> {
+                                    tournamentNote = "Kalah ronde ini — tekan COBA LAGI untuk mengulang!"
+                                    0
+                                }
+                            }
                         }
                         currentMode == GameMode.SURVIVAL -> snap.survivalKills * 45 + snap.survivalWave * 80
                         currentMode == GameMode.BOSS_RUSH -> {
@@ -480,6 +498,9 @@ class MainActivity : ComponentActivity() {
                         bonusSkinUnlocked = bonusSkin,
                         secretCharUnlocked = secretUnlocked,
                         tournamentNote = tournamentNote,
+                        tournamentRound = tournamentRoundNow,
+                        tournamentCanAdvance = tournamentCanAdvance,
+                        tournamentFinalWin = tournamentFinalWin,
                         starsEarned = starsEarned,
                         survivalWave = snap.survivalWave,
                         survivalKills = snap.survivalKills,
@@ -974,7 +995,11 @@ class MainActivity : ComponentActivity() {
                             sfx = sfx,
                             onMatchFinished = { snap, engine -> computeMatchResult(snap, engine) },
                             onNextStoryStage = if (currentMode == GameMode.TOURNAMENT) {
-                                { screen = ScreenRoute.TOURNAMENT }
+                                {
+                                    advanceTournamentBracket(true)
+                                    if (!tournamentState.finished) startTournamentMatch()
+                                    else screen = ScreenRoute.TOURNAMENT
+                                }
                             } else {
                                 { startStoryStage(activeStoryStage + 1) }
                             },
@@ -1102,7 +1127,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         )
                                         sfx.playGachaWin()
-                                        true to "Semua 30+ karakter (termasuk Morva, Jusin, Sera, Damar, Obito, Madara, Kakashi, Hashirama), skin & bab terbuka!"
+                                        true to "Semua ${GameData.playableCharacters.size} karakter (termasuk Morva, Jusin, Sera, Damar), skin & bab terbuka!"
                                     }
                                     "LEVELMAX" -> {
                                         val maxUpg = GameData.playableCharacters.associate { it.id to StatUpgrade.MAX }
@@ -1123,8 +1148,7 @@ class MainActivity : ComponentActivity() {
                                         val allSecrets = setOf(CharacterId.BAYANGAN_EZA, CharacterId.KEPALA_SEKOLAH_IBLIS)
                                         val newHeroSkins = GameData.skins.filter {
                                             it.characterId in listOf(
-                                                CharacterId.MORVA, CharacterId.JUSIN, CharacterId.SERA, CharacterId.DAMAR,
-                                                CharacterId.OBITO, CharacterId.MADARA, CharacterId.KAKASHI, CharacterId.HASHIRAMA
+                                                CharacterId.MORVA, CharacterId.JUSIN, CharacterId.SERA, CharacterId.DAMAR
                                             )
                                         }.map { it.id }.toSet()
                                         updateProfile(
@@ -1138,7 +1162,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         )
                                         sfx.playGachaWin()
-                                        true to "Eza MAX + 50K Koin + Morva, Jusin, Sera, Damar, Obito, Madara, Kakashi, Hashirama & skinnya terbuka!"
+                                        true to "Eza MAX + 50K Koin + Morva, Jusin, Sera, Damar & skinnya terbuka!"
                                     }
                                     "SKINSEMUA" -> {
                                         val allSkins = GameData.skins.map { it.id }.toSet()

@@ -112,34 +112,6 @@ fun ArenaCanvas(
                 )
             }
 
-            // === Global Ultimate Backdrops: Mugen Tsukuyomi Moon, Pohon Shinju, Seribu Tangan Buddha ===
-            if (snapshot.mugenMoonGlobalTimer > 0f) {
-                val mx = w * 0.5f; val my = h * 0.24f; val mr = (h * 0.22f)
-                drawRect(Color(0xFF7F1D1D).copy(alpha = 0.28f), size = Size(w, h))
-                drawCircle(Color(0xFFDC2626), radius = mr, center = Offset(mx, my))
-                drawCircle(Color(0xFF09090B), radius = mr * 0.72f, center = Offset(mx, my), style = Stroke(width = 4f))
-                drawCircle(Color(0xFF09090B), radius = mr * 0.44f, center = Offset(mx, my), style = Stroke(width = 3.5f))
-                drawCircle(Color(0xFF09090B), radius = mr * 0.16f, center = Offset(mx, my))
-            }
-            if (snapshot.shinjuBgGlobalTimer > 0f) {
-                val tx = w * 0.5f
-                drawRoundRect(Color(0xFF3F2E21).copy(alpha = 0.85f), Offset(tx - w * 0.05f, h * 0.15f), Size(w * 0.10f, groundY - h * 0.15f), CornerRadius(12f, 12f))
-                drawCircle(Color(0xFF15803D).copy(alpha = 0.55f), radius = w * 0.20f, center = Offset(tx, h * 0.18f))
-                for (r in -2..2) {
-                    drawLine(Color(0xFF5C4033), Offset(tx, groundY - 22f), Offset(tx + r * w * 0.16f, groundY + 6f), strokeWidth = 10f, cap = StrokeCap.Round)
-                }
-            }
-            if (snapshot.buddhaBgGlobalTimer > 0f) {
-                val bx = w * 0.5f; val by = groundY - h * 0.34f
-                for (i in 0..14) {
-                    val ang = -PI.toFloat() * 0.92f + i * (PI.toFloat() * 0.84f / 14f)
-                    val len = h * (0.40f + (i % 3) * 0.06f)
-                    drawLine(Color(0xFFD97706).copy(alpha = 0.70f), Offset(bx, by), Offset(bx + cos(ang) * len, by + sin(ang) * len), strokeWidth = 12f, cap = StrokeCap.Round)
-                }
-                drawCircle(Color(0xFFFDE047).copy(alpha = 0.45f), radius = h * 0.20f, center = Offset(bx, by))
-                drawCircle(Color(0xFF92400E).copy(alpha = 0.85f), radius = h * 0.10f, center = Offset(bx, by - h * 0.12f))
-            }
-
             // Ground cracks
             for (crack in snapshot.cracks) {
                 drawGroundCrack(crack, scaleX, groundY, shakeX, shakeY)
@@ -211,7 +183,7 @@ fun ArenaCanvas(
                 drawMinionKecoa(minion, scaleX, groundY, scaleY, shakeX, shakeY)
             }
 
-            // Clones (Naruto Kage Bunshin & shadow clones)
+            // Clones & summons
             for (clone in snapshot.clones) {
                 drawCloneEntity(clone, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
             }
@@ -626,69 +598,6 @@ private fun DrawScope.drawUniqueUltimateCinematic(
                 )
             }
         }
-        CharacterId.NARUTO -> {
-            // Massive blue-orange swirling Rasenshuriken vortex burst!
-            val cx = targetX
-            val cy = groundY - 82f
-            val r = 65f + progress * 240f
-            drawCircle(
-                brush = Brush.radialGradient(listOf(Color.White, Color(0xFF38BDF8), Color(0xFFFF6D00).copy(alpha = 0.65f), Color.Transparent), center = Offset(cx, cy), radius = r),
-                radius = r,
-                center = Offset(cx, cy)
-            )
-            rotate(degrees = animTime * 900f, pivot = Offset(cx, cy)) {
-                for (i in 0..3) {
-                    val a = i * 90f
-                    rotate(degrees = a, pivot = Offset(cx, cy)) {
-                        drawOval(Color(0xFFCCF2FF).copy(alpha = intensity * 0.95f), Offset(cx - r * 0.72f, cy - 18f), Size(r * 1.44f, 36f), style = Stroke(width = 6f))
-                    }
-                }
-            }
-        }
-        CharacterId.SASUKE -> {
-            // Colossal armored purple Susanoo torso + huge sweeping sword slash across whole screen!
-            val sx = w * 0.5f
-            val sy = groundY - 160f
-            drawCircle(
-                brush = Brush.radialGradient(listOf(Color(0xFFA855F7).copy(alpha = 0.72f * intensity), Color(0xFF3B0764).copy(alpha = 0.35f * intensity), Color.Transparent), center = Offset(sx, sy), radius = 280f),
-                radius = 280f,
-                center = Offset(sx, sy)
-            )
-            // Glowing Susanoo eyes
-            drawOval(Color(0xFFFFE57F).copy(alpha = intensity), Offset(sx - 44f, sy - 68f), Size(32f, 14f))
-            drawOval(Color(0xFFFFE57F).copy(alpha = intensity), Offset(sx + 12f, sy - 68f), Size(32f, 14f))
-            // Colossal Susanoo sword arc
-            val arcR = 190f + progress * w * 0.35f
-            drawArc(
-                color = Color(0xFFD8B4FE).copy(alpha = intensity * 0.95f),
-                startAngle = -140f + progress * 40f,
-                sweepAngle = 210f,
-                useCenter = false,
-                topLeft = Offset(targetX - arcR, groundY - 90f - arcR * 0.65f),
-                size = Size(arcR * 2f, arcR * 1.3f),
-                style = Stroke(width = 34f * intensity, cap = StrokeCap.Round)
-            )
-            drawArc(
-                color = Color.White.copy(alpha = intensity),
-                startAngle = -135f + progress * 40f,
-                sweepAngle = 190f,
-                useCenter = false,
-                topLeft = Offset(targetX - arcR, groundY - 90f - arcR * 0.65f),
-                size = Size(arcR * 2f, arcR * 1.3f),
-                style = Stroke(width = 10f * intensity, cap = StrokeCap.Round)
-            )
-        }
-        CharacterId.SAKURA -> {
-            // Violent pink-crimson-teal Byakugo shockwave burst!
-            val r = 50f + progress * w * 0.52f
-            drawCircle(
-                brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.95f * intensity), Color(0xFFFF6BB5).copy(alpha = 0.85f * intensity), Color(0xFF00F5D4).copy(alpha = 0.4f * intensity), Color.Transparent), center = Offset(targetX, groundY - 40f), radius = r),
-                radius = r,
-                center = Offset(targetX, groundY - 40f)
-            )
-            drawOval(Color(0xFF1F0A24).copy(alpha = intensity * 0.9f), Offset(targetX - r * 0.85f, groundY - 24f), Size(r * 1.7f, 48f), style = Stroke(width = 14f))
-            drawOval(Color(0xFFFF9BD2).copy(alpha = intensity), Offset(targetX - r * 0.72f, groundY - 18f), Size(r * 1.44f, 36f), style = Stroke(width = 7f))
-        }
         else -> {
             // Monster / Boss crimson shock flash
             drawCircle(
@@ -820,36 +729,6 @@ private fun DrawScope.drawCloneEntity(clone: CloneEntity, scaleX: Float, groundY
         drawCircle(Color(0xFFEF4444), radius = 4f * u, center = Offset(cx + f * 5f * u, baseY - 16f * u))
         drawRect(Color.Black.copy(alpha = 0.65f), Offset(cx - 18f * u, baseY - 38f * u), Size(36f * u, 5f * u))
         drawRect(Color(0xFFEF4444), Offset(cx - 18f * u, baseY - 38f * u), Size(36f * u * (clone.hp / clone.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f), 5f * u))
-        return
-    }
-    // Obito White Zetsu summon
-    if (clone.kind == "ZETSU_PUTIH") {
-        drawRoundRect(Color(0xFFE2E8F0), Offset(cx - 12f * u, baseY - 62f * u), Size(24f * u, 42f * u), CornerRadius(8f, 8f))
-        drawCircle(Color(0xFFF8FAFC), radius = 13f * u, center = Offset(cx, baseY - 74f * u))
-        drawCircle(Color(0xFF4ADE80), radius = 15f * u, center = Offset(cx, baseY - 74f * u), style = Stroke(width = 3f * u))
-        drawRect(Color.Black.copy(alpha = 0.65f), Offset(cx - 20f * u, baseY - 98f * u), Size(40f * u, 5f * u))
-        drawRect(Color(0xFF4ADE80), Offset(cx - 20f * u, baseY - 98f * u), Size(40f * u * (clone.hp / clone.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f), 5f * u))
-        return
-    }
-    // Madara Wood Clone (with optional mini blue Susanoo!)
-    if (clone.kind == "MADARA_CLONE") {
-        if (clone.miniSusanooTimer > 0f) {
-            drawCircle(Color(0xFF3B82F6).copy(alpha = 0.32f), radius = 38f * u, center = Offset(cx, baseY - 46f * u))
-            drawCircle(Color(0xFF3B82F6), radius = 38f * u, center = Offset(cx, baseY - 46f * u), style = Stroke(width = 3.5f * u))
-        }
-        drawRoundRect(Color(0xFF991B1B), Offset(cx - 14f * u, baseY - 66f * u), Size(28f * u, 46f * u), CornerRadius(8f, 8f))
-        drawCircle(Color(0xFF1E293B), radius = 13f * u, center = Offset(cx, baseY - 78f * u))
-        drawRect(Color.Black.copy(alpha = 0.65f), Offset(cx - 22f * u, baseY - 102f * u), Size(44f * u, 5f * u))
-        drawRect(Color(0xFF3B82F6), Offset(cx - 22f * u, baseY - 102f * u), Size(44f * u * (clone.hp / clone.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f), 5f * u))
-        return
-    }
-    // Hashirama Wood Golem (large wooden shield guardian!)
-    if (clone.kind == "WOOD_GOLEM") {
-        drawRoundRect(Color(0xFF92400E), Offset(cx - 26f * u, baseY - 88f * u), Size(52f * u, 70f * u), CornerRadius(12f, 12f))
-        drawCircle(Color(0xFFB45309), radius = 20f * u, center = Offset(cx, baseY - 102f * u))
-        drawCircle(Color(0xFF4ADE80), radius = 4f * u, center = Offset(cx + f * 7f * u, baseY - 104f * u))
-        drawRect(Color.Black.copy(alpha = 0.7f), Offset(cx - 28f * u, baseY - 130f * u), Size(56f * u, 6f * u))
-        drawRect(Color(0xFF4ADE80), Offset(cx - 28f * u, baseY - 130f * u), Size(56f * u * (clone.hp / clone.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f), 6f * u))
         return
     }
     // Jusin Mirror Clone

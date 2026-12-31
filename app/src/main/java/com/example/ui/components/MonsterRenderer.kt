@@ -33,7 +33,7 @@ import kotlin.math.sin
 
 /**
  * BAGIAN 2: Procedural Canvas renderer for all 50 monsters + status overlays
- * (Bimo brown shield, Nadia freeze ice block, Kian armor aura, Sakura green regen glow).
+ * (Bimo brown shield, Nadia freeze ice block, Kian armor aura, green regen glow).
  */
 @Composable
 fun MonsterBadge(
@@ -147,7 +147,7 @@ fun DrawScope.drawFighterStatusOverlays(
     scaleY: Float
 ) {
     val u = scaleY.coerceIn(0.7f, 1.4f)
-    // Sakura green regen aura
+    // Green regen aura
     if (f.regenTimer > 0f) {
         drawCircle(
             brush = Brush.radialGradient(
