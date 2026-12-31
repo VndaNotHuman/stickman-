@@ -203,20 +203,14 @@ fun DrawScope.drawSegmentedFighter(
 
     // Fire shield dome (Raka S3)
     if (f.fireShieldTimer > 0f) {
-        val shieldR = 56f * u * auraPulse
-        drawCircle(color = f.auraColor.copy(alpha = 0.25f), radius = shieldR, center = Offset(cx, drawFeetY - 50f * u))
-        drawCircle(color = f.auraColor.copy(alpha = 0.80f), radius = shieldR, center = Offset(cx, drawFeetY - 50f * u), style = Stroke(width = 5f * u))
-        for (i in 0..5) {
-            val a = animTime * 7.5f + i * (2f * PI.toFloat() / 6f)
-            drawCircle(GoldCoin.copy(alpha = 0.85f), radius = 6.5f * u, center = Offset(cx + cos(a) * shieldR, (drawFeetY - 50f * u) + sin(a) * shieldR * 0.78f))
-        }
+        drawStatus(ST_DOME, animTime, cx, drawFeetY - 50f * u, 56f * u * auraPulse * 2.1f, 56f * u * auraPulse * 2.1f, f.auraColor)
     }
+
     // Fusion Duo dual-color glowing ring!
     if (f.isFusion && f.fusionPartnerChar != null) {
-        val partnerColor = GameData.getCharacter(f.fusionPartnerChar).glowColor
-        drawCircle(partnerColor.copy(alpha = 0.65f), radius = 66f * u * auraPulse, center = Offset(cx, drawFeetY - 52f * u), style = Stroke(width = 5f * u))
-        drawCircle(f.auraColor.copy(alpha = 0.55f), radius = 74f * u, center = Offset(cx, drawFeetY - 52f * u), style = Stroke(width = 3f * u))
+        drawStatus(ST_RING, animTime, cx, drawFeetY - 52f * u, 70f * u * auraPulse * 2.1f, 70f * u * auraPulse * 2.1f, f.auraColor)
     }
+
     // Damar twin kodams floating behind shoulders!
     if (f.characterId == CharacterId.DAMAR) {
         val evilActive = f.kodamMode == 0 || f.damarUltTimer > 0f
@@ -239,14 +233,12 @@ fun DrawScope.drawSegmentedFighter(
         drawOval(Color(0xFFE2E8F0).copy(alpha = 0.45f), Offset(mc.x - 16f * u, mc.y - 26f * u), Size(32f * u, 52f * u))
         drawOval(Color(0xFF38BDF8), Offset(mc.x - 16f * u, mc.y - 26f * u), Size(32f * u, 52f * u), style = Stroke(width = 2.6f * u))
         if (f.karmaUltTimer > 0f) {
-            drawCircle(Color(0xFF38BDF8).copy(alpha = 0.25f), radius = 64f * u * auraPulse, center = Offset(cx, drawFeetY - 52f * u))
-            drawCircle(Color.White, radius = 64f * u * auraPulse, center = Offset(cx, drawFeetY - 52f * u), style = Stroke(width = 4.5f * u))
+            drawStatus(ST_HEXA, animTime, cx, drawFeetY - 52f * u, 64f * u * auraPulse * 2.1f, 64f * u * auraPulse * 2.1f, Color(0xFF81D4FA))
         }
     }
     // Generic Shield bubble (Jusin/Sera/Damar)
     if (f.genericShieldHp > 0f) {
-        drawCircle(Color(0xFF7DD3FC).copy(alpha = 0.18f), radius = 56f * u, center = Offset(cx, drawFeetY - 50f * u))
-        drawCircle(Color(0xFFE0F2FE).copy(alpha = 0.85f), radius = 56f * u, center = Offset(cx, drawFeetY - 50f * u), style = Stroke(width = 3.5f * u))
+        drawStatus(ST_DOME, animTime, cx, drawFeetY - 50f * u, 56f * u * 2.1f, 56f * u * 2.1f, Color(0xFFB3E5FC))
     }
     // Sera golden gate halo behind
     if (f.characterId == CharacterId.SERA) {
@@ -270,18 +262,7 @@ fun DrawScope.drawSegmentedFighter(
 
     // Hexagonal Light Shield bubble (Fajar S2)
     if (f.lightShieldTimer > 0f) {
-        val r = 58f * u * auraPulse
-        val sc = Offset(cx, drawFeetY - 50f * u)
-        val hex = Path().apply {
-            for (i in 0..5) {
-                val a = animTime * 1.4f + i * (PI.toFloat() / 3f)
-                val pt = Offset(sc.x + cos(a) * r, sc.y + sin(a) * r)
-                if (i == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y)
-            }
-            close()
-        }
-        drawPath(hex, GoldCoin.copy(alpha = 0.20f))
-        drawPath(hex, GoldCoin.copy(alpha = 0.92f), style = Stroke(width = 4.5f * u, join = StrokeJoin.Round))
+        drawStatus(ST_HEXA, animTime, cx, drawFeetY - 50f * u, 58f * u * auraPulse * 2.1f, 58f * u * auraPulse * 2.1f, GoldCoin)
     }
 
     // Healing rain drops (Sinta S3)
@@ -296,22 +277,13 @@ fun DrawScope.drawSegmentedFighter(
 
     // Burn flames (Raka / Amaterasu black-purple flames!)
     if (f.burnTimer > 0f) {
-        val outerCol = if (f.amaterasuBurn) Color(0xFF1A0526) else RakaFlame
-        val innerCol = if (f.amaterasuBurn) Color(0xFFC026D3) else GoldCoin
-        for (i in -1..1) {
-            val fy = feetY - (28f + (i + 1) * 20f) * u + sin(animTime * 18f + i) * 6f
-            drawCircle(outerCol.copy(alpha = 0.85f), radius = 12f * u, center = Offset(cx + i * 13f * u, fy))
-            drawCircle(innerCol.copy(alpha = 0.9f), radius = 6f * u, center = Offset(cx + i * 13f * u, fy))
-        }
+        val burnColor = if (f.amaterasuBurn) Color(0xFFC026D3) else Color(0xFFFF8A1E)
+        drawStatus(ST_FLAME, animTime, cx, feetY - 42f * u, 70f * u, 76f * u, burnColor)
     }
 
     // Poison bubbles (Tania!)
     if (f.poisonTimer > 0f) {
-        for (i in -1..1) {
-            val by = feetY - ((animTime * 60f + (i + 2) * 35f) % 85f) * u
-            drawCircle(Color(0xFF4ADE80).copy(alpha = 0.72f), radius = 6f * u, center = Offset(cx + i * 16f * u, by))
-            drawCircle(Color(0xFFA855F7).copy(alpha = 0.8f), radius = 6f * u, center = Offset(cx + i * 16f * u, by), style = Stroke(width = 1.6f * u))
-        }
+        drawStatus(ST_BUBBLE, animTime, cx, feetY - 48f * u, 66f * u, 90f * u, Color(0xFF69F0AE))
     }
 
     // Root vines around feet (Bimo)
@@ -331,29 +303,17 @@ fun DrawScope.drawSegmentedFighter(
     // Block shield arc
     if (f.isBlocking) {
         val shieldColor = if (f.characterId == CharacterId.SINTA) SintaCyan else f.auraColor
-        drawArc(
-            color = shieldColor.copy(alpha = 0.86f),
-            startAngle = if (f.facing == 1) -75f else 105f,
-            sweepAngle = 150f,
-            useCenter = false,
-            topLeft = Offset(cx - 44f * u, feetY - 96f * u),
-            size = Size(88f * u, 92f * u),
-            style = Stroke(width = 7.5f * u, cap = StrokeCap.Round)
-        )
+        drawStatus(ST_BLOCK, animTime, cx, feetY - 50f * u, 92f * u, 98f * u, shieldColor, f.facing.toFloat())
     }
 
     // Speed boost golden aura ring
     if (f.speedBoostTimer > 0f) {
-        drawCircle(GoldCoin.copy(alpha = 0.6f), radius = 48f * u * auraPulse, center = Offset(cx, feetY - 50f * u), style = Stroke(width = 2.5f))
+        drawStatus(ST_RING, animTime, cx, feetY - 8f * u, 96f * u, 30f * u, GoldCoin)
     }
 
     // Stun spinning stars
     if (f.stunTimer > 0f) {
-        val headY = feetY - 82f * u
-        for (i in 0..2) {
-            val a = animTime * 7f + i * (2f * PI.toFloat() / 3f)
-            drawCircle(EzaMagentaRift, radius = 5.5f * u, center = Offset(cx + cos(a) * 24f * u, headY + sin(a) * 7f * u))
-        }
+        drawStatus(ST_STAR, animTime, cx, feetY - 100f * u, 64f * u, 64f * u, Color(0xFFFFF176))
     }
 }
 
