@@ -127,7 +127,12 @@ class GameStorage(context: Context) {
             weeklyProgress = wkProg,
             weeklyClaimed = wkClaimed,
             leaderboard = lb,
-            totalMonstersDefeated = prefs.getInt(KEY_MONSTERS_KILLED, 0)
+            totalMonstersDefeated = prefs.getInt(KEY_MONSTERS_KILLED, 0),
+            favoriteChars = (prefs.getStringSet(KEY_FAVORITE_CHARS, emptySet()) ?: emptySet())
+                .mapNotNull { runCatching { CharacterId.valueOf(it) }.getOrNull() }
+                .filter { GameData.getCharacter(it).isPlayable }
+                .toSet(),
+            customUi = CustomUiConfig.fromJsonString(prefs.getString(KEY_CUSTOM_UI_JSON, null))
         )
     }
 
@@ -185,6 +190,8 @@ class GameStorage(context: Context) {
         editor.putString(KEY_LB_BR_DATE, profile.leaderboard.fastestBossRushDate)
         editor.putString(KEY_LB_COMBO_DATE, profile.leaderboard.bestComboDate)
         editor.putInt(KEY_MONSTERS_KILLED, profile.totalMonstersDefeated)
+        editor.putStringSet(KEY_FAVORITE_CHARS, profile.favoriteChars.map { it.name }.toSet())
+        editor.putString(KEY_CUSTOM_UI_JSON, profile.customUi.toJsonString())
         editor.apply()
     }
 
@@ -381,5 +388,7 @@ class GameStorage(context: Context) {
         private const val KEY_LB_COMBO_DATE = "lb_combo_date"
         private const val KEY_MONSTERS_KILLED = "monsters_killed"
         private const val KEY_REPLAYS_JSON = "replays_json"
+        private const val KEY_FAVORITE_CHARS = "favorite_chars"
+        private const val KEY_CUSTOM_UI_JSON = "custom_ui_json"
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +62,7 @@ fun TournamentScreen(
     state: TournamentState,
     onStartNextMatch: () -> Unit,
     onRestartTournament: () -> Unit,
+    onRandomHero: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -204,6 +206,23 @@ fun TournamentScreen(
             ) {
                 Text(roundLabel, style = MaterialTheme.typography.headlineMedium, color = if (state.playerEliminated) HpRed else GoldCoin)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF0E7490).copy(alpha = 0.28f))
+                            .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(12.dp))
+                            .clickable(onClick = onRandomHero)
+                            .padding(horizontal = 14.dp)
+                            .testTag("btn_tournament_random")
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Shuffle, contentDescription = "Random Hero", tint = Color(0xFF7DD3FC), modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("RANDOM", style = MaterialTheme.typography.labelLarge, color = Color(0xFF7DD3FC))
+                        }
+                    }
                     if (state.finished) {
                         Box(
                             contentAlignment = Alignment.Center,

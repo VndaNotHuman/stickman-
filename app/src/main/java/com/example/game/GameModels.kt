@@ -37,11 +37,21 @@ enum class GameMode {
     TRAINING
 }
 
-enum class BotDifficulty(val label: String, val thinkInterval: Float, val blockChance: Float, val skillChance: Float) {
-    EASY("Mudah", 0.78f, 0.16f, 0.35f),
-    MEDIUM("Normal", 0.52f, 0.28f, 0.55f),
-    HARD("Sulit", 0.36f, 0.42f, 0.75f),
-    MAX("MAX", 0.30f, 0.56f, 0.92f)
+enum class BotDifficulty(
+    val label: String,
+    val thinkInterval: Float,
+    val blockChance: Float,
+    val skillChance: Float,
+    val comboMaxLen: Int,
+    val punishChance: Float,
+    val baitChance: Float,
+    val ultSmartness: Float,
+    val retreatHpRatio: Float
+) {
+    EASY("Gampang", 0.65f, 0.14f, 0.35f, 2, 0.12f, 0.00f, 0.18f, 0.18f),
+    MEDIUM("Normal", 0.42f, 0.30f, 0.58f, 3, 0.35f, 0.10f, 0.55f, 0.28f),
+    HARD("Susah", 0.24f, 0.52f, 0.80f, 4, 0.68f, 0.35f, 0.85f, 0.35f),
+    MAX("Extreme", 0.12f, 0.78f, 0.96f, 5, 0.92f, 0.62f, 0.97f, 0.42f)
 }
 
 enum class AllyCommand(val label: String) {
@@ -277,6 +287,7 @@ enum class ProjectileKind {
     BOOK,
     SPIRIT_ORB,
     WATER_ARROW,
+    TSUNAMI_WAVE,
     SHARP_LEAF,
     LIGHTNING_ORB,
     WIND_CLAW,
@@ -567,13 +578,20 @@ data class FighterState(
     val ezaSpeedTimer: Float = 0f,
     val sintaWetSlowTimer: Float = 0f,
     val bimoNoHitTimer: Float = 0f,
+    val bimoHitCount: Int = 0,
     val passiveCooldownTimer: Float = 0f,
-    val gilangStoneShield: Float = 50f,
+    val gilangStoneShield: Float = 0f,
     val gilangNoHitTimer: Float = 0f,
+    val gilangActionCount: Int = 0,
+    val gilangWindBuffTimer: Float = 0f,
+    val dewiHitCount: Int = 0,
     val nadiaHitStack: Int = 0,
     val nadiaStackTimer: Float = 0f,
+    val nadiaSlowTriggerCount: Int = 0,
     val kianIdleTimer: Float = 0f,
     val kianInvisible: Boolean = false,
+    val kianMomentumStacks: Int = 0,
+    val kianMomentumTimer: Float = 0f,
     // === Buff & Mark Timers ===
     val kuramaModeTimer: Float = 0f,
     val sharinganMarkTimer: Float = 0f,
@@ -892,7 +910,9 @@ data class PlayerProfile(
     val weeklyProgress: Int = 0,
     val weeklyClaimed: Boolean = false,
     val leaderboard: LeaderboardStats = LeaderboardStats(),
-    val totalMonstersDefeated: Int = 0
+    val totalMonstersDefeated: Int = 0,
+    val favoriteChars: Set<CharacterId> = emptySet(),
+    val customUi: CustomUiConfig = CustomUiConfig.fromPreset(CustomUiPreset.STANDAR)
 )
 
 data class GachaResult(

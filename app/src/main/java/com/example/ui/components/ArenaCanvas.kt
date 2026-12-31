@@ -1227,6 +1227,28 @@ private fun DrawScope.drawProjectile(pr: ArenaProjectile, scaleX: Float, groundY
             drawPath(arrow, pr.color)
             drawPath(arrow, Color.White.copy(alpha = 0.85f), style = Stroke(width = 2.5f))
         }
+        ProjectileKind.TSUNAMI_WAVE -> {
+            val w = r * 1.45f
+            val h = r * 1.75f
+            val crest = Path().apply {
+                moveTo(cx - dir * w * 1.15f, cy + h * 0.7f)
+                quadraticTo(cx - dir * w * 0.25f, cy - h * 0.95f, cx + dir * w * 1.05f, cy - h * 0.45f)
+                quadraticTo(cx + dir * w * 0.55f, cy - h * 0.05f, cx + dir * w * 1.15f, cy + h * 0.7f)
+                close()
+            }
+            drawPath(crest, Color(0xFF0284C7).copy(alpha = 0.78f))
+            drawPath(crest, pr.color.copy(alpha = 0.94f), style = Stroke(width = 7f, cap = StrokeCap.Round))
+            drawArc(
+                color = Color.White.copy(alpha = 0.92f),
+                startAngle = if (dir > 0) -115f else 65f,
+                sweepAngle = 110f,
+                useCenter = false,
+                topLeft = Offset(cx - w * 0.85f, cy - h * 0.85f),
+                size = Size(w * 1.7f, h * 1.3f),
+                style = Stroke(width = 6f, cap = StrokeCap.Round)
+            )
+            drawCircle(Color(0xFFE0F7FF).copy(alpha = 0.58f), radius = r * 0.45f, center = Offset(cx + dir * w * 0.35f, cy - h * 0.2f))
+        }
         ProjectileKind.SHARP_LEAF -> {
             rotate(degrees = animTime * 540f + pr.phase * 57f, pivot = Offset(cx, cy)) {
                 val leaf = Path().apply {

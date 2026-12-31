@@ -26,8 +26,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -58,6 +61,9 @@ import com.example.game.CharacterDef
 import com.example.game.CharacterId
 import com.example.game.GameData
 import com.example.game.GameMode
+import com.example.game.HeroBadge
+import com.example.game.HeroFilter
+import com.example.game.HeroGuideData
 import com.example.game.PlayerProfile
 import com.example.ui.components.CharacterPortraitBadge
 import com.example.ui.theme.EzaMagentaRift
@@ -78,6 +84,8 @@ fun CharacterSelectScreen(
     onSelectP2: (CharacterId) -> Unit,
     onSelectSkin: (CharacterId, String) -> Unit,
     onSelectDifficulty: (BotDifficulty) -> Unit,
+    onToggleFavorite: (CharacterId) -> Unit = {},
+    onTryHeroInTraining: (CharacterId) -> Unit = {},
     onNextToArena: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -86,6 +94,17 @@ fun CharacterSelectScreen(
     val charSkins = GameData.getSkinsForCharacter(selectedDef.id)
     val activeSkinId = profile.selectedSkins[selectedDef.id] ?: GameData.getDefaultSkin(selectedDef.id).id
     var lockedHintDef by remember { mutableStateOf<CharacterDef?>(null) }
+    var activeFilter by remember { mutableStateOf(HeroFilter.SEMUA) }
+    var infoHeroId by remember { mutableStateOf<CharacterId?>(null) }
+
+    val availableUnlockedIds = remember(profile.unlockedSecretChars) {
+        GameData.playableCharacters
+            .filter { !it.isSecret || profile.unlockedSecretChars.contains(it.id) }
+            .map { it.id }
+    }
+    val displayedRoster = remember(activeFilter, profile.favoriteChars) {
+        HeroGuideData.filterAndSort(GameData.playableCharacters, activeFilter, profile.favoriteChars)
+    }
 
     Box(
         modifier = Modifier
@@ -152,7 +171,85 @@ fun CharacterSelectScreen(
                 }
             }
 
-            // All playable characters including Secret silhouettes ("?")
+            // Filter Chips + Random Hero P1/P2 bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(HeroFilter.entries) { filter ->
+                        val isSel = activeFilter == filter
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSel) Color(0xFF0E7490).copy(alpha = 0.45f) else ShadowSurface)
+                                .border(1.5.dp, if (isSel) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+                                .clickable { activeFilter = filter }
+                                .padding(horizontal = 12.dp)
+                                .testTag("filter_${filter.name.lowercase()}")
+                        ) {
+                            Text(
+                                text = filter.label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSel) Color(0xFF7DD3FC) else TextWhite
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Random P1 button
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(EzaPurple.copy(alpha = 0.45f))
+                            .border(1.5.dp, EzaPurpleBright, RoundedCornerShape(10.dp))
+                            .clickable {
+                                val pick = HeroGuideData.pickRandomHero(availableUnlockedIds, profile.selectedCharacter)
+                                onSelectP1(pick)
+                            }
+                            .padding(horizontal = 10.dp)
+                            .testTag("btn_random_p1")
+                    ) {
+                        Icon(Icons.Default.Shuffle, contentDescription = "Random P1", tint = TextWhite, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (mode == GameMode.TWO_PLAYER) "Acak P1" else "Random ?", fontSize = 11.sp, fontWeight = FontWeight.Black, color = TextWhite)
+                    }
+                    if (mode == GameMode.TWO_PLAYER) {
+                        // Random P2 button
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFFF7B29).copy(alpha = 0.35f))
+                                .border(1.5.dp, Color(0xFFFFA552), RoundedCornerShape(10.dp))
+                                .clickable {
+                                    val pick = HeroGuideData.pickRandomHero(availableUnlockedIds, p2SelectedChar)
+                                    onSelectP2(pick)
+                                }
+                                .padding(horizontal = 10.dp)
+                                .testTag("btn_random_p2")
+                        ) {
+                            Icon(Icons.Default.Shuffle, contentDescription = "Random P2", tint = Color(0xFFFFA552), modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Acak P2", fontSize = 11.sp, fontWeight = FontWeight.Black, color = Color(0xFFFFA552))
+                        }
+                    }
+                }
+            }
+
+            // Filtered & Favorite-sorted playable characters including Secret silhouettes ("?")
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -160,15 +257,19 @@ fun CharacterSelectScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                items(GameData.playableCharacters, key = { it.id.name }) { def ->
+                items(displayedRoster, key = { it.id.name }) { def ->
                     val isLockedSecret = def.isSecret && !profile.unlockedSecretChars.contains(def.id)
                     val isSelected = !isLockedSecret && def.id == profile.selectedCharacter
                     val isP2 = !isLockedSecret && mode == GameMode.TWO_PLAYER && def.id == p2SelectedChar
+                    val isFav = profile.favoriteChars.contains(def.id)
+                    val badge = HeroGuideData.badgeOf(def.id)
                     CharacterCard(
                         def = def,
                         isLockedSecret = isLockedSecret,
                         isSelected = isSelected,
                         isP2 = isP2,
+                        isFavorite = isFav,
+                        badge = badge,
                         modifier = Modifier
                             .width(114.dp)
                             .fillMaxHeight(),
@@ -268,6 +369,46 @@ fun CharacterSelectScreen(
                     }
                 }
 
+                // Info Hero + Favorite buttons for selected hero
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                ) {
+                    val isFav = profile.favoriteChars.contains(selectedDef.id)
+                    IconButton(
+                        onClick = { onToggleFavorite(selectedDef.id) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .border(1.dp, if (isFav) GoldCoin else Color.White.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                            .testTag("btn_char_select_favorite")
+                    ) {
+                        Icon(
+                            Icons.Default.Star,
+                            contentDescription = "Favorit",
+                            tint = if (isFav) GoldCoin else TextMuted,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF0E7490).copy(alpha = 0.35f))
+                            .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(10.dp))
+                            .clickable { infoHeroId = selectedDef.id }
+                            .padding(horizontal = 10.dp)
+                            .testTag("btn_char_select_info")
+                    ) {
+                        Icon(Icons.Default.Info, contentDescription = "Info Hero", tint = Color(0xFF7DD3FC), modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Info", fontSize = 12.sp, fontWeight = FontWeight.Black, color = Color(0xFF7DD3FC))
+                    }
+                }
+
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -289,6 +430,20 @@ fun CharacterSelectScreen(
                     }
                 }
             }
+        }
+
+        infoHeroId?.let { hid ->
+            HeroInfoDialog(
+                characterId = hid,
+                isFavorite = profile.favoriteChars.contains(hid),
+                skinId = profile.selectedSkins[hid],
+                onToggleFavorite = onToggleFavorite,
+                onTryInTraining = {
+                    infoHeroId = null
+                    onTryHeroInTraining(it)
+                },
+                onDismiss = { infoHeroId = null }
+            )
         }
 
         lockedHintDef?.let { secret ->
@@ -318,6 +473,8 @@ private fun CharacterCard(
     isLockedSecret: Boolean,
     isSelected: Boolean,
     isP2: Boolean,
+    isFavorite: Boolean = false,
+    badge: HeroBadge? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -391,17 +548,43 @@ private fun CharacterCard(
                 ) {
                     Text("RAHASIA", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold), color = TextWhite)
                 }
-            }
-            if (isSelected || isP2) {
+            } else if (badge != null) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (isSelected) def.primaryColor else Color(0xFFFF7B29))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .align(Alignment.TopStart)
+                        .padding(5.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(if (badge == HeroBadge.BARU) Color(0xFF16A34A) else Color(0xFFF59E0B))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                        .testTag("badge_${def.id.name.lowercase()}")
                 ) {
-                    Text(if (isSelected) "P1" else "P2", style = MaterialTheme.typography.labelSmall, color = TextWhite)
+                    Text(badge.label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Black), color = Color.Black)
+                }
+            }
+            if (isSelected || isP2 || isFavorite) {
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isFavorite) {
+                        Icon(
+                            Icons.Default.Star,
+                            contentDescription = "Favorit",
+                            tint = GoldCoin,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    if (isSelected || isP2) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (isSelected) def.primaryColor else Color(0xFFFF7B29))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(if (isSelected) "P1" else "P2", style = MaterialTheme.typography.labelSmall, color = TextWhite)
+                        }
+                    }
                 }
             }
             Column(

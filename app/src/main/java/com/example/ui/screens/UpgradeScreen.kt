@@ -30,8 +30,10 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Upgrade
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.CharacterId
 import com.example.game.GameData
+import com.example.game.HeroBadge
+import com.example.game.HeroFilter
+import com.example.game.HeroGuideData
 import com.example.game.PlayerProfile
 import com.example.game.StatUpgrade
 import com.example.ui.components.CharacterPortraitBadge
@@ -76,12 +81,19 @@ enum class UpgradeStatType { DAMAGE, HP, SPEED, ENERGY }
 fun UpgradeScreen(
     profile: PlayerProfile,
     onUpgradeStat: (CharacterId, UpgradeStatType) -> Boolean,
+    onToggleFavorite: (CharacterId) -> Unit = {},
+    onTryHeroInTraining: (CharacterId) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
     var selectedChar by remember { mutableStateOf(profile.selectedCharacter) }
     var feedbackMsg by remember { mutableStateOf<String?>(null) }
     var feedbackColor by remember { mutableStateOf(HpRed) }
+    var activeFilter by remember { mutableStateOf(HeroFilter.SEMUA) }
+    var infoHeroId by remember { mutableStateOf<CharacterId?>(null) }
+    val displayedHeroes = remember(activeFilter, profile.favoriteChars) {
+        HeroGuideData.filterAndSort(GameData.playableCharacters, activeFilter, profile.favoriteChars)
+    }
 
     val charDef = GameData.getCharacter(selectedChar)
     val upg = profile.upgrades[selectedChar] ?: StatUpgrade()
@@ -141,18 +153,41 @@ fun UpgradeScreen(
                 }
             }
 
-            // 13 Character Tabs (Horizontal scroll)
+            // Filter chips row
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(HeroFilter.entries) { filter ->
+                    val isSel = activeFilter == filter
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSel) Color(0xFF0E7490).copy(alpha = 0.45f) else ShadowSurface)
+                            .border(1.5.dp, if (isSel) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+                            .clickable { activeFilter = filter }
+                            .padding(horizontal = 12.dp)
+                            .testTag("upg_filter_${filter.name.lowercase()}")
+                    ) {
+                        Text(filter.label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (isSel) Color(0xFF7DD3FC) else TextWhite)
+                    }
+                }
+            }
+
+            // Character Tabs (Filtered + Favorites sorted first)
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(GameData.playableCharacters, key = { it.id.name }) { c ->
+                items(displayedHeroes, key = { it.id.name }) { c ->
                     val isSel = c.id == selectedChar
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                    val isFav = profile.favoriteChars.contains(c.id)
+                    val badge = HeroGuideData.badgeOf(c.id)
+                    Box(
                         modifier = Modifier
-                            .width(118.dp)
+                            .width(126.dp)
                             .height(48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (isSel) c.primaryColor.copy(alpha = 0.35f) else ShadowSurface.copy(alpha = 0.85f))
@@ -164,14 +199,39 @@ fun UpgradeScreen(
                             .padding(horizontal = 8.dp)
                             .testTag("tab_upgrade_${c.id.name.lowercase()}")
                     ) {
-                        CharacterPortraitBadge(
-                            characterId = c.id,
-                            borderColor = c.glowColor,
-                            auraColor = c.primaryColor,
-                            modifier = Modifier.size(30.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(c.name, style = MaterialTheme.typography.labelLarge, color = TextWhite, maxLines = 1)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            CharacterPortraitBadge(
+                                characterId = c.id,
+                                borderColor = c.glowColor,
+                                auraColor = c.primaryColor,
+                                modifier = Modifier.size(30.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(c.name, style = MaterialTheme.typography.labelLarge, color = TextWhite, maxLines = 1)
+                        }
+                        if (isFav) {
+                            Icon(
+                                Icons.Default.Star,
+                                contentDescription = "Favorit",
+                                tint = GoldCoin,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(12.dp)
+                            )
+                        } else if (badge != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(2.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(if (badge == HeroBadge.BARU) Color(0xFF16A34A) else Color(0xFFF59E0B))
+                                    .padding(horizontal = 3.dp, vertical = 1.dp)
+                            ) {
+                                Text(badge.label, fontSize = 7.sp, fontWeight = FontWeight.Black, color = Color.Black)
+                            }
+                        }
                     }
                 }
             }
@@ -224,6 +284,23 @@ fun UpgradeScreen(
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = TextMuted
                         )
+                    }
+                    // Info Hero Button
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF0E7490).copy(alpha = 0.32f))
+                            .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(10.dp))
+                            .clickable { infoHeroId = selectedChar }
+                            .testTag("btn_upgrade_hero_info")
+                    ) {
+                        Icon(Icons.Default.Info, contentDescription = "Info Hero", tint = Color(0xFF7DD3FC), modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Info Hero", fontSize = 12.sp, fontWeight = FontWeight.Black, color = Color(0xFF7DD3FC))
                     }
                 }
 
@@ -293,6 +370,20 @@ fun UpgradeScreen(
                     )
                 }
             }
+        }
+
+        infoHeroId?.let { hid ->
+            HeroInfoDialog(
+                characterId = hid,
+                isFavorite = profile.favoriteChars.contains(hid),
+                skinId = profile.selectedSkins[hid],
+                onToggleFavorite = onToggleFavorite,
+                onTryInTraining = {
+                    infoHeroId = null
+                    onTryHeroInTraining(it)
+                },
+                onDismiss = { infoHeroId = null }
+            )
         }
     }
 }

@@ -61,6 +61,7 @@ fun SettingsDialog(
     onToggleMute: (Boolean) -> Unit = {},
     onApplyCheat: (String) -> Pair<Boolean, String> = { false to "Kode tidak dikenal" },
     onResetCheats: () -> Unit = {},
+    onOpenCustomUi: () -> Unit = {},
     onResetProgress: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -125,6 +126,26 @@ fun SettingsDialog(
                     onCheckedChange = onToggleScreenShake,
                     colors = SwitchDefaults.colors(checkedThumbColor = TextWhite, checkedTrackColor = EzaPurple),
                     modifier = Modifier.testTag("switch_screen_shake")
+                )
+            }
+
+            // Custom UI Editor button (Req 1)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF0E7490).copy(alpha = 0.28f))
+                    .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenCustomUi)
+                    .testTag("btn_open_custom_ui")
+            ) {
+                Text(
+                    text = "Custom UI / Atur Tombol (${profile.customUi.preset.label})",
+                    color = Color(0xFF7DD3FC),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Black
                 )
             }
 

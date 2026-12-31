@@ -76,6 +76,7 @@ import com.example.game.BattleInput
 import com.example.game.BattleSnapshot
 import com.example.game.BotDifficulty
 import com.example.game.CharacterId
+import com.example.game.CustomUiConfig
 import com.example.game.FighterState
 import com.example.game.GameData
 import com.example.game.GameMode
@@ -85,11 +86,10 @@ import com.example.game.SoundEffectsManager
 import com.example.game.StatUpgrade
 import com.example.game.StoryDialogLine
 import com.example.game.TrainingBehavior
-import com.example.ui.components.ActionCluster1P
-import com.example.ui.components.AnalogJoystick
 import com.example.ui.components.ArenaCanvas
 import com.example.ui.components.CharacterPortraitBadge
-import com.example.ui.components.SplitControls2P
+import com.example.ui.components.CustomBattleControls1P
+import com.example.ui.components.CustomBattleControls2P
 import com.example.ui.theme.EnergyCyan
 import com.example.ui.theme.EnergyCyanBright
 import com.example.ui.theme.EzaMagentaRift
@@ -134,7 +134,8 @@ fun BattleScreen(
     onChangeChars: (() -> Unit)? = null,
     onWatchReplay: (() -> Unit)? = null,
     onExitToMenu: () -> Unit,
-    screenShakeEnabled: Boolean = true
+    screenShakeEnabled: Boolean = true,
+    customUi: CustomUiConfig = CustomUiConfig()
 ) {
     val engine = remember(
         mode, storyStageNumber, arenaId, difficulty,
@@ -572,7 +573,8 @@ fun BattleScreen(
                         }
                     }
                 } else if (mode == GameMode.TWO_PLAYER) {
-                    SplitControls2P(
+                    CustomBattleControls2P(
+                        config = customUi,
                         p1EnergyReady = snapshot.p1.energy >= 100f,
                         p2EnergyReady = snapshot.p2.energy >= 100f,
                         onP1Move = { p1MoveRef[0] = it },
@@ -589,16 +591,25 @@ fun BattleScreen(
                         onP2Ult = { p2UltQueue[0] = true }
                     )
                 } else {
-                    AnalogJoystick(
-                        onMoveChange = { mx, jump, crouch ->
-                            p1MoveRef[0] = mx
-                            if (jump) p1JumpQueue[0] = true
-                            p1CrouchRef[0] = crouch
-                        },
-                        onDash = { dir -> p1DashQueue[0] = dir },
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 18.dp, bottom = 12.dp)
+                    val p1Skills = remember(p1CharId) { GameData.getCharacter(p1CharId).skills }
+                    CustomBattleControls1P(
+                        config = customUi,
+                        energyReady = snapshot.p1.energy >= 100f,
+                        ultimateColor = snapshot.p1.auraColor,
+                        characterId = p1CharId,
+                        skills = p1Skills,
+                        s1Cooldown = snapshot.p1.skill1Cooldown,
+                        s2Cooldown = snapshot.p1.skill2Cooldown,
+                        s3Cooldown = snapshot.p1.skill3Cooldown,
+                        onMoveChange = { mx -> p1MoveRef[0] = mx },
+                        onJump = { p1JumpQueue[0] = true },
+                        onBlockChange = { p1BlockRef[0] = it },
+                        onPunch = { p1PunchQueue[0] = true },
+                        onKick = { p1KickQueue[0] = true },
+                        onSkill1 = { p1Skill1Queue[0] = true },
+                        onSkill2 = { p1Skill2Queue[0] = true },
+                        onSkill3 = { p1Skill3Queue[0] = true },
+                        onUltimate = { p1UltQueue[0] = true }
                     )
 
                     // Duo 2v2: AI command buttons removed (ally AI is fully autonomous!).
@@ -672,28 +683,6 @@ fun BattleScreen(
                             }
                         }
                     }
-
-                    val p1Skills = remember(p1CharId) { GameData.getCharacter(p1CharId).skills }
-                    ActionCluster1P(
-                        energyReady = snapshot.p1.energy >= 100f,
-                        ultimateColor = snapshot.p1.auraColor,
-                        characterId = p1CharId,
-                        skills = p1Skills,
-                        s1Cooldown = snapshot.p1.skill1Cooldown,
-                        s2Cooldown = snapshot.p1.skill2Cooldown,
-                        s3Cooldown = snapshot.p1.skill3Cooldown,
-                        onSkill1 = { p1Skill1Queue[0] = true },
-                        onSkill2 = { p1Skill2Queue[0] = true },
-                        onSkill3 = { p1Skill3Queue[0] = true },
-                        onPunch = { p1PunchQueue[0] = true },
-                        onKick = { p1KickQueue[0] = true },
-                        onBlockChange = { p1BlockRef[0] = it },
-                        onJump = { p1JumpQueue[0] = true },
-                        onUltimate = { p1UltQueue[0] = true },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 12.dp, bottom = 10.dp)
-                    )
                 }
             }
         }

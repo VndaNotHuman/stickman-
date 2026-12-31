@@ -98,6 +98,17 @@ class BattleEngine(
     private val lastDefenderEnergyTime = HashMap<Pair<Int, String>, Float>()
     private val castDefenderEnergyAccum = HashMap<Pair<Int, String>, Float>()
     private val castDefenderEnergyTime = HashMap<Pair<Int, String>, Float>()
+    // Smart offline bot brain (zero stat cheats!)
+    private val botBrain = BotBrain(worldMinX, worldMaxX)
+
+    fun getBotStats(slot: Int): BotBrain.BotStatsSnapshot = botBrain.getStats(slot)
+
+    // Sinta Ulti: 3 fast wide homing tsunami waves (3 x 350 = 1050 final HP dmg + 3s slow)
+    private var pendingSintaWaves = 0
+    private var pendingSintaWaveTimer = 0f
+    private var pendingSintaCasterSlot = -1
+    private var pendingSintaCastId = ""
+
     private var pendingLightningCastId = ""
     private var pendingClawCastId = ""
     private var pendingTenSlashCastId = ""
@@ -418,7 +429,6 @@ class BattleEngine(
         p1TotalDmg: Int
     ): BattleSnapshot {
         val bossFlag = (mode == GameMode.STORY && storyStageNumber == 10) ||
-            (mode == GameMode.TOURNAMENT && p2CharId == CharacterId.KEPALA_SEKOLAH_IBLIS) ||
             (mode == GameMode.BOSS_RUSH && currentP2MonsterId == "kepsek_iblis_boss")
 
         val p1 = createFighter(0, 0, p1CharId, p1MonsterId, p1SkinId, p1Upgrade, if (isDuoMode) 220f else 260f, 1, p1Wins, p1MaxCombo, p1TotalDmg)
@@ -669,7 +679,7 @@ class BattleEngine(
             }
         }
 
-        // Process multi-hit queues (strictly capped totals!)
+        // Process multi-hit queues (including Sinta's 3 homing Tsunami waves!)
         processPendingQueues(dt, fighters, particles, slashes, texts, bolts, projectiles, shake).also { shake = it }
 
         // Status ticks + Hero Passives + Fusion expiration
@@ -900,6 +910,16 @@ class BattleEngine(
                     1 -> res.caster.copy(skill1Cooldown = cd)
                     2 -> res.caster.copy(skill2Cooldown = cd)
                     else -> res.caster.copy(skill3Cooldown = cd)
+                }
+                // Gilang passive: Deru Angin counts active skills too!
+                fighters[s]?.let { cur ->
+                    if (cur.characterId == CharacterId.GILANG && cur.gilangWindBuffTimer <= 0f) {
+                        val cnt = cur.gilangActionCount + 1
+                        fighters[s] = if (cnt >= 4) {
+                            texts.add(FloatingText(nextId++, "DERU ANGIN!", cur.x, cur.y + 136f, Color(0xFF2DD4BF), 0.98f))
+                            cur.copy(gilangActionCount = 0, gilangWindBuffTimer = 3.0f, speedBoostTimer = max(cur.speedBoostTimer, 3.0f))
+                        } else cur.copy(gilangActionCount = cnt)
+                    }
                 }
                 fighters[targetSlot] = res.target
                 shake = max(shake, res.shake)
@@ -1390,6 +1410,42 @@ class BattleEngine(
                 }
             }
         }
+        // Sinta Ulti: spawn follow-up wide homing Tsunami waves!
+        if (pendingSintaWaves > 0) {
+            pendingSintaWaveTimer -= dt
+            if (pendingSintaWaveTimer <= 0f) {
+                pendingSintaWaves--
+                pendingSintaWaveTimer = 0.16f
+                val c = fighters.getOrNull(pendingSintaCasterSlot)
+                val tSlot = c?.let { findNearestEnemySlot(it.slot, fighters) }
+                val t = tSlot?.let { fighters[it] }
+                if (c != null && !c.isDead && t != null) {
+                    val dir = if (t.x >= c.x) 1 else -1
+                    val waveDmg = 350f * c.damageBonusMult
+                    projectiles.add(
+                        ArenaProjectile(
+                            id = nextId++,
+                            kind = ProjectileKind.TSUNAMI_WAVE,
+                            ownerSlot = c.slot,
+                            ownerTeam = c.team,
+                            x = (c.x + dir * 48f).coerceIn(worldMinX, worldMaxX),
+                            y = max(36f, t.y + 42f).coerceAtMost(140f),
+                            vx = dir * 790f,
+                            vy = 0f,
+                            damage = waveDmg,
+                            color = SintaCyan,
+                            radius = 64f,
+                            life = 1.6f,
+                            pierce = true,
+                            knockHeavy = true,
+                            applySlow = true
+                        )
+                    )
+                    sfx?.playDash()
+                    shake = max(shake, 11f)
+                }
+            }
+        }
         return shake
     }
 
@@ -1484,7 +1540,31 @@ class BattleEngine(
         val clIter = clones.listIterator()
         while (clIter.hasNext()) {
             val cl = clIter.next(); val life = cl.life - dt
-            if (life <= 0f || cl.hp <= 0f) clIter.remove() else {
+            if (life <= 0f || cl.hp <= 0f) {
+                // Kira passive: Pecahan Kaca — dying mirror damages nearest enemy for 70 dmg!
+                if (cl.kind == "KIRA_MIRROR") {
+                    val eSlot = fighters.indices.filter { s ->
+                        val f = fighters[s]; f != null && !f.isDead && f.team != cl.ownerTeam && !NewEightHeroesKit.isUntargetable(f)
+                    }.minByOrNull { s -> abs((fighters[s]?.x ?: 0f) - cl.x) }
+                    if (eSlot != null && abs((fighters[eSlot]?.x ?: 0f) - cl.x) < 280f) {
+                        val e = fighters[eSlot]!!
+                        fighters[eSlot] = applyDamage(e, 70f, if (e.x >= cl.x) 1 else -1, false, particles, texts, "KACA -70", customColor = Color(0xFFE2E8F0))
+                        spawnBurst(particles, cl.x, cl.y + 45f, Color(0xFFE2E8F0), 10)
+                    }
+                }
+                // Caca passive: Hoki — expiring/dying summon reduces S2 & S3 cooldowns by 2.5s!
+                if (cl.kind == "CACA_SUMMON") {
+                    val owner = fighters.getOrNull(cl.ownerSlot)
+                    if (owner != null && !owner.isDead && owner.characterId == CharacterId.CACA) {
+                        fighters[cl.ownerSlot] = owner.copy(
+                            skill2Cooldown = max(0f, owner.skill2Cooldown - 2.5f),
+                            skill3Cooldown = max(0f, owner.skill3Cooldown - 2.5f)
+                        )
+                        texts.add(FloatingText(nextId++, "HOKI -2.5s CD!", owner.x, owner.y + 136f, GoldCoin, 0.92f))
+                    }
+                }
+                clIter.remove()
+            } else {
                 val targetSlot = fighters.indices.filter { s ->
                     val f = fighters[s]; f != null && !f.isDead && f.team != cl.ownerTeam && !NewEightHeroesKit.isUntargetable(f)
                 }.minByOrNull { s -> abs((fighters[s]?.x ?: 0f) - cl.x) }
@@ -1563,8 +1643,20 @@ class BattleEngine(
                 } else prIter.set(pr.copy(x = ox, y = oy, orbitTimer = nextOrbit, orbitAngle = nextAngle, life = life))
                 continue
             }
-            val nx = pr.x + pr.vx * dt; val ny = pr.y + pr.vy * dt
-            if (iceWalls.any { it.ownerTeam != pr.ownerTeam && abs(nx - it.x) < 28f && ny < 105f }) {
+            // Slight vertical/horizontal homing for Sinta's TSUNAMI_WAVE (still dodgeable with timed jump/dash!)
+            var curVx = pr.vx
+            var curVy = pr.vy
+            if (pr.kind == ProjectileKind.TSUNAMI_WAVE && target != null) {
+                val wantDir = if (target.x >= pr.x) 1f else -1f
+                if ((curVx > 0f && wantDir < 0f && abs(target.x - pr.x) > 40f) ||
+                    (curVx < 0f && wantDir > 0f && abs(target.x - pr.x) > 40f)) {
+                    curVx += (wantDir * 790f - curVx) * (dt * 2.2f).coerceAtMost(1f)
+                }
+                val dy = (target.y + 48f) - pr.y
+                curVy = (dy * 3.8f).coerceIn(-220f, 220f)
+            }
+            val nx = pr.x + curVx * dt; val ny = (pr.y + curVy * dt).coerceIn(18f, 180f.takeIf { pr.kind == ProjectileKind.TSUNAMI_WAVE } ?: 999f)
+            if (pr.kind != ProjectileKind.TSUNAMI_WAVE && iceWalls.any { it.ownerTeam != pr.ownerTeam && abs(nx - it.x) < 28f && ny < 105f }) {
                 spawnBurst(particles, nx, ny, Color(0xFFCCF2FF), 10); prIter.remove(); continue
             }
             var hitAny = false
@@ -1573,22 +1665,43 @@ class BattleEngine(
                 val t = fighters[s] ?: continue
                 if (t.isDead || t.team == pr.ownerTeam) continue
                 if (s in nextHitSlots) continue
-                if (abs(nx - t.x) < pr.radius + 32f && abs(ny - (t.y + 52f)) < pr.radius + 52f) {
-                    val isUlt = pr.kind == ProjectileKind.RASENSHURIKEN
-                    val res = applyDamage(t, pr.damage, if (pr.vx >= 0) 1 else -1, pr.knockHeavy, particles, texts, "-${pr.damage.toInt()}", isUltimate = isUlt, customColor = pr.color)
-                        .let { if (pr.applySlow) it.copy(slowTimer = max(it.slowTimer, 2.5f)) else it }
-                    fighters[s] = res
-                    fighters[pr.ownerSlot] = addComboAndDamage(fighters[pr.ownerSlot]!!, pr.damage.toInt(), texts)
+                val vReach = if (pr.kind == ProjectileKind.TSUNAMI_WAVE) pr.radius + 70f else pr.radius + 52f
+                val hReach = if (pr.kind == ProjectileKind.TSUNAMI_WAVE) pr.radius + 42f else pr.radius + 32f
+                if (abs(nx - t.x) < hReach && abs(ny - (t.y + 52f)) < vReach) {
+                    val isTsunami = pr.kind == ProjectileKind.TSUNAMI_WAVE
+                    val isUlt = isTsunami || pr.kind == ProjectileKind.RASENSHURIKEN
+                    val label = if (isTsunami) "TSUNAMI -${pr.damage.toInt()}" else "-${pr.damage.toInt()}"
+                    val res = applyDamage(
+                        t, pr.damage, if (curVx >= 0) 1 else -1, pr.knockHeavy, particles, texts, label,
+                        blocked = t.isBlocking && !isTsunami, // Tsunami hits hard; player can still dodge/jump/dash or reduce via block below!
+                        isUltimate = isUlt, customColor = pr.color,
+                        sourceKey = if (isTsunami) "sinta_ult" else "proj_${pr.ownerSlot}",
+                        castId = if (isTsunami) pendingSintaCastId else "",
+                        scaleForRoster = !isTsunami
+                    ).let {
+                        val slowed = if (pr.applySlow) HeroKitExtensions.applySlowSafe(it, if (isTsunami) 3.0f else 2.5f) else it
+                        slowed
+                    }
+                    // If target actively blocked Tsunami, cut damage safely (fair counterplay!)
+                    val finalTarget = if (isTsunami && t.isBlocking) {
+                        val refunded = (t.hp - res.hp) * (1f - GameData.getCharacter(t.characterId).blockDamageFactor)
+                        res.copy(hp = (res.hp + refunded).coerceAtMost(res.maxHp))
+                    } else res
+                    fighters[s] = finalTarget
+                    fighters[pr.ownerSlot] = addComboAndDamage(fighters[pr.ownerSlot]!!, if (isTsunami) (t.hp - finalTarget.hp).toInt().coerceAtLeast(1) else pr.damage.toInt(), texts)
                     hitAny = true
                     nextHitSlots = nextHitSlots + s
-                    shake = max(shake, if (pr.knockHeavy) 9f else 4f)
-                    sfx?.playKick()
+                    shake = max(shake, if (pr.knockHeavy) 12f else 4f)
+                    if (isTsunami) {
+                        spawnBurst(particles, t.x, t.y + 52f, SintaCyan, 16)
+                        sfx?.playUltHit()
+                    } else sfx?.playKick()
                     if (!pr.pierce) break
                 }
             }
             if (hitAny && !pr.pierce) prIter.remove()
-            else if (nx < -60f || nx > 1060f) prIter.remove()
-            else prIter.set(pr.copy(x = nx, y = ny, life = life, phase = pr.phase + dt * 10f, hitSlots = nextHitSlots))
+            else if (nx < -90f || nx > 1090f) prIter.remove()
+            else prIter.set(pr.copy(x = nx, y = ny, vx = curVx, vy = curVy, life = life, phase = pr.phase + dt * 10f, hitSlots = nextHitSlots))
         }
         return shake
     }
@@ -1980,10 +2093,14 @@ class BattleEngine(
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.SINTA -> {
-                val dmg = (280f * mult * ultScale).coerceAtMost(500f)
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "OMBAK -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(vx = dir * 640f, vy = 250f, slowTimer = 3.0f)
-                newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
-                return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
+                // Buffed Gelombang Fenix: 3 fast wide homing tsunami waves (3 x 350 = 1050 final HP dmg + 3s slow!)
+                pendingSintaCastId = nextCastId("sinta_ult")
+                pendingSintaCasterSlot = caster.slot
+                pendingSintaWaves = 3
+                pendingSintaWaveTimer = 0.01f // fires immediately!
+                spawnBurst(particles, caster.x + dir * 40f, caster.y + 62f, SintaCyan, 24)
+                texts.add(FloatingText(nextId++, "GELOMBANG FENIX!", caster.x, caster.y + 150f, SintaCyan, 1.35f))
+                return UltResult(newCaster, newTarget, 0.72f, def.ultimateName)
             }
             CharacterId.BIMO -> {
                 val dmg = (330f * mult * ultScale).coerceAtMost(500f)
@@ -2142,8 +2259,11 @@ class BattleEngine(
             return applyPhysicsAndGravity(f.copy(isBlocking = true, isCrouching = input.crouchHeld, action = if (input.crouchHeld) FighterAction.CROUCH else FighterAction.BLOCK, vx = 0f, torsoLeanDeg = 0f), dt)
         } else f = f.copy(isBlocking = false, isCrouching = false)
 
-        val boost = if (f.speedBoostTimer > 0f) 1.40f else 1.0f
-        // BAGIAN 1: Nadia ice slow = 50% speed!
+        val ezaSpeedBonus = 1f + f.ezaSpeedStacks * 0.06f
+        val gilangWindBonus = if (f.gilangWindBuffTimer > 0f) 1.18f else 1f
+        val melodiBonus = if (f.melodyBuffTimer > 0f) 1.12f else 1f
+        val boost = (if (f.speedBoostTimer > 0f) 1.35f else 1.0f) * ezaSpeedBonus * gilangWindBonus * melodiBonus
+        // Nadia ice slow = 50% speed!
         val slow = if (f.slowTimer > 0f) 0.50f else 1.0f
         val moveSpeed = if (rooted) 0f else baseSpeed * def.speedMultiplier * f.speedBonusMult * boost * slow
         val vx = input.moveX * moveSpeed
@@ -2253,8 +2373,11 @@ class BattleEngine(
             val madaraSusanooBasicBonus = if (attacker.blueSusanooTimer > 0f) 1.40f else 1.0f
             val juubiBonus = if (attacker.juubiModeTimer > 0f) 1.40f else 1.0f
             val sageBonus = if (attacker.sageModeTimer > 0f) 1.30f else 1.0f
-            val morvaBonus = if (attacker.morvaRevived && attacker.characterId == CharacterId.MORVA) 1.30f else 1.0f
-            var dmg = baseDmg * atkDef.damageMultiplier * attacker.damageBonusMult * comboBonus * ezaBonus * sealBonus * bossPhase3Bonus * madaraSusanooBasicBonus * juubiBonus * sageBonus * morvaBonus
+            val morvaBonus = if (attacker.morvaRevived && attacker.characterId == CharacterId.MORVA) 1.20f else 1.0f
+            val fajarBonus = if (attacker.characterId == CharacterId.FAJAR && attacker.hp > attacker.maxHp * 0.50f) 1.10f else 1.0f
+            val kianMomentumBonus = if (attacker.characterId == CharacterId.KIAN) 1f + attacker.kianMomentumStacks * 0.04f else 1.0f
+            val melodiDmgBonus = if (attacker.melodyBuffTimer > 0f) 1.12f else 1.0f
+            var dmg = baseDmg * atkDef.damageMultiplier * attacker.damageBonusMult * comboBonus * ezaBonus * sealBonus * bossPhase3Bonus * madaraSusanooBasicBonus * juubiBonus * sageBonus * morvaBonus * fajarBonus * kianMomentumBonus * melodiDmgBonus
 
             val blocked = newDefender.isBlocking
             if (blocked) { dmg *= GameData.getCharacter(newDefender.characterId).blockDamageFactor; sfx?.playBlock() }
@@ -2288,7 +2411,8 @@ class BattleEngine(
         maxCap: Float = if (isUltimate) 500f else 400f,
         sourceKey: String = if (isUltimate) "ult" else "skill",
         castId: String = "",
-        isBasic: Boolean = false
+        isBasic: Boolean = false,
+        scaleForRoster: Boolean = true
     ): FighterState {
         // Kian super armor: -50% damage taken & uninterruptible!
         // Pasir sandBodyTimer: intangible evade!
@@ -2300,14 +2424,19 @@ class BattleEngine(
         if (NewEightHeroesKit.isUntargetable(defender)) return defender
         // Proportional scaling for uniform 5000 HP roster (45% of legacy damage)
         val rawCapped = dmg.coerceAtMost(maxCap)
-        var adjDmg = rawCapped * 0.45f
+        var adjDmg = if (scaleForRoster) rawCapped * 0.45f else rawCapped
         if (defender.armorTimer > 0f) adjDmg *= 0.5f
         if (defender.kuramaModeTimer > 0f) adjDmg *= 0.85f
         if (defender.susanooTimer > 0f) adjDmg *= 0.75f
         if (defender.blueSusanooTimer > 0f) adjDmg *= 0.60f
         if (defender.morvaRevived && defender.characterId == CharacterId.MORVA) adjDmg *= 1.25f
         if (defender.characterId == CharacterId.DAMAR && defender.kodamMode == 0 && defender.damarUltTimer <= 0f) adjDmg *= 1.10f
-        if (defender.characterId == CharacterId.BESI && !isUltimate) adjDmg *= 1.10f
+        if (defender.characterId == CharacterId.BESI) {
+            adjDmg *= if (sourceKey.startsWith("proj_")) 0.80f else if (isBasic) 1.08f else 1.0f
+        }
+        if (defender.characterId == CharacterId.KIAN && defender.kianMomentumStacks > 0) {
+            adjDmg *= (1f - defender.kianMomentumStacks * 0.04f).coerceAtLeast(0.80f)
+        }
 
         // Jusin Ulti Cermin Karma: blocks damage completely!
         if (defender.characterId == CharacterId.JUSIN && defender.karmaUltTimer > 0f) {
@@ -2414,13 +2543,13 @@ class BattleEngine(
             dalangControllingTimer = if (brokeControl) 0f else defender.dalangControllingTimer,
             morvaRevived = nextRevived, morvaRevivingTimer = nextReviving
         )
-        // Jusin Passive heal on >80 dmg
+        // Jusin Passive heal on >80 dmg (nerfed: 30% heal, CD 5.5s)
         if (resDef.characterId == CharacterId.JUSIN && resDef.karmaUltTimer <= 0f && resDef.karmaPassiveCd <= 0f && adjDmg > 80f && nextHp > 0f) {
-            resDef = NewEightHeroesKit.healSafe(resDef, adjDmg * 0.5f).copy(karmaPassiveCd = 4.0f)
+            resDef = NewEightHeroesKit.healSafe(resDef, adjDmg * 0.30f).copy(karmaPassiveCd = 5.5f)
         }
-        // Sera Passive 120 shield on >150 dmg
+        // Sera Passive 100 shield on >150 dmg (nerfed: 100 shield, CD 6s)
         if (resDef.characterId == CharacterId.SERA && resDef.seraShieldCd <= 0f && adjDmg > 150f && nextHp > 0f) {
-            resDef = NewEightHeroesKit.addGenericShield(resDef, 120f, 5.0f).copy(seraShieldCd = 5.0f)
+            resDef = NewEightHeroesKit.addGenericShield(resDef, 100f, 5.0f).copy(seraShieldCd = 6.0f)
         }
         return resDef
     }
@@ -2489,80 +2618,20 @@ class BattleEngine(
             if (monsterSpecialTimer <= 0f) { monsterSpecialTimer = 4.8f; kuntiLaughTimer = 0.6f; texts.add(FloatingText(nextId++, "HIHIHI...", bot.x, bot.y + 135f, Color(0xFFE0FBFC), 1.2f)); return AiResult(BattleInput(), newBot) }
         }
 
-        aiThinkTimers[slot] -= dt
-        if (aiThinkTimers[slot] > 0f) {
-            return AiResult(aiInputs[slot].copy(punchPressed = false, kickPressed = false, jumpPressed = false, skill1Pressed = false, skill2Pressed = false, skill3Pressed = false, ultimatePressed = false, dashDir = 0), newBot)
-        }
-        aiThinkTimers[slot] = diff.thinkInterval
-
-        // Smart AI vs Jusin Ulti Cermin Karma: stop attacking Jusin!
-        if (target.characterId == CharacterId.JUSIN && target.karmaUltTimer > 0f) {
-            val away = if (bot.x < target.x) -0.6f else 0.6f
-            return AiResult(BattleInput(moveX = away, blockHeld = true), newBot)
-        }
-        // Smart AI for Damar: switch to Good when low HP, Evil when healthy!
-        if (bot.characterId == CharacterId.DAMAR && bot.damarUltTimer <= 0f && bot.skill3Cooldown <= 0f) {
-            val hr = bot.hp / bot.maxHp.coerceAtLeast(1f)
-            if ((hr < 0.45f && bot.kodamMode == 0) || (hr > 0.72f && bot.kodamMode == 1)) {
-                aiInputs[slot] = BattleInput(skill3Pressed = true)
-                return AiResult(aiInputs[slot], newBot)
-            }
-        }
-
-
-        if (bot.energy >= 100f) { aiInputs[slot] = BattleInput(ultimatePressed = true); return AiResult(aiInputs[slot], newBot) }
-
-        val dist = abs(target.x - bot.x)
-        val dirTo = if (target.x >= bot.x) 1f else -1f
-        val hpRatio = bot.hp / bot.maxHp
-
-        // Smart Counter AI
-        if (slot == 1 && bot.monsterId == null && aiCounterTimer > 0f && playerSkillSpamCount >= 2) {
-            val r = Random.nextFloat()
-            aiInputs[slot] = when {
-                r < 0.42f && bot.dashCooldown <= 0f -> { texts.add(FloatingText(nextId++, "COUNTER!", bot.x, bot.y + 138f, GoldCoin, 1.0f)); BattleInput(dashDir = (-dirTo).toInt()) }
-                r < 0.75f && dist < 240f -> BattleInput(blockHeld = true)
-                bot.skill1Cooldown <= 0f -> BattleInput(skill1Pressed = true)
-                else -> BattleInput(kickPressed = true)
-            }
-            if (r >= 0.75f) aiCounterTimer = 0f
-            return AiResult(aiInputs[slot], newBot)
-        }
-
-        val canUseSkills = bot.monsterId == null || bot.characterId == CharacterId.BAYANGAN_EZA || bot.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS
-        if (canUseSkills && aiSkillCooldownTry[slot] <= 0f) {
-            aiSkillCooldownTry[slot] = 1.4f + Random.nextFloat() * 1.1f
-            val sr = Random.nextFloat()
-            if (sr < diff.skillChance) {
-                val chosen = when {
-                    bot.skill3Cooldown <= 0f && sr < 0.25f && dist < 440f -> BattleInput(skill3Pressed = true)
-                    bot.skill2Cooldown <= 0f && sr < 0.55f && dist < 420f -> BattleInput(skill2Pressed = true)
-                    bot.skill1Cooldown <= 0f && dist < 380f -> BattleInput(skill1Pressed = true)
-                    else -> null
-                }
-                if (chosen != null) { aiInputs[slot] = chosen; return AiResult(chosen, newBot) }
-            }
-        }
-
-        val blockOdds = if (hpRatio < 0.35f) diff.blockChance + 0.16f else diff.blockChance
-        val roll = Random.nextFloat()
-        val nearbyItem = if (bot.monsterId == null) items.firstOrNull { abs(it.x - bot.x) < 170f } else null
-        if (nearbyItem != null && dist > 160f && hpRatio < 0.7f) {
-            aiInputs[slot] = BattleInput(moveX = if (nearbyItem.x >= bot.x) 1f else -1f); return AiResult(aiInputs[slot], newBot)
-        }
-
-        aiInputs[slot] = when {
-            dist > 150f -> BattleInput(moveX = dirTo, jumpPressed = roll < 0.22f, dashDir = if (roll > 0.85f && bot.dashCooldown <= 0f) dirTo.toInt() else 0)
-            target.action == FighterAction.PUNCH || target.action == FighterAction.KICK || target.action == FighterAction.SKILL ->
-                if (roll < blockOdds) BattleInput(blockHeld = true) else BattleInput(moveX = -dirTo * 0.5f)
-            else -> when {
-                roll < blockOdds * 0.8f -> BattleInput(blockHeld = true)
-                roll < blockOdds + 0.44f -> BattleInput(punchPressed = true)
-                roll < blockOdds + 0.78f -> BattleInput(kickPressed = true)
-                else -> BattleInput(moveX = -dirTo * 0.5f, jumpPressed = roll > 0.92f)
-            }
-        }
-        return AiResult(aiInputs[slot], newBot)
+        // Delegate smart offline AI to BotBrain (zero stat cheats!)
+        val input = botBrain.update(
+            slot = slot,
+            dt = dt,
+            bot = newBot,
+            target = target,
+            projectiles = snapshot.projectiles,
+            items = items,
+            diff = diff,
+            allyCmd = allyCmd,
+            playerSkillSpamCount = playerSkillSpamCount
+        )
+        aiInputs[slot] = input
+        return AiResult(input, newBot)
     }
 
     private fun updateFx(

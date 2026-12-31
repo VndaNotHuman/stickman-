@@ -74,7 +74,7 @@ object GameData {
             primaryColor = EzaPurple, glowColor = EzaPurpleBright, portraitRes = R.drawable.char_eza,
             element = "SHADOW",
             passiveName = "Langkah Petir",
-            passiveDesc = "Tiap skill kena musuh, kecepatan naik 10% selama 2 dtk (maks 2 tumpuk)."
+            passiveDesc = "Tiap serangan/skill kena musuh, kecepatan naik +6% selama 3.5 dtk (maks 3 tumpuk = +18%)."
         ),
         // === 2. RAKA (HP 5000) ===
         CharacterDef(
@@ -95,7 +95,7 @@ object GameData {
             primaryColor = RakaRed, glowColor = RakaFlame, portraitRes = R.drawable.char_raka, spiritRes = R.drawable.spirit_raka,
             element = "FIRE",
             passiveName = "Bara Api",
-            passiveDesc = "Musuh kena skillnya terbakar 5 dmg/dtk selama 3 dtk (tidak menumpuk)."
+            passiveDesc = "Tendangan/skill kena musuh membakar 8 dmg/dtk selama 3 dtk (CD 3.5 dtk)."
         ),
         // === 3. SINTA (HP 5000) ===
         CharacterDef(
@@ -105,7 +105,7 @@ object GameData {
             weaponName = "Tongkat Air",
             roleSummary = "HP 5000 • Blok 1/4 Damage • Tsunami Fenix",
             ultimateName = "GELOMBANG FENIX",
-            ultimateDesc = "Fenix air raksasa membentang sayap memanggil tsunami besar!",
+            ultimateDesc = "3 gelombang tsunami cepat & lebar (total ~1050 dmg) sedikit mengarah ke musuh + slow 3 dtk!",
             skills = listOf(
                 SkillDef(1, "Panah Air", 3.5f, "3 panah air (total terbatasi)"),
                 SkillDef(2, "Pusaran Air", 5.5f, "Pusaran menarik musuh ke tengah"),
@@ -116,7 +116,7 @@ object GameData {
             primaryColor = SintaBlue, glowColor = SintaCyan, portraitRes = R.drawable.char_sinta, spiritRes = R.drawable.spirit_sinta,
             element = "WATER",
             passiveName = "Arus Basah",
-            passiveDesc = "Musuh basah lambat 10% selama 2 dtk; Sinta lebih cepat 10% di dekat air."
+            passiveDesc = "Serangan/skill kena musuh memberi efek basah (slow 1.8 dtk, CD 4.5 dtk)."
         ),
         // === 4. BIMO (HP 5000) ===
         CharacterDef(
@@ -136,8 +136,8 @@ object GameData {
             blockDamageFactor = 0.35f, healPerSec = 0f, isPlayable = true,
             primaryColor = BimoGreen, glowColor = Color(0xFF7BFF9F), portraitRes = R.drawable.char_bimo, spiritRes = R.drawable.spirit_bimo,
             element = "NATURE",
-            passiveName = "Regenerasi Alam",
-            passiveDesc = "Tiap 8 dtk pulih 15 darah jika tidak kena pukul; tanamannya ikut pulih."
+            passiveName = "Kulit Rimbun",
+            passiveDesc = "Tiap 3 pukulan/tendangan mendarat, pulihkan +70 perisai kayu (maks 220) + 25 dmg daun."
         ),
         // === 5. DEWI (HP 5000) ===
         CharacterDef(
@@ -157,8 +157,8 @@ object GameData {
             blockDamageFactor = 0.5f, healPerSec = 0f, isPlayable = true,
             primaryColor = DewiYellow, glowColor = Color(0xFFFFF08A), portraitRes = R.drawable.char_dewi, spiritRes = R.drawable.spirit_dewi,
             element = "LIGHTNING",
-            passiveName = "Cahaya Lembut",
-            passiveDesc = "Tiap skill kena musuh, Dewi & teman setim terdekat pulih 10 darah (CD 5 dtk)."
+            passiveName = "Cahaya Kilat",
+            passiveDesc = "Tiap 3 serangan kena musuh, Dewi & teman terdekat pulih +60 HP & +10% cepat 2 dtk (CD 5 dtk)."
         ),
         // === 6. TANIA (HP 5000) ===
         CharacterDef(
@@ -179,7 +179,7 @@ object GameData {
             primaryColor = Color(0xFF42C94E), glowColor = Color(0xFFAA4BFF), portraitRes = R.drawable.char_eza,
             element = "POISON",
             passiveName = "Bisa Ular",
-            passiveDesc = "Musuh kena skillnya beracun 4 dmg/dtk selama 4 dtk & lambat 5%."
+            passiveDesc = "Tiap pukulan/tendangan kena musuh memberi racun 10 dmg/dtk selama 3 dtk (CD 4 dtk)."
         ),
         // === 7. GILANG (HP 5000) ===
         CharacterDef(
@@ -199,8 +199,8 @@ object GameData {
             blockDamageFactor = 0.5f, healPerSec = 0f, isPlayable = true,
             primaryColor = Color(0xFF10B981), glowColor = Color(0xFF7BFFDC), portraitRes = R.drawable.char_bimo,
             element = "WIND",
-            passiveName = "Perisai Batu",
-            passiveDesc = "Perisai batu 50 HP yang pulih otomatis setelah 10 dtk tidak kena pukul."
+            passiveName = "Deru Angin",
+            passiveDesc = "Tiap 4 serangan/skill, dapat Angin Penebas 3 dtk: cepat +18% & +45 dmg angin bonus (CD 3.5 dtk)."
         ),
         // === 8. NADIA (HP 5000) ===
         CharacterDef(
@@ -221,7 +221,7 @@ object GameData {
             primaryColor = Color(0xFF38BDF8), glowColor = Color(0xFFE0F7FF), portraitRes = R.drawable.char_sinta,
             element = "ICE",
             passiveName = "Embunan Beku",
-            passiveDesc = "Musuh kena skill 3x dalam 6 dtk membeku 0.8 dtk (lalu kebal beku 6 dtk)."
+            passiveDesc = "Tiap 3 serangan kena musuh dalam 4 dtk memberi slow 1.8 dtk (kebal singkat sesudahnya)."
         ),
         // === 9. FAJAR (HP 5000) ===
         CharacterDef(
@@ -242,7 +242,7 @@ object GameData {
             primaryColor = Color(0xFFF59E0B), glowColor = Color(0xFFFFF3A0), portraitRes = R.drawable.char_raka,
             element = "LIGHT",
             passiveName = "Sinar Pagi",
-            passiveDesc = "Damage naik 10% saat darah Fajar berada di atas 70%."
+            passiveDesc = "Damage serangan Fajar naik +10% selama HP berada di atas 50%."
         ),
         // === 10. KIAN (HP 5000) ===
         CharacterDef(
@@ -262,8 +262,8 @@ object GameData {
             blockDamageFactor = 0.32f, healPerSec = 0f, isPlayable = true,
             primaryColor = Color(0xFFEA580C), glowColor = Color(0xFFFFB26B), portraitRes = R.drawable.char_bimo,
             element = "EARTH",
-            passiveName = "Serangan Bayangan",
-            passiveDesc = "Pukulan dari belakang +15% dmg; diam 3 dtk jadi agak tembus pandang."
+            passiveName = "Tinju Momentum",
+            passiveDesc = "Tiap hit beruntun beri Momentum (maks 5 tumpuk): +4% dmg & -4% dmg masuk per tumpuk (reset 3.5 dtk)."
         ),
         // === ORIGINAL HEROES ===
         // 11. LUNA GRAVITASI
@@ -285,7 +285,7 @@ object GameData {
             primaryColor = Color(0xFF7C3AED), glowColor = Color(0xFFD8B4FE), portraitRes = R.drawable.char_sinta,
             element = "SHADOW",
             passiveName = "Gravitasi Ringan",
-            passiveDesc = "Lompat lebih tinggi & jatuh pelan; musuh kena skill lambat 10% 2 dtk."
+            passiveDesc = "Lompat lebih tinggi; tendangan/skill memberi slow 1.2 dtk (CD 5 dtk)."
         ),
         // 15. TIKO WAKTU
         CharacterDef(
@@ -306,7 +306,7 @@ object GameData {
             primaryColor = Color(0xFFD97706), glowColor = Color(0xFFFDE047), portraitRes = R.drawable.char_bimo,
             element = "LIGHT",
             passiveName = "Jam Berdetak",
-            passiveDesc = "Tiap 10 dtk semua cooldown skill Tiko berkurang 1 dtk."
+            passiveDesc = "Tiap 6 dtk bertarung, semua cooldown skill Tiko berkurang 1.2 dtk otomatis."
         ),
         // 16. MELODI SUARA
         CharacterDef(
@@ -327,7 +327,7 @@ object GameData {
             primaryColor = Color(0xFFF472B6), glowColor = Color(0xFFFFB4E6), portraitRes = R.drawable.char_dewi,
             element = "LIGHT",
             passiveName = "Irama",
-            passiveDesc = "Pukulan ke-4 memicu gelombang suara +20 dmg & mendorong."
+            passiveDesc = "Tiap 3 hit mendarat, dapat buff ritme +12% damage & +12% kecepatan selama 3.5 dtk."
         ),
         // 17. KIRA CERMIN
         CharacterDef(
@@ -348,7 +348,7 @@ object GameData {
             primaryColor = Color(0xFF94A3B8), glowColor = Color(0xFFE2E8F0), portraitRes = R.drawable.char_sinta,
             element = "ICE",
             passiveName = "Pecahan Kaca",
-            passiveDesc = "Saat bayangannya mati, pecahan melukai musuh terdekat 30 dmg."
+            passiveDesc = "Saat bayangan cermin habis/hancur, pecahan melukai musuh terdekat 70 dmg."
         ),
         // 18. INKA TINTA
         CharacterDef(
@@ -369,7 +369,7 @@ object GameData {
             primaryColor = Color(0xFF1E293B), glowColor = Color(0xFF38BDF8), portraitRes = R.drawable.char_eza,
             element = "SHADOW",
             passiveName = "Tinta Basah",
-            passiveDesc = "Musuh kena skill bertinta 4 dtk; serigala +10% dmg ke musuh bertinta."
+            passiveDesc = "Serangan menandai tinta 4 dtk; Skill 1 beri +15% dmg ke musuh bertinta."
         ),
         // 19. BESI MAGNET
         CharacterDef(
@@ -390,7 +390,7 @@ object GameData {
             primaryColor = Color(0xFF475569), glowColor = Color(0xFF60A5FA), portraitRes = R.drawable.char_raka,
             element = "EARTH",
             passiveName = "Badan Besi",
-            passiveDesc = "Damage proyektil ke Besi -15%; damage jarak dekat ke Besi +10%."
+            passiveDesc = "Damage proyektil ke Besi -20%; damage jarak dekat ke Besi +8%."
         ),
         // 20. PASIR GURUN
         CharacterDef(
@@ -411,7 +411,7 @@ object GameData {
             primaryColor = Color(0xFFD4A373), glowColor = Color(0xFFFDE68A), portraitRes = R.drawable.char_bimo,
             element = "EARTH",
             passiveName = "Kulit Pasir",
-            passiveDesc = "Musuh yang memukul Pasir jarak dekat lambat 15% selama 1.5 dtk."
+            passiveDesc = "Tendangan membutakan 1.2 dtk; musuh yang memukul Pasir jarak dekat lambat 1.2 dtk (CD 6.5 dtk)."
         ),
         // 21. DALANG PENGAWAL WAYANG
         CharacterDef(
@@ -432,7 +432,7 @@ object GameData {
             primaryColor = Color(0xFF6B21A8), glowColor = Color(0xFFE879F9), portraitRes = R.drawable.char_eza,
             element = "SHADOW",
             passiveName = "Dua Wayang",
-            passiveDesc = "2 wayang melayang otomatis menyerang musuh (15 dmg), fokus target bertanda."
+            passiveDesc = "2 wayang aktif terus; serangan Dalang memberi tanda benang & slow 1.2 dtk (CD 6 dtk)."
         ),
         // 22. CACA GACHA SUMMONER
         CharacterDef(
@@ -453,7 +453,7 @@ object GameData {
             primaryColor = Color(0xFFFACC15), glowColor = Color(0xFFFF5CA8), portraitRes = R.drawable.char_dewi,
             element = "LIGHT",
             passiveName = "Hoki",
-            passiveDesc = "Saat panggilannya mati, cooldown Skill 1 berkurang 3 dtk."
+            passiveDesc = "Saat panggilannya habis/mati, cooldown Skill 2 & 3 berkurang 2.5 dtk."
         ),
 
         // === MORVA, JUSIN, SERA, DAMAR ===
@@ -475,7 +475,7 @@ object GameData {
             primaryColor = Color(0xFF1F2937), glowColor = Color(0xFFEF4444), portraitRes = R.drawable.char_sinta,
             element = "SHADOW",
             passiveName = "Bangkit Dari Kubur",
-            passiveDesc = "Mati 1x bangkit 100% HP (1.5 dtk), ledak 100 dmg & lambat 40%; lalu dmg +30%, kena +25%."
+            passiveDesc = "Mati 1x bangkit 60% HP (1.5 dtk), ledak 75 dmg & lambat 1.5 dtk; lalu dmg +20%, kena +25%."
         ),
         CharacterDef(
             id = CharacterId.JUSIN,
@@ -495,7 +495,7 @@ object GameData {
             primaryColor = Color(0xFFCBD5E1), glowColor = Color(0xFF38BDF8), portraitRes = R.drawable.char_sinta,
             element = "LIGHT",
             passiveName = "Pemulihan Karma",
-            passiveDesc = "Kena dmg >80 pulih 50% dari dmg itu (CD 4 dtk)."
+            passiveDesc = "Kena dmg >80 pulih 30% dari dmg itu (CD 5.5 dtk)."
         ),
         CharacterDef(
             id = CharacterId.SERA,
@@ -515,7 +515,7 @@ object GameData {
             primaryColor = Color(0xFFFDE047), glowColor = Color(0xFFFFFFFF), portraitRes = R.drawable.char_dewi,
             element = "LIGHT",
             passiveName = "Anti Vonis",
-            passiveDesc = "Dmg % maks 100, kebal eksekusi; kena >150 dmg dapat perisai 120 HP (CD 5 dtk)."
+            passiveDesc = "Dmg % maks 150, kebal eksekusi; kena >150 dmg dapat perisai 100 HP (CD 6 dtk)."
         ),
         CharacterDef(
             id = CharacterId.DAMAR,
@@ -535,7 +535,7 @@ object GameData {
             primaryColor = Color(0xFFDC2626), glowColor = Color(0xFFF8FAFC), portraitRes = R.drawable.char_raka,
             element = "FIRE",
             passiveName = "Dua Suara",
-            passiveDesc = "Kodam pasif bantu: bakar 10/dtk (Jahat) atau sembuh 15 HP/dtk (Baik)."
+            passiveDesc = "Mode Jahat: sedot darah 15% & bakar 8/dtk; Mode Baik: pulih 18 HP/dtk."
         ),
 
         // === SECRET PLAYABLE: BAYANGAN EZA (HP 5000) ===
@@ -557,7 +557,7 @@ object GameData {
             primaryColor = Color(0xFF1E1B4B), glowColor = Color(0xFFC084FC), portraitRes = R.drawable.char_eza,
             element = "SHADOW",
             passiveName = "Langkah Petir",
-            passiveDesc = "Tiap skill kena musuh, kecepatan naik 10% selama 2 dtk (maks 2 tumpuk)."
+            passiveDesc = "Tiap serangan/skill kena musuh, kecepatan naik +6% selama 3.5 dtk (maks 3 tumpuk = +18%)."
         ),
 
         // === MONSTERS & SECRET PLAYABLE BOSS (HP 1200 when played, 3000 as Boss!) ===
@@ -605,7 +605,7 @@ object GameData {
             primaryColor = BossCrimson, glowColor = EzaMagentaRift, portraitRes = R.drawable.char_eza,
             element = "FIRE",
             passiveName = "Aura Penguasa",
-            passiveDesc = "Musuh terkena skillnya terbakar ringan 5 dmg/dtk 2 dtk."
+            passiveDesc = "Musuh terkena skillnya terbakar ringan 6 dmg/dtk selama 2.5 dtk."
         )
     )
 

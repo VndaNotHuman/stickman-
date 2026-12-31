@@ -86,6 +86,8 @@ object HeroKitExtensions {
             bimoNoHitTimer = f.bimoNoHitTimer + dt,
             passiveCooldownTimer = max(0f, f.passiveCooldownTimer - dt),
             gilangNoHitTimer = f.gilangNoHitTimer + dt,
+            gilangWindBuffTimer = max(0f, f.gilangWindBuffTimer - dt),
+            kianMomentumTimer = max(0f, f.kianMomentumTimer - dt),
             nadiaStackTimer = max(0f, f.nadiaStackTimer - dt),
             kuramaModeTimer = max(0f, f.kuramaModeTimer - dt),
             sharinganMarkTimer = max(0f, f.sharinganMarkTimer - dt),
@@ -105,28 +107,27 @@ object HeroKitExtensions {
         )
 
         if (nf.ezaSpeedTimer <= 0f && nf.ezaSpeedStacks > 0) nf = nf.copy(ezaSpeedStacks = 0)
+        if (nf.kianMomentumTimer <= 0f && nf.kianMomentumStacks > 0) nf = nf.copy(kianMomentumStacks = 0)
         if (nf.nadiaStackTimer <= 0f && nf.nadiaHitStack > 0) nf = nf.copy(nadiaHitStack = 0)
         if (nf.mindControlledTimer <= 0f && nf.mindControlledBySlot != -1) nf = nf.copy(mindControlledBySlot = -1)
         if (nf.dalangControllingTimer <= 0f && nf.dalangControlTargetSlot != -1) {
             nf = nf.copy(dalangControlTargetSlot = -1, dalangControlDmgTaken = 0f)
         }
 
-        // Bimo passive: no hit 6s -> restore small shield (max 60 HP)
-        if (nf.characterId == CharacterId.BIMO && nf.bimoNoHitTimer >= 6.0f && nf.bimoShieldHp < 60f) {
-            nf = nf.copy(bimoShieldHp = 60f, bimoShieldMaxHp = max(nf.bimoShieldMaxHp, 60f), bimoShieldTimer = max(nf.bimoShieldTimer, 5f), bimoNoHitTimer = 0f)
-            texts.add(FloatingText(nextId(), "AKAR PERISAI!", nf.x, nf.y + 132f, Color(0xFF4ADE80), 0.9f))
-        }
-
-        // Gilang passive: wind barrier restores after 5s no hit
-        if (nf.characterId == CharacterId.GILANG && nf.gilangNoHitTimer >= 5.0f && nf.gilangStoneShield < 50f) {
-            nf = nf.copy(gilangStoneShield = 50f, gilangNoHitTimer = 0f)
-        }
-
-        // Kian passive: idle 2.5s -> camo stealth
-        val isIdle = nf.action == FighterAction.IDLE && abs(nf.vx) < 10f
-        if (nf.characterId == CharacterId.KIAN) {
-            val idle = if (isIdle) nf.kianIdleTimer + dt else 0f
-            nf = nf.copy(kianIdleTimer = idle, kianInvisible = idle >= 2.5f)
+        // Tiko passive: every 6s in battle, reduce all skill cooldowns by 1.2s
+        if (nf.characterId == CharacterId.TIKO) {
+            val tp = nf.tikoPassiveTimer + dt
+            if (tp >= 6.0f) {
+                nf = nf.copy(
+                    tikoPassiveTimer = 0f,
+                    skill1Cooldown = max(0f, nf.skill1Cooldown - 1.2f),
+                    skill2Cooldown = max(0f, nf.skill2Cooldown - 1.2f),
+                    skill3Cooldown = max(0f, nf.skill3Cooldown - 1.2f)
+                )
+                texts.add(FloatingText(nextId(), "JAM -1.2s CD!", nf.x, nf.y + 132f, GoldCoin, 0.9f))
+            } else {
+                nf = nf.copy(tikoPassiveTimer = tp)
+            }
         }
 
         // Track HP history (last 5 seconds) for Tiko's Time Rewind Ult
@@ -156,34 +157,117 @@ object HeroKitExtensions {
         var a = attacker
         var d = defender
 
-        // Eza passive: speed stack on hit (max 3 stacks = +15% speed)
-        if ((a.characterId == CharacterId.EZA || a.characterId == CharacterId.BAYANGAN_EZA) && a.ezaSpeedStacks < 3) {
-            a = a.copy(ezaSpeedStacks = a.ezaSpeedStacks + 1, ezaSpeedTimer = 4.0f)
+        // Eza / Bayangan Eza passive: speed stack on hit (max 3 stacks = +18% speed, 3.5s)
+        if (a.characterId == CharacterId.EZA || a.characterId == CharacterId.BAYANGAN_EZA) {
+            a = a.copy(ezaSpeedStacks = min(3, a.ezaSpeedStacks + 1), ezaSpeedTimer = 3.5f)
         }
 
-        // Sinta passive: wet slow on hit
+        // Raka passive: Bara Api — kick applies 8 dmg/s burn for 3s (CD 3.5s)
+        if (a.characterId == CharacterId.RAKA && isKick && a.passiveCooldownTimer <= 0f) {
+            d = d.copy(burnTimer = max(d.burnTimer, 3.0f))
+            a = a.copy(passiveCooldownTimer = 3.5f)
+            texts.add(FloatingText(nextId(), "BARA API!", d.x, d.y + 134f, RakaFlame, 0.88f))
+        }
+
+        // Sinta passive: Arus Basah — slow 1.8s on hit (CD 4.5s)
         if (a.characterId == CharacterId.SINTA && a.passiveCooldownTimer <= 0f) {
-            d = applySlowSafe(d, 1.5f)
-            a = a.copy(passiveCooldownTimer = 5.0f)
+            d = applySlowSafe(d, 1.8f)
+            a = a.copy(passiveCooldownTimer = 4.5f)
         }
 
-        // Nadia passive: 3 hits apply brief slow
+        // Bimo NEW passive: Kulit Rimbun — every 3 hits landed grants +70 wood shield (cap 220) + 25 leaf dmg
+        if (a.characterId == CharacterId.BIMO) {
+            val hits = a.bimoHitCount + 1
+            if (hits >= 3) {
+                val nextShield = (a.bimoShieldHp + 70f).coerceAtMost(220f)
+                a = a.copy(
+                    bimoHitCount = 0,
+                    bimoShieldHp = nextShield,
+                    bimoShieldMaxHp = max(a.bimoShieldMaxHp, 220f),
+                    bimoShieldTimer = max(a.bimoShieldTimer, 6.0f)
+                )
+                d = d.copy(hp = (d.hp - 25f).coerceAtLeast(1f))
+                texts.add(FloatingText(nextId(), "KULIT RIMBUN +70!", a.x, a.y + 136f, Color(0xFF4ADE80), 0.95f))
+                texts.add(FloatingText(nextId(), "DAUN -25", d.x, d.y + 124f, Color(0xFF7BFF9F), 0.88f))
+            } else {
+                a = a.copy(bimoHitCount = hits)
+            }
+        }
+
+        // Dewi passive: Cahaya Kilat — every 3 hits heals +60 HP & +10% speed 2s (CD 5s)
+        if (a.characterId == CharacterId.DEWI && a.passiveCooldownTimer <= 0f) {
+            val hits = a.dewiHitCount + 1
+            if (hits >= 3) {
+                a = a.copy(
+                    dewiHitCount = 0,
+                    hp = (a.hp + 60f).coerceAtMost(a.maxHp),
+                    speedBoostTimer = max(a.speedBoostTimer, 2.0f),
+                    passiveCooldownTimer = 5.0f
+                )
+                texts.add(FloatingText(nextId(), "CAHAYA KILAT +60!", a.x, a.y + 136f, GoldCoin, 0.95f))
+            } else {
+                a = a.copy(dewiHitCount = hits)
+            }
+        }
+
+        // Tania passive: Bisa Ular — melee hit applies light poison 3s (CD 4s)
+        if (a.characterId == CharacterId.TANIA && a.passiveCooldownTimer <= 0f) {
+            d = d.copy(poisonTimer = max(d.poisonTimer, 3.0f))
+            a = a.copy(passiveCooldownTimer = 4.0f)
+            texts.add(FloatingText(nextId(), "BISA ULAR!", d.x, d.y + 134f, Color(0xFF4ADE80), 0.88f))
+        }
+
+        // Gilang NEW passive: Deru Angin — every 4 attacks/skills triggers Wind Slash buff (3s, +18% spd, +45 bonus dmg)
+        if (a.characterId == CharacterId.GILANG) {
+            if (a.gilangWindBuffTimer > 0f && a.passiveCooldownTimer <= 0f) {
+                // Consume bonus wind slash on next hit!
+                d = d.copy(hp = (d.hp - 45f).coerceAtLeast(1f))
+                a = a.copy(gilangWindBuffTimer = 0f, passiveCooldownTimer = 3.5f)
+                texts.add(FloatingText(nextId(), "ANGIN -45!", d.x, d.y + 134f, Color(0xFF7BFFDC), 0.95f))
+            } else {
+                val cnt = a.gilangActionCount + 1
+                if (cnt >= 4) {
+                    a = a.copy(gilangActionCount = 0, gilangWindBuffTimer = 3.0f, speedBoostTimer = max(a.speedBoostTimer, 3.0f))
+                    texts.add(FloatingText(nextId(), "DERU ANGIN!", a.x, a.y + 136f, Color(0xFF2DD4BF), 0.98f))
+                } else {
+                    a = a.copy(gilangActionCount = cnt)
+                }
+            }
+        }
+
+        // Nadia passive: Embunan Beku — 3 hits in 4s apply slow 1.8s
         if (a.characterId == CharacterId.NADIA) {
             val st = a.nadiaHitStack + 1
             if (st >= 3) {
-                d = applySlowSafe(d, 1.5f)
+                d = applySlowSafe(d, 1.8f)
                 a = a.copy(nadiaHitStack = 0, nadiaStackTimer = 0f)
+                texts.add(FloatingText(nextId(), "EMBUN BEKU!", d.x, d.y + 134f, SintaCyan, 0.9f))
             } else {
                 a = a.copy(nadiaHitStack = st, nadiaStackTimer = 4.0f)
             }
         }
 
-        // Melodi passive: every 3 hits = +15% dmg/speed buff 3s
+        // Kian NEW passive: Tinju Momentum — every combo hit stacks up to 5 (+4% dmg & -4% dmg taken per stack, reset 3.5s)
+        if (a.characterId == CharacterId.KIAN) {
+            val nextStacks = min(5, a.kianMomentumStacks + 1)
+            a = a.copy(kianMomentumStacks = nextStacks, kianMomentumTimer = 3.5f)
+            if (nextStacks == 5) {
+                texts.add(FloatingText(nextId(), "MOMENTUM MAX!", a.x, a.y + 136f, GoldCoin, 0.96f))
+            }
+        }
+
+        // Luna passive: Gravitasi Ringan — kick applies brief slow 1.2s (CD 5s)
+        if (a.characterId == CharacterId.LUNA && isKick && a.passiveCooldownTimer <= 0f) {
+            d = applySlowSafe(d, 1.2f)
+            a = a.copy(passiveCooldownTimer = 5.0f)
+        }
+
+        // Melodi passive: every 3 hits = +12% dmg/speed buff 3.5s
         if (a.characterId == CharacterId.MELODI) {
             val hits = a.melodyHits + 1
             if (hits >= 3) {
                 a = a.copy(melodyHits = 0, melodyBuffTimer = 3.5f)
-                texts.add(FloatingText(nextId(), "RITME +15%!", a.x, a.y + 132f, Color(0xFFF472B6), 0.95f))
+                texts.add(FloatingText(nextId(), "RITME +12%!", a.x, a.y + 132f, Color(0xFFF472B6), 0.95f))
             } else {
                 a = a.copy(melodyHits = hits)
             }
@@ -194,17 +278,22 @@ object HeroKitExtensions {
             d = d.copy(inkMarkTimer = 4.0f)
         }
 
-        // Pasir passive: kick has chance to blind briefly
+        // Pasir passive: kick blinds briefly (CD 6.5s)
         if (a.characterId == CharacterId.PASIR && isKick && a.passiveCooldownTimer <= 0f) {
-            d = applyBlindSafe(d, 1.5f)
-            a = a.copy(passiveCooldownTimer = 7.0f)
+            d = applyBlindSafe(d, 1.2f)
+            a = a.copy(passiveCooldownTimer = 6.5f)
             texts.add(FloatingText(nextId(), "SILAU PASIR!", d.x, d.y + 136f, Color(0xFFEAB308), 0.9f))
         }
+        // Pasir defensive passive: attacker hitting Pasir in melee gets brief slow (CD 6.5s)
+        if (d.characterId == CharacterId.PASIR && d.passiveCooldownTimer <= 0f) {
+            a = applySlowSafe(a, 1.2f)
+            d = d.copy(passiveCooldownTimer = 6.5f)
+        }
 
-        // Dalang passive: thread mark slows slightly
+        // Dalang passive: thread mark slows slightly (CD 6s)
         if (a.characterId == CharacterId.DALANG && a.passiveCooldownTimer <= 0f) {
             d = applySlowSafe(d.copy(threadMarkTimer = 4.0f), 1.2f)
-            a = a.copy(passiveCooldownTimer = 6.5f)
+            a = a.copy(passiveCooldownTimer = 6.0f)
         }
 
         // Besi passive: magnet pull slightly on kick
@@ -212,7 +301,7 @@ object HeroKitExtensions {
             d = d.copy(magnetAttachTimer = 3.0f)
         }
 
-        // Reset target no-hit timers on receiving hit
+        // Reset legacy no-hit timers on receiving hit
         d = d.copy(bimoNoHitTimer = 0f, gilangNoHitTimer = 0f)
 
         return a to d

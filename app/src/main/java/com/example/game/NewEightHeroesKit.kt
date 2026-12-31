@@ -193,7 +193,7 @@ object NewEightHeroesKit {
         // Compute outgoing modifiers (scale non-percent, non-reflected damage by 0.45x for 5000 HP)
         var dmg = if (!isPercentDamage && !isReflected) rawDamage * 0.45f else rawDamage
         if (attacker != null && !isDot && !isReflected) {
-            if (attacker.morvaRevived && attacker.characterId == CharacterId.MORVA) dmg *= 1.30f
+            if (attacker.morvaRevived && attacker.characterId == CharacterId.MORVA) dmg *= 1.20f
             if (attacker.kamuiNextDmgBoost) {
                 dmg *= 1.30f
                 fighters[attackerSlot] = attacker.copy(kamuiNextDmgBoost = false)
@@ -217,9 +217,9 @@ object NewEightHeroesKit {
         // Sera Passive: % dmg capped at 100, immune to execute
         var effectiveExecute = isExecute
         if (target.characterId == CharacterId.SERA) {
-            if (isPercentDamage && dmg > 100f) {
-                dmg = 100f
-                texts.add(FloatingText(nextId(), "ANTI VONIS! (MAKS 100)", target.x, 166f, GoldCoin, 0.9f, 0.9f, 0.9f))
+            if (isPercentDamage && dmg > 150f) {
+                dmg = 150f
+                texts.add(FloatingText(nextId(), "ANTI VONIS! (MAKS 150)", target.x, 166f, GoldCoin, 0.9f, 0.9f, 0.9f))
             }
             if (effectiveExecute) {
                 effectiveExecute = false
@@ -303,33 +303,33 @@ object NewEightHeroesKit {
         } else {
             target = target.copy(hp = newHp, hitFlashTimer = 0.14f)
 
-            // Jusin Passive: >80 dmg heals 50% (CD 4s), not during Ulti
+            // Jusin Passive: >80 dmg heals 30% (CD 5.5s), not during Ulti
             if (target.characterId == CharacterId.JUSIN && target.karmaUltTimer <= 0f &&
                 target.karmaPassiveCd <= 0f && remaining > 80f
             ) {
-                val healAmt = remaining * 0.5f
-                target = healSafe(target, healAmt).copy(karmaPassiveCd = 4.0f)
+                val healAmt = remaining * 0.30f
+                target = healSafe(target, healAmt).copy(karmaPassiveCd = 5.5f)
                 texts.add(FloatingText(nextId(), "KARMA +${healAmt.toInt()}", target.x, 152f, Color(0xFF38BDF8), 0.95f, 0.85f, 0.85f))
             }
 
-            // Sera Passive: >150 dmg grants 120 HP shield (CD 5s)
+            // Sera Passive: >150 dmg grants 100 HP shield (CD 6s)
             if (target.characterId == CharacterId.SERA && target.seraShieldCd <= 0f && remaining > 150f) {
-                target = addGenericShield(target, 120f, 5.0f).copy(seraShieldCd = 5.0f)
-                texts.add(FloatingText(nextId(), "PERISAI +120!", target.x, 154f, GoldCoin, 0.95f, 0.85f, 0.85f))
+                target = addGenericShield(target, 100f, 5.0f).copy(seraShieldCd = 6.0f)
+                texts.add(FloatingText(nextId(), "PERISAI +100!", target.x, 154f, GoldCoin, 0.95f, 0.85f, 0.85f))
             }
         }
 
-        // Damar Evil active / Ulti 30% lifesteal + passive burn when Evil inactive
+        // Damar Evil active / Ulti 15% lifesteal + passive burn when Evil inactive
         if (!isReflected && !isDot && attacker != null && attackerSlot != targetSlot && attacker.characterId == CharacterId.DAMAR) {
             var updAtt = fighters[attackerSlot] ?: attacker
             if (updAtt.kodamMode == 0 || updAtt.damarUltTimer > 0f) {
-                val steal = remaining * 0.30f
+                val steal = remaining * 0.15f
                 if (steal >= 1f) updAtt = healSafe(updAtt, steal)
                 if (updAtt.damarUltTimer > 0f) {
                     target = if (target.sageModeTimer <= 0f) target.copy(burnTimer = max(target.burnTimer, 2.0f)) else target
                 }
             } else {
-                // Good active -> Evil inactive applies small burn 10/s for 2s
+                // Good active -> Evil inactive applies small burn 8/s for 2s
                 target = if (target.sageModeTimer <= 0f) target.copy(burnTimer = max(target.burnTimer, 2.0f)) else target
             }
             fighters[attackerSlot] = updAtt
@@ -398,11 +398,11 @@ object NewEightHeroesKit {
             f = f.copy(kodamMode = f.kodamSavedModeBeforeUlt, damarUltStrikeAcc = 0f)
         }
 
-        // Morva revive completion -> HP 100%, graveyard explosion 100 dmg + 40% slow 2s
+        // Morva revive completion -> HP 60%, graveyard explosion 75 dmg + slow 1.5s
         if (prevRevive > 0f && f.morvaRevivingTimer <= 0f && f.characterId == CharacterId.MORVA) {
-            f = f.copy(hp = f.maxHp)
+            f = f.copy(hp = f.maxHp * 0.60f)
             fighters[slot] = f
-            texts.add(FloatingText(nextId(), "MORVA BANGKIT! (100% HP)", f.x, 180f, Color(0xFFEF4444), 1.3f, 1.4f, 1.4f))
+            texts.add(FloatingText(nextId(), "MORVA BANGKIT! (60% HP)", f.x, 180f, Color(0xFFEF4444), 1.3f, 1.4f, 1.4f))
             repeat(26) {
                 val a = Random.nextFloat() * 6.28f
                 particles.add(Particle(f.x, 22f, cos(a) * 180f, abs(sin(a)) * 220f, Color(0xFF7F1D1D), 7f, 0.7f, 0.7f, isDebris = true))
@@ -410,10 +410,10 @@ object NewEightHeroesKit {
             for (ei in fighters.indices) {
                 val e = fighters[ei] ?: continue
                 if (e.team != f.team && !e.isDead && abs(e.x - f.x) < 230f) {
-                    applySmartDamage(slot, ei, fighters, 100f, texts = texts, particles = particles, nextId = nextId)
+                    applySmartDamage(slot, ei, fighters, 75f, texts = texts, particles = particles, nextId = nextId)
                     val updE = fighters[ei]
                     if (updE != null && !updE.isDead && updE.sageModeTimer <= 0f) {
-                        fighters[ei] = HeroKitExtensions.applySlowSafe(updE, 2.0f)
+                        fighters[ei] = HeroKitExtensions.applySlowSafe(updE, 1.5f)
                     }
                 }
             }
@@ -433,9 +433,9 @@ object NewEightHeroesKit {
         when (f.characterId) {
             CharacterId.DAMAR -> {
                 val hRate = when {
-                    f.damarUltTimer > 0f -> 40f
-                    f.kodamMode == 1 -> 30f
-                    else -> 15f // inactive Good kodam helps!
+                    f.damarUltTimer > 0f -> 28f
+                    f.kodamMode == 1 -> 18f
+                    else -> 10f // inactive Good kodam helps!
                 }
                 healAcc += hRate * dt
             }

@@ -24,6 +24,7 @@ import com.example.game.GachaResult
 import com.example.game.GameData
 import com.example.game.GameMode
 import com.example.game.GameStorage
+import com.example.game.HeroGuideData
 import com.example.game.MatchResult
 import com.example.game.MissionType
 import com.example.game.PlayerProfile
@@ -38,6 +39,7 @@ import com.example.ui.screens.AiVsAiSetupScreen
 import com.example.ui.screens.ArenaSelectScreen
 import com.example.ui.screens.BattleScreen
 import com.example.ui.screens.CharacterSelectScreen
+import com.example.ui.screens.CustomUiEditorScreen
 import com.example.ui.screens.DailyMissionsScreen
 import com.example.ui.screens.DuoSetupScreen
 import com.example.ui.screens.GachaScreen
@@ -113,6 +115,7 @@ class MainActivity : ComponentActivity() {
                 var activeArena by remember { mutableStateOf(profile.selectedArena) }
 
                 var showSettings by remember { mutableStateOf(false) }
+                var showCustomUiEditor by remember { mutableStateOf(false) }
                 var showRedeem by remember { mutableStateOf(false) }
                 var lastGachaResult by remember { mutableStateOf<GachaResult?>(null) }
                 var tournamentState by remember { mutableStateOf(GameData.buildNewTournament(profile.selectedCharacter)) }
@@ -146,6 +149,31 @@ class MainActivity : ComponentActivity() {
                     storage.saveProfile(newProfile)
                 }
 
+                fun toggleFavorite(charId: CharacterId) {
+                    sfx.playUiClick()
+                    val nextFavs = if (profile.favoriteChars.contains(charId)) {
+                        profile.favoriteChars - charId
+                    } else {
+                        profile.favoriteChars + charId
+                    }
+                    updateProfile(profile.copy(favoriteChars = nextFavs))
+                }
+
+                fun tryHeroInTraining(charId: CharacterId) {
+                    sfx.playUiClick()
+                    currentMode = GameMode.TRAINING
+                    p1CharOverride = charId
+                    p1MonsterId = null
+                    p2Char = if (charId == CharacterId.RAKA) CharacterId.SINTA else CharacterId.RAKA
+                    p2MonsterId = null
+                    p3Char = null
+                    p4Char = null
+                    activeTrainingBehavior = TrainingBehavior.DIAM
+                    activeDiff = BotDifficulty.MEDIUM
+                    activeArena = profile.selectedArena
+                    screen = ScreenRoute.BATTLE
+                }
+
                 fun startStoryStage(stageNum: Int) {
                     val stage = GameData.storyStages.firstOrNull { it.stageNumber == stageNum } ?: return
                     currentMode = GameMode.STORY
@@ -177,7 +205,7 @@ class MainActivity : ComponentActivity() {
                     p3Char = null
                     p4Char = null
                     activeDiff = when (t.round) {
-                        0 -> BotDifficulty.MEDIUM
+                        0 -> BotDifficulty.EASY
                         1 -> BotDifficulty.HARD
                         else -> BotDifficulty.MAX
                     }
@@ -621,6 +649,8 @@ class MainActivity : ComponentActivity() {
                                 sfx.playGachaWin()
                                 true
                             },
+                            onToggleFavorite = ::toggleFavorite,
+                            onTryHeroInTraining = ::tryHeroInTraining,
                             onBack = {
                                 sfx.playUiClick()
                                 screen = ScreenRoute.MAIN_MENU
@@ -671,6 +701,15 @@ class MainActivity : ComponentActivity() {
                             onRestartTournament = {
                                 sfx.playUiClick()
                                 tournamentState = GameData.buildNewTournament(profile.selectedCharacter)
+                            },
+                            onRandomHero = {
+                                sfx.playUiClick()
+                                val unlocked = GameData.playableCharacters
+                                    .filter { !it.isSecret || profile.unlockedSecretChars.contains(it.id) }
+                                    .map { it.id }
+                                val pick = HeroGuideData.pickRandomHero(unlocked, profile.selectedCharacter)
+                                updateProfile(profile.copy(selectedCharacter = pick))
+                                tournamentState = GameData.buildNewTournament(pick)
                             },
                             onBack = {
                                 sfx.playUiClick()
@@ -889,6 +928,8 @@ class MainActivity : ComponentActivity() {
                                 activeDiff = diff
                                 updateProfile(profile.copy(difficulty = diff))
                             },
+                            onToggleFavorite = ::toggleFavorite,
+                            onTryHeroInTraining = ::tryHeroInTraining,
                             onNextToArena = {
                                 sfx.playUiClick()
                                 screen = if (currentMode == GameMode.STORY) ScreenRoute.STORY_SELECT else ScreenRoute.ARENA_SELECT
@@ -956,14 +997,14 @@ class MainActivity : ComponentActivity() {
                             else GameData.getDefaultSkin(p2Char).id
                         }
                         val p2Upg = when {
-                            isPlayableAi -> StatUpgrade.MAX
+                            isPlayableAi -> StatUpgrade()
                             currentMode == GameMode.TWO_PLAYER -> profile.upgrades[p2Char] ?: StatUpgrade()
                             else -> StatUpgrade()
                         }
                         val p3Skin = p3Char?.let { profile.selectedSkins[it] ?: GameData.getDefaultSkin(it).id } ?: ""
                         val p3Upg = p3Char?.let { profile.upgrades[it] ?: StatUpgrade() } ?: StatUpgrade()
                         val p4Skin = p4Char?.let { GameData.randomSkinFor(it).id } ?: ""
-                        val p4Upg = if (p4Char != null && !p4Char!!.isMonster) StatUpgrade.MAX else StatUpgrade()
+                        val p4Upg = StatUpgrade()
 
                         val storyStageObj = if (currentMode == GameMode.STORY) {
                             GameData.storyStages.firstOrNull { it.stageNumber == activeStoryStage }
@@ -1019,7 +1060,8 @@ class MainActivity : ComponentActivity() {
                                     else -> ScreenRoute.MAIN_MENU
                                 }
                             },
-                            screenShakeEnabled = profile.screenShakeEnabled
+                            screenShakeEnabled = profile.screenShakeEnabled,
+                            customUi = profile.customUi
                         )
                     }
 
@@ -1203,6 +1245,11 @@ class MainActivity : ComponentActivity() {
                             )
                             sfx.playUiClick()
                         },
+                        onOpenCustomUi = {
+                            sfx.playUiClick()
+                            showSettings = false
+                            showCustomUiEditor = true
+                        },
                         onResetProgress = {
                             lastGachaResult = null
                             replays = emptyList()
@@ -1211,6 +1258,23 @@ class MainActivity : ComponentActivity() {
                             profile = storage.resetProgress()
                         },
                         onDismiss = { showSettings = false }
+                    )
+                }
+
+                if (showCustomUiEditor) {
+                    CustomUiEditorScreen(
+                        initialConfig = profile.customUi,
+                        previewHeroId = profile.selectedCharacter,
+                        arenaId = profile.selectedArena,
+                        onSave = { saved ->
+                            sfx.playGachaWin()
+                            updateProfile(profile.copy(customUi = saved))
+                            showCustomUiEditor = false
+                        },
+                        onCancel = {
+                            sfx.playUiClick()
+                            showCustomUiEditor = false
+                        }
                     )
                 }
             }
