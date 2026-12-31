@@ -2679,6 +2679,11 @@ class BattleEngine(
         val kbVy = if (!blocked && (isHeavy || isUltimate) && !noKnock) (if (isUltimate) 280f else 220f) else defender.vy
         val hitstun = if (defender.armorTimer > 0f) 0f else if (blocked) 0.10f else 0.20f
 
+        // Jeda sangat singkat supaya pukulan biasa terasa berbobot
+        if (!blocked && isBasic) {
+            hitstopTimer = max(hitstopTimer, 0.035f)
+        }
+
         // Hitstop & distinct SFX for non-basic skills/Ultis only (never on basic punches!)
         if (!blocked && !isBasic) {
             if (isUltimate) {
