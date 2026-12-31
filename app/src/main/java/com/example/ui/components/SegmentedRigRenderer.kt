@@ -188,14 +188,16 @@ fun DrawScope.drawSegmentedFighter(
 
     // Monster vs Playable Human Rig
     if (f.characterId.isMonster) {
-        when (f.characterId) {
-            CharacterId.KECOA_RAKSASA -> drawKecoaRig(cx, feetY, u, f, animTime)
-            CharacterId.TIKUS_GOT -> drawTikusRig(cx, feetY, u, f, animTime)
-            CharacterId.GOLEM_BATU -> drawGolemRig(cx, feetY, u, f, animTime)
-            CharacterId.KUNTILANAK_SEKOLAH -> drawKuntilanakRig(cx, feetY, u, f, animTime)
-            CharacterId.POCONG_KANTIN -> drawPocongRig(cx, feetY, u, f, animTime)
-            CharacterId.KEPALA_SEKOLAH_IBLIS -> drawBossKepsekRig(cx, feetY, u, f, animTime)
-            else -> Unit
+        pixelated(cx, feetY + 40f * u, 280f * u, 300f * u) {
+            when (f.characterId) {
+                CharacterId.KECOA_RAKSASA -> drawKecoaRig(cx, feetY, u, f, animTime)
+                CharacterId.TIKUS_GOT -> drawTikusRig(cx, feetY, u, f, animTime)
+                CharacterId.GOLEM_BATU -> drawGolemRig(cx, feetY, u, f, animTime)
+                CharacterId.KUNTILANAK_SEKOLAH -> drawKuntilanakRig(cx, feetY, u, f, animTime)
+                CharacterId.POCONG_KANTIN -> drawPocongRig(cx, feetY, u, f, animTime)
+                CharacterId.KEPALA_SEKOLAH_IBLIS -> drawBossKepsekRig(cx, feetY, u, f, animTime)
+                else -> Unit
+            }
         }
     } else if (!drawFighterSprite(cx, drawFeetY, u, f, animTime)) {
         drawHumanSegmentedRig(cx, drawFeetY, u, f, animTime, forcedKneelByEza)
@@ -211,67 +213,69 @@ fun DrawScope.drawSegmentedFighter(
         drawStatus(ST_RING, animTime, cx, drawFeetY - 52f * u, 70f * u * auraPulse * 2.1f, 70f * u * auraPulse * 2.1f, f.auraColor)
     }
 
-    // Damar twin kodams floating behind shoulders!
-    if (f.characterId == CharacterId.DAMAR) {
-        val evilActive = f.kodamMode == 0 || f.damarUltTimer > 0f
-        val goodActive = f.kodamMode == 1 || f.damarUltTimer > 0f
-        if (f.damarUltTimer > 0f) {
-            // Giant merged half-red half-white demon behind Damar!
-            drawArc(Color(0xFFEF4444).copy(alpha = 0.72f), 90f, 180f, true, Offset(cx - 52f * u, drawFeetY - 126f * u), Size(104f * u, 88f * u))
-            drawArc(Color(0xFFF8FAFC).copy(alpha = 0.72f), 270f, 180f, true, Offset(cx - 52f * u, drawFeetY - 126f * u), Size(104f * u, 88f * u))
-        } else {
-            val rEvil = if (evilActive) 18f * u else 10f * u
-            val rGood = if (goodActive) 18f * u else 10f * u
-            val bob = sin(animTime * 4.5f) * 4f * u
-            drawCircle(Color(0xFFEF4444).copy(alpha = 0.88f), radius = rEvil, center = Offset(cx - 32f * u, drawFeetY - 78f * u + bob))
-            drawCircle(Color(0xFFF8FAFC).copy(alpha = 0.88f), radius = rGood, center = Offset(cx + 32f * u, drawFeetY - 78f * u - bob))
+    pixelated(cx, feetY + 40f * u, 280f * u, 320f * u) {
+        // Damar twin kodams floating behind shoulders!
+        if (f.characterId == CharacterId.DAMAR) {
+            val evilActive = f.kodamMode == 0 || f.damarUltTimer > 0f
+            val goodActive = f.kodamMode == 1 || f.damarUltTimer > 0f
+            if (f.damarUltTimer > 0f) {
+                // Giant merged half-red half-white demon behind Damar!
+                drawArc(Color(0xFFEF4444).copy(alpha = 0.72f), 90f, 180f, true, Offset(cx - 52f * u, drawFeetY - 126f * u), Size(104f * u, 88f * u))
+                drawArc(Color(0xFFF8FAFC).copy(alpha = 0.72f), 270f, 180f, true, Offset(cx - 52f * u, drawFeetY - 126f * u), Size(104f * u, 88f * u))
+            } else {
+                val rEvil = if (evilActive) 18f * u else 10f * u
+                val rGood = if (goodActive) 18f * u else 10f * u
+                val bob = sin(animTime * 4.5f) * 4f * u
+                drawCircle(Color(0xFFEF4444).copy(alpha = 0.88f), radius = rEvil, center = Offset(cx - 32f * u, drawFeetY - 78f * u + bob))
+                drawCircle(Color(0xFFF8FAFC).copy(alpha = 0.88f), radius = rGood, center = Offset(cx + 32f * u, drawFeetY - 78f * u - bob))
+            }
         }
-    }
-    // Jusin cracked floating mirror behind + Cermin Karma golden barrier!
-    if (f.characterId == CharacterId.JUSIN) {
-        val mc = Offset(cx - f.facing * 26f * u, drawFeetY - 62f * u)
-        drawOval(Color(0xFFE2E8F0).copy(alpha = 0.45f), Offset(mc.x - 16f * u, mc.y - 26f * u), Size(32f * u, 52f * u))
-        drawOval(Color(0xFF38BDF8), Offset(mc.x - 16f * u, mc.y - 26f * u), Size(32f * u, 52f * u), style = Stroke(width = 2.6f * u))
-        if (f.karmaUltTimer > 0f) {
-            drawStatus(ST_HEXA, animTime, cx, drawFeetY - 52f * u, 64f * u * auraPulse * 2.1f, 64f * u * auraPulse * 2.1f, Color(0xFF81D4FA))
+        // Jusin cracked floating mirror behind + Cermin Karma golden barrier!
+        if (f.characterId == CharacterId.JUSIN) {
+            val mc = Offset(cx - f.facing * 26f * u, drawFeetY - 62f * u)
+            drawOval(Color(0xFFE2E8F0).copy(alpha = 0.45f), Offset(mc.x - 16f * u, mc.y - 26f * u), Size(32f * u, 52f * u))
+            drawOval(Color(0xFF38BDF8), Offset(mc.x - 16f * u, mc.y - 26f * u), Size(32f * u, 52f * u), style = Stroke(width = 2.6f * u))
+            if (f.karmaUltTimer > 0f) {
+                drawStatus(ST_HEXA, animTime, cx, drawFeetY - 52f * u, 64f * u * auraPulse * 2.1f, 64f * u * auraPulse * 2.1f, Color(0xFF81D4FA))
+            }
         }
-    }
-    // Generic Shield bubble (Jusin/Sera/Damar)
-    if (f.genericShieldHp > 0f) {
-        drawStatus(ST_DOME, animTime, cx, drawFeetY - 50f * u, 56f * u * 2.1f, 56f * u * 2.1f, Color(0xFFB3E5FC))
-    }
-    // Sera golden gate halo behind
-    if (f.characterId == CharacterId.SERA) {
-        drawArc(GoldCoin.copy(alpha = 0.65f), 180f, 180f, false, Offset(cx - 44f * u, drawFeetY - 122f * u), Size(88f * u, 88f * u), style = Stroke(width = 6f * u))
-    }
-    // Status markers above head!
-    val markY = drawFeetY - 126f * u
-    if (f.karmaMarkTimer > 0f) {
-        drawCircle(Color(0xFF38BDF8), radius = 8f * u, center = Offset(cx, markY), style = Stroke(width = 2.5f * u))
-    }
-    if (f.graveLockTimer > 0f || f.seraChainTimer > 0f) {
-        drawRect(GoldCoin, Offset(cx - 6f * u, markY - 8f * u), Size(12f * u, 14f * u), style = Stroke(width = 2.5f * u))
-    }
-    if (f.summonLockTimer > 0f) {
-        drawLine(Color(0xFFEF4444), Offset(cx + 12f * u, markY - 6f * u), Offset(cx + 24f * u, markY + 6f * u), strokeWidth = 3f * u)
-        drawLine(Color(0xFFEF4444), Offset(cx + 24f * u, markY - 6f * u), Offset(cx + 12f * u, markY + 6f * u), strokeWidth = 3f * u)
-    }
-    if (f.morvaRevivingTimer > 0f) {
-        drawRect(Color(0xFF334155), Offset(cx - 32f * u, drawFeetY - 16f * u), Size(64f * u, 20f * u))
-    }
+        // Generic Shield bubble (Jusin/Sera/Damar)
+        if (f.genericShieldHp > 0f) {
+            drawStatus(ST_DOME, animTime, cx, drawFeetY - 50f * u, 56f * u * 2.1f, 56f * u * 2.1f, Color(0xFFB3E5FC))
+        }
+        // Sera golden gate halo behind
+        if (f.characterId == CharacterId.SERA) {
+            drawArc(GoldCoin.copy(alpha = 0.65f), 180f, 180f, false, Offset(cx - 44f * u, drawFeetY - 122f * u), Size(88f * u, 88f * u), style = Stroke(width = 6f * u))
+        }
+        // Status markers above head!
+        val markY = drawFeetY - 126f * u
+        if (f.karmaMarkTimer > 0f) {
+            drawCircle(Color(0xFF38BDF8), radius = 8f * u, center = Offset(cx, markY), style = Stroke(width = 2.5f * u))
+        }
+        if (f.graveLockTimer > 0f || f.seraChainTimer > 0f) {
+            drawRect(GoldCoin, Offset(cx - 6f * u, markY - 8f * u), Size(12f * u, 14f * u), style = Stroke(width = 2.5f * u))
+        }
+        if (f.summonLockTimer > 0f) {
+            drawLine(Color(0xFFEF4444), Offset(cx + 12f * u, markY - 6f * u), Offset(cx + 24f * u, markY + 6f * u), strokeWidth = 3f * u)
+            drawLine(Color(0xFFEF4444), Offset(cx + 24f * u, markY - 6f * u), Offset(cx + 12f * u, markY + 6f * u), strokeWidth = 3f * u)
+        }
+        if (f.morvaRevivingTimer > 0f) {
+            drawRect(Color(0xFF334155), Offset(cx - 32f * u, drawFeetY - 16f * u), Size(64f * u, 20f * u))
+        }
 
-    // Hexagonal Light Shield bubble (Fajar S2)
-    if (f.lightShieldTimer > 0f) {
-        drawStatus(ST_HEXA, animTime, cx, drawFeetY - 50f * u, 58f * u * auraPulse * 2.1f, 58f * u * auraPulse * 2.1f, GoldCoin)
-    }
+        // Hexagonal Light Shield bubble (Fajar S2)
+        if (f.lightShieldTimer > 0f) {
+            drawStatus(ST_HEXA, animTime, cx, drawFeetY - 50f * u, 58f * u * auraPulse * 2.1f, 58f * u * auraPulse * 2.1f, GoldCoin)
+        }
 
-    // Healing rain drops (Sinta S3)
-    if (f.rainHealTimer > 0f) {
-        val rainCol = SintaCyan
-        for (i in -3..3) {
-            val dropX = cx + i * 13f * u
-            val dropY = drawFeetY - 115f * u + ((animTime * 210f + (i + 4) * 29f) % 120f) * u
-            drawLine(color = rainCol.copy(alpha = 0.85f), start = Offset(dropX, dropY), end = Offset(dropX - 2f * u, dropY + 14f * u), strokeWidth = 3f * u, cap = StrokeCap.Round)
+        // Healing rain drops (Sinta S3)
+        if (f.rainHealTimer > 0f) {
+            val rainCol = SintaCyan
+            for (i in -3..3) {
+                val dropX = cx + i * 13f * u
+                val dropY = drawFeetY - 115f * u + ((animTime * 210f + (i + 4) * 29f) % 120f) * u
+                drawLine(color = rainCol.copy(alpha = 0.85f), start = Offset(dropX, dropY), end = Offset(dropX - 2f * u, dropY + 14f * u), strokeWidth = 3f * u, cap = StrokeCap.Round)
+            }
         }
     }
 

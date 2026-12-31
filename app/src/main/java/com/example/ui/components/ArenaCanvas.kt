@@ -140,17 +140,23 @@ fun ArenaCanvas(
 
             // Desks
             for (desk in snapshot.desks) {
-                drawDesk(desk, scaleX, groundY, scaleY, shakeX, shakeY)
+                pixelated(desk.x * scaleX + shakeX, groundY + shakeY + 40f * scaleY, 240f * scaleY, 260f * scaleY) {
+                    drawDesk(desk, scaleX, groundY, scaleY, shakeX, shakeY)
+                }
             }
 
             // Items
             for (item in snapshot.items) {
-                drawArenaItem(item, scaleX, groundY, scaleY, shakeX, shakeY)
+                pixelated(item.x * scaleX + shakeX, groundY - item.y * scaleY + shakeY + 40f * scaleY, 160f * scaleY, 180f * scaleY) {
+                    drawArenaItem(item, scaleX, groundY, scaleY, shakeX, shakeY)
+                }
             }
 
             // Boss summoned Kecoa minions
             for (minion in snapshot.minions) {
-                drawMinionKecoa(minion, scaleX, groundY, scaleY, shakeX, shakeY)
+                pixelated(minion.x * scaleX + shakeX, groundY - minion.y * scaleY + shakeY + 40f * scaleY, 200f * scaleY, 180f * scaleY) {
+                    drawMinionKecoa(minion, scaleX, groundY, scaleY, shakeX, shakeY)
+                }
             }
 
             // Clones & summons
@@ -201,7 +207,9 @@ fun ArenaCanvas(
                 val isChained = snapshot.chains.isNotEmpty() &&
                     ((snapshot.ultimateCasterSlot == 0 && fighter.team == 1) || (snapshot.ultimateCasterSlot == 1 && fighter.team == 0))
                 if (fighter.monsterId != null) {
-                    drawMonsterFighter(fighter, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
+                    pixelated(fighter.x * scaleX + shakeX, groundY - fighter.y * scaleY + shakeY + 40f * scaleY, 460f * scaleY, 460f * scaleY) {
+                        drawMonsterFighter(fighter, scaleX, groundY, scaleY, animTime, shakeX, shakeY)
+                    }
                 } else {
                     drawSegmentedFighter(fighter, scaleX, groundY, scaleY, animTime, shakeX, shakeY, isChained)
                     // Percikan pixel saat petarung kena pukul
