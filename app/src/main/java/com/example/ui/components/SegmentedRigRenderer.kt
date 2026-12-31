@@ -197,7 +197,7 @@ fun DrawScope.drawSegmentedFighter(
             CharacterId.KEPALA_SEKOLAH_IBLIS -> drawBossKepsekRig(cx, feetY, u, f, animTime)
             else -> Unit
         }
-    } else {
+    } else if (!drawFighterSprite(cx, drawFeetY, u, f, animTime)) {
         drawHumanSegmentedRig(cx, drawFeetY, u, f, animTime, forcedKneelByEza)
     }
 
