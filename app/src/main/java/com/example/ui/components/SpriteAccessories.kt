@@ -3,9 +3,16 @@ package com.example.ui.components
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.example.game.CharacterId
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Puncak kepala (x, y) tiap frame, dalam piksel sprite. */
@@ -29,6 +36,15 @@ private val HANDS = mapOf(
     "ftilt" to intArrayOf(62, 48, 57, 49, 70, 59, 71, 58, 71, 59, 59, 49, 62, 49, 62, 48),
     "hitstun" to intArrayOf(60, 47, 43, 52, 41, 53, 46, 51, 42, 52, 59, 49, 62, 49, 62, 48),
 )
+
+private object AccessoryImages {
+    private val cache = HashMap<String, ImageBitmap?>()
+
+    fun get(name: String): ImageBitmap? = cache.getOrPut(name) {
+        AccessoryImages::class.java.classLoader?.getResourceAsStream("sprites/$name.png")
+            ?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+    }
+}
 
 /** left/top = pojok sel sprite di layar, px = ukuran satu piksel sprite. */
 fun DrawScope.drawSpriteAccessories(
@@ -54,22 +70,27 @@ fun DrawScope.drawSpriteAccessories(
     }
 
     when (id) {
-        CharacterId.EZA -> {
-            // Rambut jabrik
-            shape(
-                Color(0xFF7C3AED),
-                -7 to 7, -10 to -1, -5 to 1, -5 to -6, -1 to -1,
-                2 to -7, 4 to -1, 9 to -4, 6 to 3, 7 to 6, 0 to 3,
-            )
-            // Cakar bayangan
-            val length = if (attacking) 11 else 6
-            for (k in -1..1) {
-                drawLine(
-                    Color(0xFFD8B4FE),
-                    at(gx.toFloat(), (gy + k * 3).toFloat()),
-                    at((gx + length).toFloat(), (gy + k * 4 + 2).toFloat()),
-                    strokeWidth = 1.5f * px,
+        CharacterId.EZA, CharacterId.BAYANGAN_EZA -> {
+            fun image(name: String, x: Float, y: Float, width: Float) {
+                val bitmap = AccessoryImages.get(name) ?: return
+                val height = width * bitmap.height / bitmap.width
+                val corner = at(x, y)
+                drawImage(
+                    image = bitmap,
+                    dstOffset = IntOffset(corner.x.roundToInt(), corner.y.roundToInt()),
+                    dstSize = IntSize((width * px).roundToInt(), (height * px).roundToInt()),
+                    filterQuality = FilterQuality.None,
                 )
+            }
+            val hair = AccessoryImages.get("eza_hair")
+            if (hair != null) {
+                val height = 15f * hair.height / hair.width
+                image("eza_hair", hx - 7f, hy + 5f - height * 0.72f, 15f)
+            }
+            val claw = AccessoryImages.get("eza_claw")
+            if (claw != null) {
+                val height = 16f * claw.height / claw.width
+                image("eza_claw", gx - 2f - 16f * 0.33f, gy + 1f - height * 0.75f, 16f)
             }
         }
 
@@ -87,6 +108,6 @@ fun DrawScope.drawSpriteAccessories(
             drawCircle(Color(0xFFFFCA28), r * 0.5f * px, center)
         }
 
-        else -> Unit
+        else -> drawSpriteGear(id, left, top, px, hx, hy, gx, gy)
     }
 }
