@@ -114,8 +114,8 @@ fun DrawScope.drawFighterSprite(cx: Float, feetY: Float, u: Float, f: FighterSta
     val tint = if (f.hitFlashTimer > 0f) Color.White else color
 
     scale(
-        scaleX = f.facing * (1f + 0.07f * swing),
-        scaleY = 1f - 0.04f * swing + breathe,
+        scaleX = f.facing * (1f + 0.07f * swing + f.landTimer),
+        scaleY = 1f - 0.04f * swing + breathe - f.landTimer,
         pivot = Offset(x, feetY),
     ) {
         // Bayangan gerak tipis di momen pukulan/tendangan.

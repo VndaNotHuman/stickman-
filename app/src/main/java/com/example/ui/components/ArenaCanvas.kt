@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -74,7 +75,17 @@ fun ArenaCanvas(
                 translationX = focusShift
             }
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        // Zoom ke yang kalah saat KO.
+        val koZoom = androidx.compose.animation.core.animateFloatAsState(
+            if (snapshot.roundPhase == com.example.game.RoundPhase.ROUND_END) 1.12f else 1f,
+            androidx.compose.animation.core.tween(250), label = "koZoom"
+        ).value
+        val loserX = if (snapshot.p1.hp <= 0f) snapshot.p1.x else snapshot.p2.x
+        Canvas(modifier = Modifier.fillMaxSize().clipToBounds().graphicsLayer {
+            scaleX = koZoom
+            scaleY = koZoom
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin((loserX / 1000f).coerceIn(0f, 1f), 0.7f)
+        }) {
             val w = size.width
             val h = size.height
             val groundY = h * 0.80f
