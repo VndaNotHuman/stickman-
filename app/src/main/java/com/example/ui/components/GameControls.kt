@@ -391,7 +391,7 @@ internal fun RuneSkillButton(
             ) {
                 Text(
                     text = "${ceil(cooldownRemaining).toInt()}",
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Black),
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
                     color = TextWhite
                 )
             }
@@ -745,7 +745,7 @@ internal fun MiniHoldBtn(
             .size(size)
             .clip(CircleShape)
             .background(Color(0xFF140B2D).copy(alpha = 0.86f))
-            .border(2.dp, accent, CircleShape)
+            .border(1.dp, accent, CircleShape)
             .testTag(tag)
             .pointerInput(onDoubleTap) {
                 awaitEachGesture {
