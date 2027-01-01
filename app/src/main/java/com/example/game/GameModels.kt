@@ -560,6 +560,7 @@ data class FighterState(
     val isCrouching: Boolean = false,
     val healAccumulator: Float = 0f,
     val walkPhase: Float = 0f,
+    val landTimer: Float = 0f,
     val ultCutsceneTimer: Float = 0f,
     val isKneeling: Boolean = false,
     val bossPhase: Int = 1,

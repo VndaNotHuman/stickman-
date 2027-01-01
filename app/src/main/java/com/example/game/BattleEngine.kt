@@ -127,6 +127,7 @@ class BattleEngine(
 
     // Combat juice timers
     private var hitstopTimer = 0f
+    private var hitShake = 0f
     val isHitstop: Boolean get() = hitstopTimer > 0f
     private var koSlowMoTimer = 0f
 
@@ -543,7 +544,8 @@ class BattleEngine(
         // Brief hitstop freeze on heavy skill / Ulti impacts (NOT on basic punches)
         if (hitstopTimer > 0f) {
             hitstopTimer = max(0f, hitstopTimer - dt)
-            val decayedShake = max(0f, snapshot.screenShake - dt * 16f)
+            val decayedShake = max(hitShake, max(0f, snapshot.screenShake - dt * 16f))
+            hitShake = 0f
             snapshot = snapshot.copy(screenShake = decayedShake)
             return
         }
@@ -2475,6 +2477,7 @@ class BattleEngine(
             spawnManaFootSparks(particles, moved.x, f.auraColor, 8)
             val lag = if (f.airAttackUsed) airLandingLag else 0f
             return moved.copy(
+                landTimer = 0.12f,
                 airAttackUsed = false,
                 isAirAttack = false,
                 landingLagTimer = max(moved.landingLagTimer, lag)
@@ -2510,7 +2513,8 @@ class BattleEngine(
         return f.copy(y = y, vy = vy)
     }
 
-    private fun applyPhysicsAndGravity(f: FighterState, dt: Float): FighterState {
+    private fun applyPhysicsAndGravity(old: FighterState, dt: Float): FighterState {
+        val f = old.copy(landTimer = max(0f, old.landTimer - dt))
         val x = (f.x + f.vx * dt).coerceIn(worldMinX, worldMaxX)
         var y = f.y; var vy = f.vy
         if (y > 0f || vy > 0f) { vy -= gravity * dt; y += vy * dt; if (y <= 0f) { y = 0f; vy = 0f } }
@@ -2717,16 +2721,16 @@ class BattleEngine(
 
         // Jeda sangat singkat supaya pukulan biasa terasa berbobot
         if (!blocked && isBasic) {
-            hitstopTimer = max(hitstopTimer, 0.035f)
+            hitstopTimer = max(hitstopTimer, if (isHeavy) 0.07f else 0.04f)
         }
 
         // Hitstop & distinct SFX for non-basic skills/Ultis only (never on basic punches!)
         if (!blocked && !isBasic) {
             if (isUltimate) {
-                hitstopTimer = max(hitstopTimer, 0.09f)
+                hitstopTimer = max(hitstopTimer, 0.14f)
                 sfx?.playUltHit()
             } else {
-                hitstopTimer = max(hitstopTimer, 0.06f)
+                hitstopTimer = max(hitstopTimer, 0.09f)
                 sfx?.playSkillHit()
             }
         }
@@ -2739,7 +2743,15 @@ class BattleEngine(
 
         val textCol = when { blocked -> SintaCyan; isUltimate -> HpRed; adjDmg >= 65f -> GoldCoin; customColor != null -> customColor; else -> Color.White }
         texts.add(FloatingText(nextId++, displayLabel, defender.x + (Random.nextFloat() - 0.5f) * 24f, defender.y + 120f, textCol, if (isUltimate) 1.45f else if (adjDmg >= 65f) 1.25f else 1.0f, 0.85f, 0.85f))
-        if (!blocked) spawnBurst(particles, defender.x, defender.y + 58f, Color.White, if (isUltimate) 10 else 6)
+        if (!blocked) {
+            hitShake = max(hitShake, if (isUltimate) 14f else if (!isBasic) 8f else if (isHeavy) 5f else 2f)
+            val hitX = defender.x - knockDir * 16f
+            val hitY = defender.y + if (isHeavy) 46f else 68f
+            spawnBurst(particles, hitX, hitY, Color.White, if (isUltimate) 10 else 4)
+            repeat(min(if (isHeavy || isUltimate) 8 else 5, max(0, 110 - particles.size))) {
+                particles.add(Particle(hitX, hitY, knockDir * (220f + Random.nextFloat() * 260f), (Random.nextFloat() - 0.5f) * 260f, Color(0xFFFFE082), 3f + Random.nextFloat() * 4f, 0.22f, 0.22f))
+            }
+        }
 
         // Defender energy gain fix: damage-based, >=0.5s cooldown per source, max 15% per single cast!
         val energyAdd = if (NewEightHeroesKit.isEnergyGainSealed(defender) || adjDmg <= 0f) {

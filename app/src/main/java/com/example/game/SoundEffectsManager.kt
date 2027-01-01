@@ -1,16 +1,17 @@
 package com.example.game
 
 import android.content.Context
+import android.media.SoundPool
+import android.util.Log
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentHashMap
 import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.exp
@@ -28,12 +29,17 @@ class SoundEffectsManager(context: Context) {
     @Volatile var isMuted: Boolean = false
 
     private val released = AtomicBoolean(false)
-    private val executor = ThreadPoolExecutor(
-        4, 4, 30L, TimeUnit.SECONDS,
-        ArrayBlockingQueue(32),
-        { runnable -> Thread(runnable, "game-sfx").apply { isDaemon = true } },
-        ThreadPoolExecutor.DiscardOldestPolicy()
-    )
+    private val soundPool = SoundPool.Builder()
+        .setMaxStreams(8)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+        )
+        .build()
+    private val ids = ConcurrentHashMap<ShortArray, Int>()
+    private val ready = ConcurrentHashMap.newKeySet<Int>()
     private val sampleRate = 22050
 
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -69,6 +75,38 @@ class SoundEffectsManager(context: Context) {
     private val burnSfx = buildWhoosh(0.18f)
     private val critSfx = buildChime(0.18f, floatArrayOf(880f, 1318f))
     private val regenSfx = buildChime(0.28f, floatArrayOf(587f, 784f, 987f))
+
+    // Semua suara ditulis jadi WAV lalu dimuat sekali ke SoundPool.
+    init {
+        soundPool.setOnLoadCompleteListener { _, id, status ->
+            if (status == 0) ready.add(id) else Log.w("StickmanSfx", "gagal memuat $id")
+        }
+        val all = punchPcms + kickPcms + skillHitPcms + skillPcms.values + ultPcms.values + listOf(
+            ultHitPcm, missPcm, blockPcm, dashPcm, itemPcm, koPcm, roundStartPcm, gachaWinPcm, winFanfarePcm,
+            loseThemePcm, uiClickPcm, ultDefaultPcm, ultEzaPcm, freezeSfx, rootSfx, burnSfx, critSfx, regenSfx
+        )
+        Thread {
+            runCatching {
+                val dir = File(context.cacheDir, "sfx").apply { mkdirs() }
+                for ((i, pcm) in all.withIndex()) {
+                    if (released.get()) break
+                    val file = File(dir, "$i.wav")
+                    writeWav(file, pcm)
+                    ids[pcm] = soundPool.load(file.path, 1)
+                }
+            }.onFailure { Log.w("StickmanSfx", "gagal menyiapkan suara", it) }
+        }.start()
+    }
+
+    private fun writeWav(file: File, pcm: ShortArray) {
+        val data = pcm.size * 2
+        val buf = ByteBuffer.allocate(44 + data).order(ByteOrder.LITTLE_ENDIAN)
+        buf.put("RIFF".toByteArray()).putInt(36 + data).put("WAVEfmt ".toByteArray())
+        buf.putInt(16).putShort(1).putShort(1).putInt(sampleRate).putInt(sampleRate * 2)
+        buf.putShort(2).putShort(16).put("data".toByteArray()).putInt(data)
+        pcm.forEach { buf.putShort(it) }
+        file.writeBytes(buf.array())
+    }
 
     // Musik menu dan pertarungan dimatikan, hanya SFX
     @Suppress("UNUSED_PARAMETER")
@@ -122,58 +160,16 @@ class SoundEffectsManager(context: Context) {
 
     private fun playPcm(pcm: ShortArray, baseVol: Float) {
         if (released.get() || !soundEnabled || isMuted || sfxVolume <= 0.01f) return
-        val finalVol = (baseVol * sfxVolume).coerceIn(0f, 1f)
-        try {
-            executor.execute {
-                if (released.get() || !soundEnabled || isMuted) return@execute
-                var track: AudioTrack? = null
-                try {
-                    val created = AudioTrack.Builder()
-                        .setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_GAME)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                                .build()
-                        )
-                        .setAudioFormat(
-                            AudioFormat.Builder()
-                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                .setSampleRate(sampleRate)
-                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                .build()
-                        )
-                        .setBufferSizeInBytes(pcm.size * 2)
-                        .setTransferMode(AudioTrack.MODE_STATIC)
-                        .build()
-                    track = created
-                    // Mode STATIC masih berstatus NO_STATIC_DATA sebelum write()
-                    if (created.state == AudioTrack.STATE_UNINITIALIZED) return@execute
-                    val written = created.write(pcm, 0, pcm.size)
-                    if (written < 0 || written != pcm.size) return@execute
-                    created.setVolume(finalVol)
-                    created.play()
-                    Thread.sleep((pcm.size * 1000L / sampleRate) + 40L)
-                } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                } catch (_: Exception) {
-                    // Ignore transient AudioTrack failures; cleanup still runs below.
-                } finally {
-                    track?.let { audio ->
-                        runCatching {
-                            if (audio.playState == AudioTrack.PLAYSTATE_PLAYING) audio.stop()
-                        }
-                        runCatching { audio.release() }
-                    }
-                }
-            }
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
-            // The bounded queue is full or the manager is shutting down; drop this SFX safely.
-        }
+        val id = ids[pcm] ?: return
+        if (id !in ready) return
+        val vol = (baseVol * sfxVolume).coerceIn(0f, 1f)
+        val rate = 0.95f + Random.nextFloat() * 0.1f
+        if (soundPool.play(id, vol, vol, 1, 0, rate) == 0) Log.w("StickmanSfx", "gagal memutar $id")
     }
 
     fun release() {
         if (!released.compareAndSet(false, true)) return
-        executor.shutdownNow()
+        soundPool.release()
     }
 
     private fun buildNoiseThud(duration: Float, startHz: Float, endHz: Float, noiseMix: Float): ShortArray {
