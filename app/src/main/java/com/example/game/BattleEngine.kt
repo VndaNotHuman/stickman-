@@ -36,7 +36,10 @@ class BattleEngine(
     private val p4CharId: CharacterId? = null,
     private val p4SkinId: String = "",
     private val p4Upgrade: StatUpgrade = StatUpgrade(),
-    private val initialTrainingBehavior: TrainingBehavior = TrainingBehavior.DIAM
+    private val initialTrainingBehavior: TrainingBehavior = TrainingBehavior.DIAM,
+    private val arcadeStage: Int = 0,
+    private val arcadeStartingHp: Float? = null,
+    private val arcadeBoss: Boolean = false
 ) {
     private val worldMinX = 76f
     private val worldMaxX = 924f
@@ -158,7 +161,7 @@ class BattleEngine(
     private val isDuoMode = mode == GameMode.DUO_2V2 || mode == GameMode.DUO_AI_VS_AI
     private val roundsNeededToWin: Int = when (mode) {
         GameMode.STORY, GameMode.TOURNAMENT, GameMode.SURVIVAL, GameMode.BOSS_RUSH, GameMode.TRAINING,
-        GameMode.AI_VS_AI, GameMode.DUO_2V2, GameMode.DUO_AI_VS_AI -> 1
+        GameMode.AI_VS_AI, GameMode.DUO_2V2, GameMode.DUO_AI_VS_AI, GameMode.ARCADE -> 1
         else -> 2
     }
 
@@ -441,10 +444,15 @@ class BattleEngine(
         p1TotalDmg: Int
     ): BattleSnapshot {
         val bossFlag = (mode == GameMode.STORY && storyStageNumber == 10) ||
-            (mode == GameMode.BOSS_RUSH && currentP2MonsterId == "kepsek_iblis_boss")
+            (mode == GameMode.BOSS_RUSH && currentP2MonsterId == "kepsek_iblis_boss") ||
+            (mode == GameMode.ARCADE && arcadeBoss)
 
-        val p1 = createFighter(0, 0, p1CharId, p1MonsterId, p1SkinId, p1Upgrade, if (isDuoMode) 220f else 260f, 1, p1Wins, p1MaxCombo, p1TotalDmg)
-        val p2 = createFighter(1, 1, p2CharId, currentP2MonsterId, p2SkinId, p2Upgrade, if (isDuoMode) 700f else 740f, -1, p2Wins, 0, 0, isBossEncounter = bossFlag)
+        val rawP1 = createFighter(0, 0, p1CharId, p1MonsterId, p1SkinId, p1Upgrade, if (isDuoMode) 220f else 260f, 1, p1Wins, p1MaxCombo, p1TotalDmg)
+        val p1 = if (mode == GameMode.ARCADE && arcadeStartingHp != null) {
+            rawP1.copy(hp = arcadeStartingHp.coerceIn(1f, rawP1.maxHp))
+        } else rawP1
+        val rawP2 = createFighter(1, 1, p2CharId, currentP2MonsterId, p2SkinId, p2Upgrade, if (isDuoMode) 700f else 740f, -1, p2Wins, 0, 0, isBossEncounter = bossFlag)
+        val p2 = if (mode == GameMode.ARCADE && arcadeBoss) rawP2.copy(isArcadeBoss = true) else rawP2
         val p3 = if (isDuoMode) {
             val id = p3CharId ?: CharacterId.RAKA
             createFighter(2, 0, id, null, p3SkinId.ifBlank { GameData.getDefaultSkin(id).id }, p3Upgrade, 320f, 1, 0, 0, 0)
@@ -459,6 +467,7 @@ class BattleEngine(
             GameMode.STORY -> "BAB $storyStageNumber"
             GameMode.SURVIVAL -> "GELOMBANG $survivalWaveNum"
             GameMode.BOSS_RUSH -> "BOS ${bossRushIdx + 1}/8"
+            GameMode.ARCADE -> if (arcadeBoss) "BOS ARCADE!" else "STAGE $arcadeStage"
             GameMode.TRAINING -> "LATIHAN"
             GameMode.DUO_2V2, GameMode.DUO_AI_VS_AI -> "2 LAWAN 2!"
             GameMode.AI_VS_AI -> "AI VS AI"
@@ -480,6 +489,7 @@ class BattleEngine(
             survivalKills = survivalKills,
             bossRushIndex = bossRushIdx,
             bossRushTotal = bossRushLineup.size,
+            arcadeStage = if (mode == GameMode.ARCADE) arcadeStage else 0,
             trainingBehavior = initialTrainingBehavior,
             roundNumber = roundNumber,
             roundTimer = when {

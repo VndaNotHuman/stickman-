@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.example.game.ArcadeProgress
 import com.example.game.ArenaId
 import com.example.game.BattleEngine
 import com.example.game.BattleSnapshot
@@ -36,6 +37,8 @@ import com.example.game.StatUpgrade
 import com.example.game.TournamentSlot
 import com.example.game.TrainingBehavior
 import com.example.ui.screens.AiVsAiSetupScreen
+import com.example.ui.screens.ArcadeCompleteScreen
+import com.example.ui.screens.ArcadeSetupScreen
 import com.example.ui.screens.ArenaSelectScreen
 import com.example.ui.screens.BattleScreen
 import com.example.ui.screens.CharacterSelectScreen
@@ -116,6 +119,9 @@ class MainActivity : ComponentActivity() {
                 var activeDiff by remember { mutableStateOf(profile.difficulty) }
                 var activeTrainingBehavior by remember { mutableStateOf(TrainingBehavior.DIAM) }
                 var activeArena by remember { mutableStateOf(profile.selectedArena) }
+                var activeArcadeStage by remember { mutableIntStateOf(0) }
+                var activeArcadeStartHp by remember { mutableStateOf<Float?>(null) }
+                var activeArcadeIsBoss by remember { mutableStateOf(false) }
 
                 var showSettings by remember { mutableStateOf(false) }
                 var showCustomUiEditor by remember { mutableStateOf(false) }
@@ -131,10 +137,11 @@ class MainActivity : ComponentActivity() {
                 sfx.isMuted = profile.isMuted
 
                 // Switch BGM automatically based on current screen / fight
-                LaunchedEffect(screen, currentMode, p2Char, activeStoryStage) {
+                LaunchedEffect(screen, currentMode, p2Char, activeStoryStage, activeArcadeIsBoss) {
                     val track = when {
                         screen != ScreenRoute.BATTLE -> BgmTrack.MENU
                         currentMode == GameMode.BOSS_RUSH ||
+                            (currentMode == GameMode.ARCADE && activeArcadeIsBoss) ||
                             p2Char == CharacterId.KEPALA_SEKOLAH_IBLIS ||
                             p2Char == CharacterId.BAYANGAN_EZA ||
                             (currentMode == GameMode.STORY && activeStoryStage >= 9) -> BgmTrack.BOSS
@@ -189,6 +196,27 @@ class MainActivity : ComponentActivity() {
                     p4Char = null
                     activeDiff = profile.difficulty
                     activeArena = stage.arenaId
+                    screen = ScreenRoute.BATTLE
+                }
+
+                fun startArcadeStage(prog: ArcadeProgress) {
+                    currentMode = GameMode.ARCADE
+                    activeArcadeStage = prog.stageNumber
+                    activeArcadeStartHp = prog.currentHp
+                    activeArcadeIsBoss = prog.isBossStage
+                    p1CharOverride = prog.heroId
+                    p1MonsterId = null
+                    p2Char = prog.currentOpponent
+                    p2MonsterId = null
+                    p3Char = null
+                    p4Char = null
+                    activeDiff = when (prog.stageNumber) {
+                        1, 2 -> BotDifficulty.EASY
+                        3, 4 -> BotDifficulty.MEDIUM
+                        5, 6 -> BotDifficulty.HARD
+                        else -> BotDifficulty.MAX
+                    }
+                    activeArena = ArenaId.entries[prog.currentStage % ArenaId.entries.size]
                     screen = ScreenRoute.BATTLE
                 }
 
@@ -279,7 +307,7 @@ class MainActivity : ComponentActivity() {
                 fun computeMatchResult(snap: BattleSnapshot, engine: BattleEngine): MatchResult {
                     val isAiVsAi = currentMode == GameMode.AI_VS_AI || currentMode == GameMode.DUO_AI_VS_AI
                     val needed = when (currentMode) {
-                        GameMode.STORY, GameMode.TOURNAMENT, GameMode.SURVIVAL, GameMode.BOSS_RUSH, GameMode.DUO_2V2, GameMode.DUO_AI_VS_AI -> 1
+                        GameMode.STORY, GameMode.TOURNAMENT, GameMode.SURVIVAL, GameMode.BOSS_RUSH, GameMode.DUO_2V2, GameMode.DUO_AI_VS_AI, GameMode.ARCADE -> 1
                         else -> 2
                     }
                     val p1Won = if (currentMode == GameMode.DUO_2V2 || currentMode == GameMode.DUO_AI_VS_AI) {
@@ -486,6 +514,32 @@ class MainActivity : ComponentActivity() {
                         if (currentMode == GameMode.SURVIVAL && snap.survivalWave >= 5) {
                             updated = addMissionDelta(updated, MissionType.SURVIVAL_WAVE_5, MissionType.SURVIVAL_WAVE_5.target)
                         }
+                        if (currentMode == GameMode.ARCADE) {
+                            profile.arcadeProgress?.let { curProg ->
+                                val nextProg = if (p1Won) {
+                                    if (curProg.isBossStage) {
+                                        curProg.copy(
+                                            currentHp = snap.p1.hp.coerceAtLeast(1f),
+                                            elapsedSeconds = curProg.elapsedSeconds + elapsedSec,
+                                            completed = true
+                                        )
+                                    } else {
+                                        val healedHp = (snap.p1.hp + snap.p1.maxHp * 0.30f).coerceAtMost(snap.p1.maxHp)
+                                        curProg.copy(
+                                            currentStage = (curProg.currentStage + 1).coerceAtMost(7),
+                                            currentHp = healedHp,
+                                            elapsedSeconds = curProg.elapsedSeconds + elapsedSec
+                                        )
+                                    }
+                                } else {
+                                    curProg.copy(
+                                        elapsedSeconds = curProg.elapsedSeconds + elapsedSec,
+                                        retries = curProg.retries + 1
+                                    )
+                                }
+                                updated = updated.copy(arcadeProgress = nextProg)
+                            }
+                        }
                         if (duoCmds > 0) updated = addMissionDelta(updated, MissionType.DUO_COMMAND_3, duoCmds)
                         updateProfile(updated)
                     } else if (isAiVsAi) {
@@ -623,6 +677,20 @@ class MainActivity : ComponentActivity() {
                             onOpenDailyMissions = {
                                 sfx.playUiClick()
                                 screen = ScreenRoute.DAILY_MISSIONS
+                            },
+                            onOpenChaos = {
+                                sfx.playUiClick()
+                                currentMode = GameMode.CHAOS
+                                p1CharOverride = null
+                                p1MonsterId = null
+                                p2MonsterId = null
+                                p3Char = null
+                                p4Char = null
+                                screen = ScreenRoute.CHAR_SELECT
+                            },
+                            onOpenArcade = {
+                                sfx.playUiClick()
+                                screen = ScreenRoute.ARCADE_SETUP
                             }
                         )
                     }
@@ -968,7 +1036,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onStartBattle = {
                                 sfx.playUiClick()
-                                if (currentMode == GameMode.VS_BOT) {
+                                if (currentMode == GameMode.VS_BOT || currentMode == GameMode.CHAOS) {
                                     val rivals = GameData.selectableRegularCharacters.map { it.id }.filter { it != profile.selectedCharacter }
                                     p2Char = rivals.random()
                                 }
@@ -1060,11 +1128,71 @@ class MainActivity : ComponentActivity() {
                                 screen = when (currentMode) {
                                     GameMode.TOURNAMENT -> ScreenRoute.TOURNAMENT
                                     GameMode.STORY -> ScreenRoute.STORY_SELECT
+                                    GameMode.ARCADE -> ScreenRoute.ARCADE_SETUP
                                     else -> ScreenRoute.MAIN_MENU
                                 }
                             },
                             screenShakeEnabled = profile.screenShakeEnabled,
-                            customUi = profile.customUi
+                            customUi = profile.customUi,
+                            arcadeStage = if (currentMode == GameMode.ARCADE) activeArcadeStage else 0,
+                            arcadeStartingHp = if (currentMode == GameMode.ARCADE) activeArcadeStartHp else null,
+                            arcadeBoss = currentMode == GameMode.ARCADE && activeArcadeIsBoss,
+                            onArcadeRetry = if (currentMode == GameMode.ARCADE) {
+                                {
+                                    val prog = profile.arcadeProgress
+                                    if (prog != null) startArcadeStage(prog)
+                                    else screen = ScreenRoute.ARCADE_SETUP
+                                }
+                            } else null,
+                            onArcadeNextStage = if (currentMode == GameMode.ARCADE) {
+                                {
+                                    val prog = profile.arcadeProgress
+                                    if (prog == null) {
+                                        screen = ScreenRoute.ARCADE_SETUP
+                                    } else if (prog.completed) {
+                                        screen = ScreenRoute.ARCADE_COMPLETE
+                                    } else {
+                                        startArcadeStage(prog)
+                                    }
+                                }
+                            } else null
+                        )
+                    }
+
+                    ScreenRoute.ARCADE_SETUP -> {
+                        ArcadeSetupScreen(
+                            profile = profile,
+                            onContinueRun = { saved ->
+                                sfx.playUiClick()
+                                startArcadeStage(saved)
+                            },
+                            onStartNewRun = { heroId ->
+                                sfx.playUiClick()
+                                val fresh = ArcadeProgress.createNew(heroId)
+                                updateProfile(profile.copy(arcadeProgress = fresh))
+                                startArcadeStage(fresh)
+                            },
+                            onBack = {
+                                sfx.playUiClick()
+                                screen = ScreenRoute.MAIN_MENU
+                            }
+                        )
+                    }
+
+                    ScreenRoute.ARCADE_COMPLETE -> {
+                        val doneProg = profile.arcadeProgress ?: ArcadeProgress.createNew(profile.selectedCharacter).copy(completed = true)
+                        ArcadeCompleteScreen(
+                            progress = doneProg,
+                            onPlayAgain = {
+                                sfx.playUiClick()
+                                updateProfile(profile.copy(arcadeProgress = null))
+                                screen = ScreenRoute.ARCADE_SETUP
+                            },
+                            onBackToMenu = {
+                                sfx.playUiClick()
+                                updateProfile(profile.copy(arcadeProgress = null))
+                                screen = ScreenRoute.MAIN_MENU
+                            }
                         )
                     }
 

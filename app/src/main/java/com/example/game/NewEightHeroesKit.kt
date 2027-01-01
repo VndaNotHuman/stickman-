@@ -154,7 +154,9 @@ object NewEightHeroesKit {
         particles: MutableList<Particle>,
         nextId: () -> Int,
         onBonusBurn: Boolean = false,
-        bonusBurnDur: Float = 0f
+        bonusBurnDur: Float = 0f,
+        isUltimate: Boolean = false,
+        chaosDamageX2: Boolean = false
     ): Float {
         var target = fighters[targetSlot] ?: return 0f
         if (target.isDead || isUntargetable(target)) return 0f
@@ -190,8 +192,9 @@ object NewEightHeroesKit {
             }
         }
 
-        // Compute outgoing modifiers (scale non-percent, non-reflected damage by 0.45x for 5000 HP)
-        var dmg = if (!isPercentDamage && !isReflected) rawDamage * 0.45f else rawDamage
+        // Compute outgoing modifiers (scale non-percent, non-reflected, non-ultimate damage by 0.45x for 5000 HP)
+        var dmg = if (!isPercentDamage && !isReflected && !isUltimate) rawDamage * 0.45f else rawDamage
+        if (chaosDamageX2) dmg *= 2f
         if (attacker != null && !isDot && !isReflected) {
             if (attacker.morvaRevived && attacker.characterId == CharacterId.MORVA) dmg *= 1.20f
             if (attacker.kamuiNextDmgBoost) {
@@ -257,7 +260,11 @@ object NewEightHeroesKit {
             target = target.copy(burnTimer = max(target.burnTimer, bonusBurnDur))
         }
 
-        val totalDealt = dmg.coerceAtLeast(1f)
+        // Guarantee unblocked non-DoT Ulti hits stay >= 50 HP when raw hit >= 50f
+        var totalDealt = dmg.coerceAtLeast(1f)
+        if (isUltimate && !isDot && !target.isBlocking && rawDamage >= 50f) {
+            totalDealt = totalDealt.coerceAtLeast(50f)
+        }
 
         // Shield absorption (skipped if piercesShield or execute)
         var remaining = totalDealt
@@ -274,7 +281,9 @@ object NewEightHeroesKit {
             }
         }
 
+        val oldHp = target.hp
         val newHp = (target.hp - remaining).coerceAtLeast(0f)
+        val actualHpLost = (oldHp - newHp).toInt()
 
         // Lethal check: Morva Revive -> Real Death
         if (newHp <= 0f) {
@@ -337,14 +346,22 @@ object NewEightHeroesKit {
 
         fighters[targetSlot] = target
 
-        // Show floating text (Morva % label!)
-        if (showPercentLabel && pctLabelValue > 0) {
-            texts.add(FloatingText(nextId(), "-${remaining.toInt()} ($pctLabelValue%)", target.x, 142f, Color(0xFFEF4444), 1.15f, 0.95f, 0.95f))
-        } else if (!isDot) {
-            val col = if (isPercentDamage) Color(0xFFEF4444) else Color.White
-            texts.add(FloatingText(nextId(), "-${remaining.toInt()}", target.x, 134f, col, 1.0f, 0.72f, 0.72f))
+        // Keep attacker's totalDamageDealt synced with exact HP subtracted
+        if (attackerSlot in fighters.indices && attackerSlot != targetSlot && actualHpLost > 0) {
+            val curAtt = fighters[attackerSlot]
+            if (curAtt != null) {
+                fighters[attackerSlot] = curAtt.copy(totalDamageDealt = curAtt.totalDamageDealt + actualHpLost)
+            }
         }
-        return remaining
+
+        // Show floating text matching exact HP subtracted (Morva % label!)
+        if (showPercentLabel && pctLabelValue > 0) {
+            texts.add(FloatingText(nextId(), "-$actualHpLost ($pctLabelValue%)", target.x, 142f, Color(0xFFEF4444), 1.15f, 0.95f, 0.95f))
+        } else if (!isDot) {
+            val col = if (isPercentDamage || isUltimate) Color(0xFFEF4444) else Color.White
+            texts.add(FloatingText(nextId(), "-$actualHpLost", target.x, 134f, col, if (isUltimate) 1.3f else 1.0f, 0.72f, 0.72f))
+        }
+        return actualHpLost.toFloat()
     }
 
     /**
@@ -360,6 +377,7 @@ object NewEightHeroesKit {
         texts: MutableList<FloatingText>,
         beams: MutableList<BeamEffect>,
         dt: Float,
+        chaosDamageX2: Boolean = false,
         nextId: () -> Int
     ) {
         var f = fighters[slot] ?: return
@@ -456,15 +474,15 @@ object NewEightHeroesKit {
         }
         f = f.copy(passiveHealAcc = healAcc, passiveEnergyAcc = energyAcc)
 
-        // Sera Ulti Chain poison: 45 dmg/s for 6s
+        // Sera Ulti Chain poison: 70 dmg/s for 6s (total 600 + 420 = 1020 dmg!)
         if (f.seraChainTimer > 0f) {
             var acc = f.seraChainTickAcc + dt
             if (acc >= 1.0f) {
                 acc -= 1.0f
                 val casterSlot = if (f.seraChainBySlot in fighters.indices) f.seraChainBySlot else -1
                 fighters[slot] = f.copy(seraChainTickAcc = acc)
-                applySmartDamage(casterSlot, slot, fighters, 45f, isDot = true, texts = texts, particles = particles, nextId = nextId)
-                texts.add(FloatingText(nextId(), "-45", f.x, 140f, Color(0xFFFDE047), 0.9f, 0.65f, 0.65f))
+                val lost = applySmartDamage(casterSlot, slot, fighters, 60f, isDot = true, isUltimate = true, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
+                texts.add(FloatingText(nextId(), "-${lost.toInt()}", f.x, 140f, Color(0xFFFDE047), 0.95f, 0.65f, 0.65f))
                 f = fighters[slot] ?: return
             } else {
                 f = f.copy(seraChainTickAcc = acc)
@@ -477,15 +495,15 @@ object NewEightHeroesKit {
             if (acc >= 1.0f) {
                 acc -= 1.0f
                 fighters[slot] = f.copy(poisonTickAcc = acc)
-                applySmartDamage(-1, slot, fighters, 40f, isDot = true, texts = texts, particles = particles, nextId = nextId)
-                texts.add(FloatingText(nextId(), "ZZZ -40", f.x, 146f, Color(0xFFDC2626), 0.95f, 0.7f, 0.7f))
+                val lost = applySmartDamage(-1, slot, fighters, 40f, isDot = true, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
+                texts.add(FloatingText(nextId(), "ZZZ -${lost.toInt()}", f.x, 146f, Color(0xFFDC2626), 0.95f, 0.7f, 0.7f))
                 f = fighters[slot] ?: return
             } else {
                 f = f.copy(poisonTickAcc = acc)
             }
         }
 
-        // Damar Ulti merged demon auto-strike every 2s for 100 dmg (5 hits)
+        // Damar Ulti merged demon auto-strike every 2s for 200 dmg (5 hits = 1000 dmg!)
         if (f.characterId == CharacterId.DAMAR && f.damarUltTimer > 0f) {
             var acc = f.damarUltStrikeAcc + dt
             if (acc >= 2.0f) {
@@ -495,7 +513,7 @@ object NewEightHeroesKit {
                     val te = fighters[tgt]!!
                     beams.add(BeamEffect(f.x, f.y + 82f, te.x, te.y + 44f, Color(0xFFEF4444), 10f, 0.25f, 0.25f))
                     fighters[slot] = f.copy(damarUltStrikeAcc = acc)
-                    applySmartDamage(slot, tgt, fighters, 100f, texts = texts, particles = particles, nextId = nextId)
+                    applySmartDamage(slot, tgt, fighters, 200f, isUltimate = true, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
                     f = fighters[slot] ?: return
                 } else f = f.copy(damarUltStrikeAcc = acc)
             } else {
@@ -547,6 +565,7 @@ object NewEightHeroesKit {
         beams: MutableList<BeamEffect>,
         particles: MutableList<Particle>,
         texts: MutableList<FloatingText>,
+        chaosDamageX2: Boolean = false,
         nextId: () -> Int
     ): Boolean {
         var f = fighters[slot] ?: return false
@@ -562,7 +581,7 @@ object NewEightHeroesKit {
                 1 -> { // Tangan Kubur: 4% max HP (200 dmg vs 5000 HP, cap 220)
                     val raw = min(target.maxHp * 0.04f, 220f) * dmgMultOverride
                     beams.add(BeamEffect(target.x, 0f, target.x, 120f, Color(0xFF334155), 28f, 0.35f, 0.35f))
-                    applySmartDamage(slot, tgt, fighters, raw, isPercentDamage = true, showPercentLabel = true, pctLabelValue = 4, texts = texts, particles = particles, nextId = nextId)
+                    applySmartDamage(slot, tgt, fighters, raw, isPercentDamage = true, showPercentLabel = true, pctLabelValue = 4, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
                     if (!isCopy) f = fighters[slot]!!.copy(skill1Cooldown = 5.0f, morvaAngelDmgDealtPct = f.morvaAngelDmgDealtPct)
                 }
                 2 -> { // Panggil 2 Malaikat Maut (HP 180, 7s, 1%/hit max 9%)
@@ -587,7 +606,7 @@ object NewEightHeroesKit {
                 }
                 3 -> { // Sedot Nyawa: 220 * 0.45 = 99 dmg, heal 160 HP
                     beams.add(BeamEffect(target.x, target.y + 44f, f.x, f.y + 44f, Color(0xFFDC2626), 14f, 0.38f, 0.38f))
-                    applySmartDamage(slot, tgt, fighters, 220f * dmgMultOverride, texts = texts, particles = particles, nextId = nextId)
+                    applySmartDamage(slot, tgt, fighters, 220f * dmgMultOverride, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
                     f = healSafe(fighters[slot] ?: return true, 160f)
                     texts.add(FloatingText(nextId(), "+160 HP", f.x, 152f, Color(0xFF4ADE80), 1.0f, 0.85f, 0.85f))
                     if (!isCopy) f = f.copy(skill3Cooldown = 6.0f)
@@ -619,7 +638,7 @@ object NewEightHeroesKit {
                         fighters[tgt] = target.copy(karmaMarkTimer = 6.0f)
                     }
                     beams.add(BeamEffect(f.x, f.y + 44f, target.x, target.y + 44f, Color(0xFFE2E8F0), 8f, 0.28f, 0.28f, isWhip = true))
-                    applySmartDamage(slot, tgt, fighters, 80f * dmgMultOverride, texts = texts, particles = particles, nextId = nextId)
+                    applySmartDamage(slot, tgt, fighters, 80f * dmgMultOverride, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
                     texts.add(FloatingText(nextId(), "TARIKAN KARMA!", target.x, 166f, Color(0xFF38BDF8), 1.1f, 1.0f, 1.0f))
                     if (!isCopy) f = fighters[slot]!!.copy(skill2Cooldown = 7.0f)
                 }
@@ -644,12 +663,12 @@ object NewEightHeroesKit {
                 1 -> { // Rantai Segel: 160 dmg + seal 7s
                     fighters[tgt] = target.copy(seraSealTimer = 7.0f)
                     beams.add(BeamEffect(f.x, f.y + 44f, target.x, target.y + 44f, GoldCoin, 10f, 0.35f, 0.35f, isWhip = true))
-                    applySmartDamage(slot, tgt, fighters, 160f * dmgMultOverride, texts = texts, particles = particles, nextId = nextId)
+                    applySmartDamage(slot, tgt, fighters, 160f * dmgMultOverride, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
                     texts.add(FloatingText(nextId(), "SEGEL 7 DTK!", target.x, 166f, GoldCoin, 1.05f, 1.0f, 1.0f))
                     if (!isCopy) f = fighters[slot]!!.copy(skill1Cooldown = 6.0f)
                 }
                 2 -> { // Lentera Jiwa: 170 dmg + slow 50% 3s + remove ALL enemy summons (+80 HP each!)
-                    applySmartDamage(slot, tgt, fighters, 170f * dmgMultOverride, texts = texts, particles = particles, nextId = nextId)
+                    applySmartDamage(slot, tgt, fighters, 170f * dmgMultOverride, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
                     val updT = fighters[tgt]
                     if (updT != null && !updT.isDead) {
                         fighters[tgt] = HeroKitExtensions.applySlowSafe(updT, 3.0f)
@@ -674,10 +693,10 @@ object NewEightHeroesKit {
             CharacterId.DAMAR -> when (skillSlot) {
                 1 -> {
                     if (f.kodamMode == 0 || f.damarUltTimer > 0f) { // Evil: 210 + burn 20/s x 3s
-                        applySmartDamage(slot, tgt, fighters, 210f * mult, onBonusBurn = true, bonusBurnDur = 3.0f, texts = texts, particles = particles, nextId = nextId)
+                        applySmartDamage(slot, tgt, fighters, 210f * mult, onBonusBurn = true, bonusBurnDur = 3.0f, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
                         texts.add(FloatingText(nextId(), "RANGGA SERANG!", target.x, 162f, RakaFlame, 1.05f, 0.9f, 0.9f))
                     } else { // Good: 140 dmg + heal 150 HP (225 if empowered!)
-                        applySmartDamage(slot, tgt, fighters, 140f * mult, texts = texts, particles = particles, nextId = nextId)
+                        applySmartDamage(slot, tgt, fighters, 140f * mult, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
                         val healAmt = 150f * mult
                         f = healSafe(fighters[slot] ?: return true, healAmt)
                         texts.add(FloatingText(nextId(), "SINTA +${healAmt.toInt()} HP", f.x, 162f, Color(0xFF4ADE80), 1.05f, 0.9f, 0.9f))
@@ -686,7 +705,7 @@ object NewEightHeroesKit {
                 }
                 2 -> {
                     if (f.kodamMode == 0) { // Evil: 180 dmg + fear 2s (no fear on boss!)
-                        applySmartDamage(slot, tgt, fighters, 180f * mult, texts = texts, particles = particles, nextId = nextId)
+                        applySmartDamage(slot, tgt, fighters, 180f * mult, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
                         val updT = fighters[tgt]
                         if (updT != null && !updT.isDead && !isBoss(updT)) {
                             fighters[tgt] = updT.copy(fearTimer = 2.0f)
@@ -737,6 +756,7 @@ object NewEightHeroesKit {
         beams: MutableList<BeamEffect>,
         particles: MutableList<Particle>,
         texts: MutableList<FloatingText>,
+        chaosDamageX2: Boolean = false,
         nextId: () -> Int
     ): Boolean {
         var f = fighters[slot] ?: return false
@@ -745,17 +765,17 @@ object NewEightHeroesKit {
         val target = fighters[tgt] ?: return false
 
         when (f.characterId) {
-            CharacterId.MORVA -> { // VONIS KEMATIAN: 10% max HP (500 dmg vs 5000 HP) + execute if <=15% HP!
-                val raw = target.maxHp * 0.10f
+            CharacterId.MORVA -> { // VONIS KEMATIAN: 20% max HP (1000 dmg vs 5000 HP) + execute if <=15% HP!
+                val raw = target.maxHp * 0.20f
                 beams.add(BeamEffect(target.x - 40f, 180f, target.x + 40f, 10f, Color(0xFFEF4444), 26f, 0.55f, 0.55f))
-                applySmartDamage(slot, tgt, fighters, raw, isPercentDamage = true, isExecute = true, showPercentLabel = true, pctLabelValue = 10, texts = texts, particles = particles, nextId = nextId)
+                applySmartDamage(slot, tgt, fighters, raw, isPercentDamage = true, isExecute = true, showPercentLabel = true, pctLabelValue = 20, isUltimate = true, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
             }
             CharacterId.JUSIN -> { // CERMIN KARMA: 10s meditate reflect 100% + 20 HP/s
                 f = f.copy(karmaUltTimer = 10.0f, vx = 0f, vy = 0f)
                 fighters[slot] = f
                 texts.add(FloatingText(nextId(), "CERMIN KARMA (10 DTK)!", f.x, 182f, Color(0xFF38BDF8), 1.3f, 1.5f, 1.5f))
             }
-            CharacterId.SERA -> { // RANTAI GERBANG: 100 dmg + 2s hard stun + 6s chain (45/s poison, seal, anti-revive, anti-kamui) + 10s summon lock + 200 shield!
+            CharacterId.SERA -> { // RANTAI GERBANG: 480 raw (624 w/ graveLock +30%) + 6s chain (60 raw = 78/s w/ graveLock, total ~1014-1092!) + hard stun + seal + summon lock + 200 shield
                 f = addGenericShield(f, 200f, 6.0f)
                 fighters[slot] = f
                 var updT = target.copy(
@@ -769,19 +789,19 @@ object NewEightHeroesKit {
                 fighters[tgt] = updT
                 // Remove summons of this target
                 clones.removeAll { it.ownerSlot == tgt && it.kind in SUMMON_KINDS }
-                applySmartDamage(slot, tgt, fighters, 100f, texts = texts, particles = particles, nextId = nextId)
+                applySmartDamage(slot, tgt, fighters, 480f, isUltimate = true, chaosDamageX2 = chaosDamageX2, texts = texts, particles = particles, nextId = nextId)
                 updT = fighters[tgt] ?: return true
                 if (!updT.isDead && !isBoss(updT)) {
                     fighters[tgt] = applyStunSmart(updT, 2.0f, isHardStun = true, texts, particles, nextId)
                 }
                 texts.add(FloatingText(nextId(), "RANTAI GERBANG!", target.x, 182f, GoldCoin, 1.3f, 1.4f, 1.4f))
             }
-            CharacterId.DAMAR -> { // DUA IBLIS BERSATU: 10s merged demon!
+            CharacterId.DAMAR -> { // DUA IBLIS BERSATU: 10s merged demon (5 strikes x 200 = 1000 dmg)!
                 f = addGenericShield(
                     f.copy(
                         kodamSavedModeBeforeUlt = f.kodamMode,
                         damarUltTimer = 10.0f,
-                        damarUltStrikeAcc = 0.01f
+                        damarUltStrikeAcc = 0.25f
                     ), 250f, 10.0f
                 )
                 f = applyCleanse(f)

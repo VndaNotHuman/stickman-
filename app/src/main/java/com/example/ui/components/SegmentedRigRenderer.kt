@@ -83,7 +83,7 @@ fun DrawScope.drawSegmentedFighter(
         CharacterId.POCONG_KANTIN -> 1.02f
         CharacterId.KEPALA_SEKOLAH_IBLIS -> if (f.bossPhase >= 3) 1.38f else 1.15f
     }
-    val u = baseUnit * sizeMult
+    val u = baseUnit * sizeMult * (if (f.isArcadeBoss) 1.18f else 1f)
     val isElite = f.skinRarity == SkinRarity.ELITE && !f.characterId.isMonster
     val isEpic = f.skinRarity == SkinRarity.EPIC && !f.characterId.isMonster
     val isRare = f.skinRarity == SkinRarity.RARE && !f.characterId.isMonster

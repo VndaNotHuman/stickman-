@@ -127,7 +127,9 @@ fun MainMenuScreen(
     onOpenMonsterpedia: () -> Unit,
     onOpenReplays: () -> Unit,
     onOpenLeaderboard: () -> Unit,
-    onOpenDailyMissions: () -> Unit
+    onOpenDailyMissions: () -> Unit,
+    onOpenChaos: () -> Unit,
+    onOpenArcade: () -> Unit
 ) {
     var showModeLain by remember { mutableStateOf(false) }
     var animTime by remember { mutableFloatStateOf(0f) }
@@ -169,6 +171,8 @@ fun MainMenuScreen(
     }
 
     val otherModes = listOf(
+        OtherModeSpec("Mode Arcade", "8 Stage • Bos 8000 HP!", Icons.Default.EmojiEvents, Color(0xFFFFB703), "btn_arcade_mode") { showModeLain = false; onOpenArcade() },
+        OtherModeSpec("Mode Chaos", "Efek Acak Tiap 15 Detik!", Icons.Default.AutoAwesome, Color(0xFFF43F5E), "btn_chaos_mode") { showModeLain = false; onOpenChaos() },
         OtherModeSpec("Turnamen", "8 Peserta • 15.000 Koin", Icons.Default.EmojiEvents, GoldCoin, "btn_tournament") { showModeLain = false; onOpenTournament() },
         OtherModeSpec("2 Lawan 2 Duo AI", "Auto AI + Fusion Duo!", Icons.Default.Groups, SintaCyan, "btn_duo_2v2") { showModeLain = false; onOpenDuo() },
         OtherModeSpec("Survival", "Gelombang 50 Monster", Icons.Default.AllInclusive, Color(0xFF4ADE80), "btn_survival") { showModeLain = false; onOpenSurvival() },

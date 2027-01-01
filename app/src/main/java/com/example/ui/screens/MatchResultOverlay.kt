@@ -41,6 +41,7 @@ import com.example.ui.theme.EzaPurple
 import com.example.ui.theme.EzaPurpleBright
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.HpRed
+import com.example.ui.theme.HpRedDark
 import com.example.ui.theme.ShadowDeep
 import com.example.ui.theme.ShadowSurface
 import com.example.ui.theme.SintaCyan
@@ -54,7 +55,10 @@ fun MatchResultOverlay(
     onNextStage: (() -> Unit)? = null,
     onChangeChars: (() -> Unit)? = null,
     onWatchReplay: (() -> Unit)? = null,
-    onBackToMenu: () -> Unit
+    onBackToMenu: () -> Unit,
+    arcadeStage: Int = 0,
+    onArcadeRetry: (() -> Unit)? = null,
+    onArcadeNextStage: (() -> Unit)? = null
 ) {
     val isAiVsAi = result.mode == GameMode.AI_VS_AI || result.mode == GameMode.DUO_AI_VS_AI
     val accent = if (isAiVsAi) SintaCyan else if (result.playerWon) EzaPurpleBright else HpRed
@@ -143,6 +147,13 @@ fun MatchResultOverlay(
                 result.bonusSkinUnlocked?.let { skin ->
                     Text("Bonus Skin: ${skin.name}", color = EzaMagentaRift, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 }
+                if (result.mode == GameMode.ARCADE) {
+                    if (result.playerWon && arcadeStage in 1..7) {
+                        Text("Bonus Menang Stage $arcadeStage: +30% HP dipulihkan!", color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    } else if (result.playerWon && arcadeStage >= 8) {
+                        Text("BOS AKHIR 8000 HP KALAH! Tamat Arcade!", color = GoldCoin, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                    }
+                }
                 result.tournamentNote?.let { note ->
                     Text(note, color = GoldCoin, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 }
@@ -153,6 +164,14 @@ fun MatchResultOverlay(
                         if (onChangeChars != null) {
                             ResultBtn("GANTI", Brush.horizontalGradient(listOf(ShadowSurface, ShadowSurface)), SintaCyan, "btn_change_chars", Modifier.weight(0.8f), onChangeChars)
                         }
+                    } else if (result.mode == GameMode.ARCADE && result.playerWon && onArcadeNextStage != null) {
+                        if (arcadeStage >= 8) {
+                            ResultBtn("TAMAT ARCADE", Brush.horizontalGradient(listOf(GoldCoin, Color(0xFFF59E0B))), Color.White, "btn_arcade_finish", Modifier.weight(1f), onArcadeNextStage)
+                        } else {
+                            ResultBtn("STAGE BERIKUTNYA", Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)), Color.White, "btn_arcade_next_stage", Modifier.weight(1f), onArcadeNextStage)
+                        }
+                    } else if (result.mode == GameMode.ARCADE && !result.playerWon && onArcadeRetry != null) {
+                        ResultBtn("ULANGI STAGE INI", Brush.horizontalGradient(listOf(HpRedDark, HpRed)), Color.White, "btn_arcade_retry_stage", Modifier.weight(1f), onArcadeRetry)
                     } else if (result.mode == GameMode.TOURNAMENT && result.tournamentFinalWin && onNextStage != null) {
                         ResultBtn("SELESAI", Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)), Color.White, "btn_tournament_finish", Modifier.weight(1f), onNextStage)
                     } else if (result.mode == GameMode.TOURNAMENT && result.tournamentCanAdvance && onNextStage != null) {
@@ -164,10 +183,17 @@ fun MatchResultOverlay(
                     } else {
                         ResultBtn("MAIN LAGI", Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)), Color.White, "btn_play_again", Modifier.weight(1f), onPlayAgain)
                     }
-                    if (result.replayAvailable && onWatchReplay != null) {
+                    if (result.replayAvailable && onWatchReplay != null && result.mode != GameMode.ARCADE) {
                         ResultBtn("REPLAY", Brush.horizontalGradient(listOf(Color(0xFF1E3A8A), Color(0xFF0284C7))), SintaCyan, "btn_watch_replay", Modifier.weight(0.75f), onWatchReplay)
                     }
-                    ResultBtn("MENU", Brush.horizontalGradient(listOf(ShadowSurface, ShadowSurface)), accent, "btn_result_menu", Modifier.weight(0.75f), onBackToMenu)
+                    ResultBtn(
+                        if (result.mode == GameMode.ARCADE) "KELUAR" else "MENU",
+                        Brush.horizontalGradient(listOf(ShadowSurface, ShadowSurface)),
+                        accent,
+                        "btn_result_menu",
+                        Modifier.weight(0.75f),
+                        onBackToMenu
+                    )
                 }
             }
         }

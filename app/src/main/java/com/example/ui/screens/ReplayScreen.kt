@@ -22,38 +22,44 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.game.BattleSnapshot
-import com.example.game.BotDifficulty
-import com.example.game.FighterState
 import com.example.game.GameData
-import com.example.game.GameMode
-import com.example.game.ReplayFighterFrame
+import com.example.game.ReplayExportResult
 import com.example.game.ReplayMemoryCache
 import com.example.game.ReplayRecord
-import com.example.game.RoundPhase
+import com.example.game.ReplayVideoExporter
+import com.example.game.buildReplaySnapshot
 import com.example.ui.components.ArenaCanvas
 import com.example.ui.theme.BossCrimson
 import com.example.ui.theme.EzaPurple
@@ -63,25 +69,73 @@ import com.example.ui.theme.ShadowSurface
 import com.example.ui.theme.SintaCyan
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextWhite
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Full-fidelity Replay System (last 5 replays rendered using the REAL ArenaCanvas!).
  * Plays exact recorded BattleSnapshot frames when available in memory, and reconstructs
  * full-sprite arena snapshots from JSON metadata for persisted replays across restarts.
  */
+private sealed interface ExportDialogState {
+    data object Idle : ExportDialogState
+    data class Exporting(val title: String, val fileName: String, val progress: Int) : ExportDialogState
+    data class Success(val result: ReplayExportResult.Success) : ExportDialogState
+    data class Message(val title: String, val body: String, val isError: Boolean) : ExportDialogState
+}
+
 @Composable
 fun ReplayScreen(
     replays: List<ReplayRecord>,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val view = androidx.compose.ui.platform.LocalView.current
-    androidx.compose.runtime.DisposableEffect(view) {
+    DisposableEffect(view) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
     var activeReplay by remember { mutableStateOf<ReplayRecord?>(null) }
+    var exportJob by remember { mutableStateOf<Job?>(null) }
+    var exportState by remember { mutableStateOf<ExportDialogState>(ExportDialogState.Idle) }
+    var exportPercent by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            exportJob?.cancel()
+            exportJob = null
+        }
+    }
+
+    fun startExport(rep: ReplayRecord) {
+        if (exportJob?.isActive == true) return
+        val fileName = ReplayVideoExporter.buildFileName(rep)
+        exportPercent = 0
+        exportState = ExportDialogState.Exporting(rep.title, fileName, 0)
+        exportJob = scope.launch {
+            val result = ReplayVideoExporter.exportToMp4(context, rep) { pct ->
+                exportPercent = pct
+                exportState = ExportDialogState.Exporting(rep.title, fileName, pct)
+            }
+            exportJob = null
+            exportState = when (result) {
+                is ReplayExportResult.Success -> ExportDialogState.Success(result)
+                ReplayExportResult.Cancelled -> ExportDialogState.Message(
+                    title = "Download Dibatalkan",
+                    body = "Export dibatalkan dan file sementara yang belum selesai sudah dihapus.",
+                    isError = false
+                )
+                is ReplayExportResult.Error -> ExportDialogState.Message(
+                    title = "Gagal Download MP4",
+                    body = "${result.message} File sementara sudah dihapus.",
+                    isError = true
+                )
+            }
+        }
+    }
 
     if (activeReplay != null) {
         ReplayPlayerView(activeReplay!!) { activeReplay = null }
@@ -119,16 +173,17 @@ fun ReplayScreen(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(replays, key = { it.id }) { rep ->
                         val hasFullCache = ReplayMemoryCache.get(rep.id) != null
+                        val isBusy = exportJob?.isActive == true
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(ShadowSurface)
                                 .border(1.dp, if (hasFullCache) GoldCoin else EzaPurple, RoundedCornerShape(14.dp))
                                 .clickable { activeReplay = rep }
-                                .padding(14.dp)
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(rep.title, color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -140,7 +195,34 @@ fun ReplayScreen(
                                     fontSize = 12.sp
                                 )
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isBusy) Color.White.copy(alpha = 0.08f) else SintaCyan.copy(alpha = 0.16f))
+                                    .border(1.2.dp, if (isBusy) TextMuted else SintaCyan, RoundedCornerShape(10.dp))
+                                    .clickable(enabled = !isBusy) { startExport(rep) }
+                                    .padding(horizontal = 10.dp)
+                                    .testTag("btn_download_mp4_${rep.id}")
+                            ) {
+                                Icon(
+                                    Icons.Default.Download,
+                                    contentDescription = "Download MP4",
+                                    tint = if (isBusy) TextMuted else SintaCyan
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "Download MP4",
+                                    color = if (isBusy) TextMuted else SintaCyan,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 4.dp)
+                            ) {
                                 Icon(Icons.Default.PlayCircle, contentDescription = "Putar", tint = GoldCoin)
                                 Spacer(Modifier.width(4.dp))
                                 Text("TONTON", color = GoldCoin, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -150,49 +232,125 @@ fun ReplayScreen(
                 }
             }
         }
+
+        // Export progress / result dialog
+        val curState = exportState
+        if (curState !is ExportDialogState.Idle) {
+            Dialog(
+                onDismissRequest = {
+                    if (curState !is ExportDialogState.Exporting) {
+                        exportState = ExportDialogState.Idle
+                    }
+                },
+                properties = DialogProperties(dismissOnBackPress = curState !is ExportDialogState.Exporting, dismissOnClickOutside = false)
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(ShadowSurface)
+                        .border(2.dp, when (curState) {
+                            is ExportDialogState.Success -> Color(0xFF4ADE80)
+                            is ExportDialogState.Message -> if (curState.isError) BossCrimson else GoldCoin
+                            else -> SintaCyan
+                        }, RoundedCornerShape(18.dp))
+                        .padding(20.dp)
+                ) {
+                    when (curState) {
+                        is ExportDialogState.Exporting -> {
+                            Text("Merekam Video MP4...", color = SintaCyan, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                            Text(curState.fileName, color = TextMuted, fontSize = 12.sp)
+                            LinearProgressIndicator(
+                                progress = { (exportPercent / 100f).coerceIn(0f, 1f) },
+                                color = GoldCoin,
+                                trackColor = Color.Black.copy(alpha = 0.45f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                            )
+                            Text(
+                                "${exportPercent}%  •  1280×720 30 FPS (H.264)",
+                                color = TextWhite,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                modifier = Modifier.testTag("export_progress_text")
+                            )
+                            Button(
+                                onClick = {
+                                    exportJob?.cancel()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = BossCrimson),
+                                modifier = Modifier.height(48.dp).testTag("btn_cancel_export")
+                            ) {
+                                Text("Batal", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        is ExportDialogState.Success -> {
+                            Text(
+                                "Video berhasil didownload",
+                                color = Color(0xFF4ADE80),
+                                fontWeight = FontWeight.Black,
+                                fontSize = 18.sp,
+                                modifier = Modifier.testTag("export_success_text")
+                            )
+                            Text(
+                                "Tersimpan di ${curState.result.locationLabel} (${curState.result.durationSec} dtk)",
+                                color = TextMuted,
+                                fontSize = 12.sp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = {
+                                        val opened = ReplayVideoExporter.openExportedVideo(context, curState.result.uri)
+                                        if (!opened) {
+                                            exportState = ExportDialogState.Message(
+                                                title = "Aplikasi Pemutar Tidak Ditemukan",
+                                                body = "Video tetap tersimpan aman di ${curState.result.locationLabel}. Buka lewat Galeri atau File Manager HP.",
+                                                isError = false
+                                            )
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = GoldCoin, contentColor = ShadowDeep),
+                                    modifier = Modifier.height(48.dp).testTag("btn_open_video")
+                                ) {
+                                    Text("Buka Video", fontWeight = FontWeight.Black)
+                                }
+                                Button(
+                                    onClick = { exportState = ExportDialogState.Idle },
+                                    colors = ButtonDefaults.buttonColors(containerColor = EzaPurple),
+                                    modifier = Modifier.height(48.dp).testTag("btn_close_export_dialog")
+                                ) {
+                                    Text("Tutup", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        is ExportDialogState.Message -> {
+                            Text(
+                                curState.title,
+                                color = if (curState.isError) BossCrimson else GoldCoin,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 17.sp
+                            )
+                            Text(curState.body, color = TextWhite, fontSize = 12.sp)
+                            Button(
+                                onClick = { exportState = ExportDialogState.Idle },
+                                colors = ButtonDefaults.buttonColors(containerColor = EzaPurple),
+                                modifier = Modifier.height(48.dp).testTag("btn_close_export_dialog")
+                            ) {
+                                Text("Tutup", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        ExportDialogState.Idle -> Unit
+                    }
+                }
+            }
+        }
     }
 }
 
-private fun reconstructFighter(
-    slot: Int,
-    team: Int,
-    ff: ReplayFighterFrame,
-    fallbackChar: com.example.game.CharacterId,
-    fallbackMonster: String?,
-    animTime: Float
-): FighterState {
-    val cid = ff.charId
-    val def = GameData.getCharacter(cid)
-    return FighterState(
-        slot = slot,
-        team = team,
-        characterId = if (ff.displayName.isNotEmpty() || ff.skinId.isNotEmpty()) cid else fallbackChar,
-        monsterId = ff.monsterId ?: fallbackMonster,
-        displayNameOverride = ff.displayName.ifBlank { null },
-        skinId = ff.skinId.ifBlank { GameData.getDefaultSkin(cid).id },
-        auraColor = Color(ff.auraHex.toULong() shl 32),
-        scarfColor = Color(ff.scarfHex.toULong() shl 32),
-        eyeColor = Color(ff.eyeHex.toULong() shl 32),
-        x = ff.x,
-        y = ff.y,
-        facing = ff.facing,
-        hp = ff.hp,
-        maxHp = ff.maxHp.coerceAtLeast(1f),
-        energy = ff.energy,
-        action = ff.action,
-        skillSlotActive = ff.skillSlotActive,
-        skillPhase = ff.skillPhase,
-        isBlocking = ff.isBlocking,
-        isKneeling = ff.isKneeling,
-        isDead = ff.isDead,
-        hitFlashTimer = if (ff.hitFlash) 0.12f else 0f,
-        walkPhase = animTime * 10f,
-        isFusion = ff.isFusion,
-        fusionPartnerChar = ff.fusionPartner,
-        kuramaModeTimer = if (ff.kuramaActive) 2f else 0f,
-        susanooTimer = if (ff.susanooActive) 2f else 0f
-    )
-}
 
 @Composable
 private fun ReplayPlayerView(replay: ReplayRecord, onClose: () -> Unit) {
@@ -209,33 +367,7 @@ private fun ReplayPlayerView(replay: ReplayRecord, onClose: () -> Unit) {
     }
 
     val currentSnapshot: BattleSnapshot? = remember(elapsed, replay, cachedSnapshots, animTime) {
-        if (!cachedSnapshots.isNullOrEmpty()) {
-            cachedSnapshots.lastOrNull { it.elapsedMatchTime <= elapsed } ?: cachedSnapshots.first()
-        } else {
-            val f = replay.frames.lastOrNull { it.t <= elapsed } ?: replay.frames.firstOrNull()
-                ?: return@remember null
-            val p1 = reconstructFighter(0, 0, f.p1, replay.p1Char, replay.p1MonsterId, animTime)
-            val p2 = reconstructFighter(1, 1, f.p2, replay.p2Char, replay.p2MonsterId, animTime)
-            val p3 = f.p3?.let { reconstructFighter(2, 0, it, replay.p3Char ?: replay.p1Char, null, animTime) }
-            val p4 = f.p4?.let { reconstructFighter(3, 1, it, replay.p4Char ?: replay.p2Char, null, animTime) }
-            BattleSnapshot(
-                mode = if (replay.is2v2) GameMode.DUO_2V2 else GameMode.VS_BOT,
-                arenaId = replay.arenaId,
-                difficulty = BotDifficulty.MEDIUM,
-                p1 = p1,
-                p2 = p2,
-                p3 = p3,
-                p4 = p4,
-                roundPhase = RoundPhase.FIGHT,
-                bannerText = f.banner,
-                ultimateOverlayTimer = if (f.isUltMoment) 0.8f else 0f,
-                ultimateOverlayDuration = 1.2f,
-                ultimateCasterSlot = f.ultCasterSlot,
-                ultimateCasterChar = f.ultCasterChar,
-                ultimateTitle = f.ultTitle,
-                elapsedMatchTime = f.t
-            )
-        }
+        buildReplaySnapshot(replay, cachedSnapshots, elapsed, animTime)
     }
 
     LaunchedEffect(speed, replay) {

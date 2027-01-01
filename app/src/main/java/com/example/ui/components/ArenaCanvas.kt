@@ -86,6 +86,26 @@ fun ArenaCanvas(
             scaleY = koZoom
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin((loserX / 1000f).coerceIn(0f, 1f), 0.7f)
         }) {
+            drawArenaScene(
+                snapshot = snapshot,
+                animTime = animTime,
+                screenShakeEnabled = screenShakeEnabled
+            )
+        }
+    }
+}
+
+/**
+ * Pure DrawScope scene renderer shared identically by live ArenaCanvas and offscreen ReplayVideoExporter.
+ */
+fun DrawScope.drawArenaScene(
+    snapshot: BattleSnapshot,
+    animTime: Float,
+    screenShakeEnabled: Boolean = true
+) {
+            val activeShake = if (screenShakeEnabled) snapshot.screenShake else 0f
+            val shakeX = if (activeShake > 0.2f) (Random.nextFloat() - 0.5f) * activeShake * 2f else 0f
+            val shakeY = if (activeShake > 0.2f) (Random.nextFloat() - 0.5f) * activeShake * 2f else 0f
             val w = size.width
             val h = size.height
             val groundY = h * 0.80f
@@ -391,8 +411,6 @@ fun ArenaCanvas(
                     size = Size(w, h)
                 )
             }
-        }
-    }
 }
 
 private fun DrawScope.drawUniqueUltimateCinematic(

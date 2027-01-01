@@ -21,7 +21,9 @@ enum class ScreenRoute {
     LEADERBOARD,
     DAILY_MISSIONS,
     BATTLE,
-    GACHA
+    GACHA,
+    ARCADE_SETUP,
+    ARCADE_COMPLETE
 }
 
 enum class GameMode {
@@ -34,7 +36,99 @@ enum class GameMode {
     BOSS_RUSH,
     DUO_2V2,
     DUO_AI_VS_AI,
-    TRAINING
+    TRAINING,
+    CHAOS,
+    ARCADE
+}
+
+/** 7 random chaos effects for Mode Chaos (15s interval, 10s duration, no consecutive repeats). */
+enum class ChaosEffect(
+    val title: String,
+    val shortLabel: String,
+    val colorHex: Long
+) {
+    DAMAGE_X2("DAMAGE x2!", "DMG x2", 0xFFFF4D4D),
+    INSTANT_CD("COOLDOWN & ULTI INSTAN!", "NO CD + ULTI", 0xFFE879F9),
+    SUPER_JUMP("LOMPAT SUPER TINGGI!", "LOMPAT SUPER", 0xFF2DD4BF),
+    TURBO_SPEED("GERAK SUPER CEPAT!", "TURBO SPEED", 0xFFFACC15),
+    HP_DRAIN("DARAH BERKURANG!", "HP TURUN", 0xFFF43F5E),
+    SLIPPERY_FLOOR("LANTAI LICIN!", "LANTAI LICIN", 0xFF38BDF8),
+    FULL_ULT("ULTI LANGSUNG PENUH!", "ULTI PENUH", 0xFFC084FC)
+}
+
+/** Persistent Mode Arcade run state saved in GameStorage. */
+data class ArcadeProgress(
+    val heroId: CharacterId,
+    val opponents: List<CharacterId>, // 8 unique heroes != heroId
+    val currentStage: Int = 0, // 0..7 (Stage 1/8 .. Stage 8/8)
+    val currentHp: Float = 5000f,
+    val elapsedSeconds: Int = 0,
+    val retries: Int = 0,
+    val completed: Boolean = false
+) {
+    val stageNumber: Int get() = (currentStage + 1).coerceIn(1, 8)
+    val totalStages: Int get() = opponents.size.coerceAtLeast(8)
+    val currentOpponent: CharacterId get() = opponents.getOrElse(currentStage) { CharacterId.RAKA }
+    val isBossStage: Boolean get() = currentStage == opponents.lastIndex && opponents.isNotEmpty()
+
+    fun toJsonString(): String {
+        val obj = org.json.JSONObject()
+        obj.put("hero", heroId.name)
+        val arr = org.json.JSONArray()
+        opponents.forEach { arr.put(it.name) }
+        obj.put("opps", arr)
+        obj.put("stage", currentStage)
+        obj.put("hp", currentHp.toDouble())
+        obj.put("elapsed", elapsedSeconds)
+        obj.put("retries", retries)
+        obj.put("completed", completed)
+        return obj.toString()
+    }
+
+    companion object {
+        fun fromJsonString(raw: String?): ArcadeProgress? {
+            if (raw.isNullOrBlank()) return null
+            return runCatching {
+                val obj = org.json.JSONObject(raw)
+                val hero = CharacterId.valueOf(obj.getString("hero"))
+                val arr = obj.getJSONArray("opps")
+                val opps = buildList {
+                    for (i in 0 until arr.length()) {
+                        runCatching { CharacterId.valueOf(arr.getString(i)) }.getOrNull()?.let { add(it) }
+                    }
+                }
+                if (opps.size < 8) return null
+                ArcadeProgress(
+                    heroId = hero,
+                    opponents = opps.take(8),
+                    currentStage = obj.optInt("stage", 0).coerceIn(0, 7),
+                    currentHp = obj.optDouble("hp", 5000.0).toFloat().coerceAtLeast(1f),
+                    elapsedSeconds = obj.optInt("elapsed", 0).coerceAtLeast(0),
+                    retries = obj.optInt("retries", 0).coerceAtLeast(0),
+                    completed = obj.optBoolean("completed", false)
+                )
+            }.getOrNull()
+        }
+
+        fun createNew(heroId: CharacterId, rng: kotlin.random.Random = kotlin.random.Random.Default): ArcadeProgress {
+            val pool = GameData.playableCharacters
+                .filter { it.id != heroId && !it.id.isMonster }
+                .map { it.id }
+                .shuffled(rng)
+                .distinct()
+                .take(8)
+            val heroMaxHp = GameData.getCharacter(heroId).maxHp.toFloat()
+            return ArcadeProgress(
+                heroId = heroId,
+                opponents = pool,
+                currentStage = 0,
+                currentHp = heroMaxHp,
+                elapsedSeconds = 0,
+                retries = 0,
+                completed = false
+            )
+        }
+    }
 }
 
 enum class BotDifficulty(
@@ -689,7 +783,8 @@ data class FighterState(
     val buddhaHitsLeft: Int = 0,
     val buddhaHitAcc: Float = 0f,
     val passiveEnergyAcc: Float = 0f,
-    val passiveHealAcc: Float = 0f
+    val passiveHealAcc: Float = 0f,
+    val isArcadeBoss: Boolean = false
 )
 
 data class MinionEntity(
@@ -917,7 +1012,8 @@ data class PlayerProfile(
     val leaderboard: LeaderboardStats = LeaderboardStats(),
     val totalMonstersDefeated: Int = 0,
     val favoriteChars: Set<CharacterId> = emptySet(),
-    val customUi: CustomUiConfig = CustomUiConfig.fromPreset(CustomUiPreset.STANDAR)
+    val customUi: CustomUiConfig = CustomUiConfig.fromPreset(CustomUiPreset.STANDAR),
+    val arcadeProgress: ArcadeProgress? = null
 )
 
 data class GachaResult(
@@ -1041,6 +1137,12 @@ data class BattleSnapshot(
     val mugenMoonGlobalTimer: Float = 0f,
     val shinjuBgGlobalTimer: Float = 0f,
     val buddhaBgGlobalTimer: Float = 0f,
+    val chaosEffect: ChaosEffect? = null,
+    val chaosEffectTimer: Float = 0f,
+    val chaosNextTimer: Float = 15f,
+    val chaosAnnounceTimer: Float = 0f,
+    val arcadeStage: Int = 0, // 1..8
+    val arcadeTotalStages: Int = 8,
     val isPaused: Boolean = false,
     val matchResult: MatchResult? = null
 )

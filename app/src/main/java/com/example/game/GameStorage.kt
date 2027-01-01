@@ -132,7 +132,8 @@ class GameStorage(context: Context) {
                 .mapNotNull { runCatching { CharacterId.valueOf(it) }.getOrNull() }
                 .filter { GameData.getCharacter(it).isPlayable }
                 .toSet(),
-            customUi = CustomUiConfig.fromJsonString(prefs.getString(KEY_CUSTOM_UI_JSON, null))
+            customUi = CustomUiConfig.fromJsonString(prefs.getString(KEY_CUSTOM_UI_JSON, null)),
+            arcadeProgress = ArcadeProgress.fromJsonString(prefs.getString(KEY_ARCADE_PROGRESS_JSON, null))
         )
     }
 
@@ -192,6 +193,11 @@ class GameStorage(context: Context) {
         editor.putInt(KEY_MONSTERS_KILLED, profile.totalMonstersDefeated)
         editor.putStringSet(KEY_FAVORITE_CHARS, profile.favoriteChars.map { it.name }.toSet())
         editor.putString(KEY_CUSTOM_UI_JSON, profile.customUi.toJsonString())
+        if (profile.arcadeProgress != null) {
+            editor.putString(KEY_ARCADE_PROGRESS_JSON, profile.arcadeProgress.toJsonString())
+        } else {
+            editor.remove(KEY_ARCADE_PROGRESS_JSON)
+        }
         editor.apply()
     }
 
@@ -390,5 +396,6 @@ class GameStorage(context: Context) {
         private const val KEY_REPLAYS_JSON = "replays_json"
         private const val KEY_FAVORITE_CHARS = "favorite_chars"
         private const val KEY_CUSTOM_UI_JSON = "custom_ui_json"
+        private const val KEY_ARCADE_PROGRESS_JSON = "arcade_progress_json"
     }
 }

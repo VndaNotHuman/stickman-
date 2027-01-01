@@ -65,16 +65,16 @@ data class HeroInfoData(
  * (base punch 34f, base kick 48f, roster damage scale 0.45f, ult scale 0.70f, Sinta Tsunami 3x350=1050).
  */
 object HeroGuideData {
-    private const val BASE_PUNCH = 34f
-    private const val BASE_KICK = 48f
+    private const val BASE_PUNCH = 67f
+    private const val BASE_KICK = 93f
     private const val ROSTER_DMG_SCALE = 0.45f
-    private const val ULT_SCALE = 0.70f
+    private const val ULT_SCALE = 1.0f
 
     private fun scaledDmg(raw: Float, def: CharacterDef): Int =
         (raw * def.damageMultiplier * ROSTER_DMG_SCALE).roundToInt().coerceAtLeast(1)
 
     private fun ultDmg(raw: Float, def: CharacterDef): Int =
-        ((raw * ULT_SCALE).coerceAtMost(500f) * ROSTER_DMG_SCALE).roundToInt().coerceAtLeast(1)
+        (raw * ULT_SCALE).coerceAtMost(1200f).roundToInt().coerceAtLeast(50)
 
     private val botBrain = BotBrain()
 
@@ -210,7 +210,7 @@ object HeroGuideData {
                 "0 dmg" to "Teleport belakang + slow 2.2 dtk",
                 "3x ${scaledDmg(52f, def)} (${scaledDmg(156f, def)})" to "3 bola orbit lalu menembak"
             ),
-            "${ultDmg(350f, def)} dmg",
+            "${ultDmg(1080f, def)} dmg",
             "Stun berlutut 2 dtk + buff dmg x1.3 (2.6 dtk)"
         )
         CharacterId.BAYANGAN_EZA -> Triple(
@@ -219,7 +219,7 @@ object HeroGuideData {
                 "0 dmg" to "Teleport + slow 2.2 dtk",
                 "3x ${scaledDmg(52f, def)} (${scaledDmg(156f, def)})" to "3 bola roh gelap"
             ),
-            "${ultDmg(350f, def)} dmg",
+            "${ultDmg(1080f, def)} dmg",
             "Rantai kehampaan 2 dtk + buff dmg x1.3"
         )
         CharacterId.RAKA -> Triple(
@@ -228,7 +228,7 @@ object HeroGuideData {
                 "${scaledDmg(128f, def)} dmg" to "Ledakan tanah + bakar 5 dtk",
                 "${scaledDmg(130f, def)} dmg (krit x1.5)" to "Perisai api 4 dtk + bakar"
             ),
-            "${ultDmg(300f, def)} dmg (krit x1.5)",
+            "${ultDmg(1020f, def)} dmg (maks 1200)",
             "Bakar 5 dtk + peluang kritikal 25%"
         )
         CharacterId.SINTA -> Triple(
@@ -246,7 +246,7 @@ object HeroGuideData {
                 "${scaledDmg(110f, def)} dmg" to "Akar ikat kaki 1.5 dtk",
                 "5x ${scaledDmg(28f, def)} (${scaledDmg(140f, def)})" to "Perisai kayu 200 HP (8 dtk)"
             ),
-            "${ultDmg(330f, def)} dmg",
+            "${ultDmg(1000f, def)} dmg",
             "Akar raksasa mengikat kaki 1.5 dtk"
         )
         CharacterId.DEWI -> Triple(
@@ -255,7 +255,7 @@ object HeroGuideData {
                 "${scaledDmg(120f, def)} dmg" to "Terbang tembus + slow 1.6 dtk",
                 "${scaledDmg(160f, def)} dmg" to "Bola petir besar + dorong keras"
             ),
-            "5x ${ultDmg(68f, def)} (${ultDmg(340f, def)})",
+            "5x 210 (1050 dmg)",
             "5 sambaran petir mengikuti posisi musuh"
         )
         CharacterId.TANIA -> Triple(
@@ -264,7 +264,7 @@ object HeroGuideData {
                 "DoT area (14/dtk)" to "Genangan racun 3.6 dtk di lantai",
                 "${scaledDmg(148f, def)} dmg" to "Gigitan ular + racun 4 dtk"
             ),
-            "${ultDmg(310f, def)} dmg",
+            "${ultDmg(980f, def)} dmg",
             "Stun 1.4 dtk + racun 4.5 dtk"
         )
         CharacterId.GILANG -> Triple(
@@ -273,7 +273,7 @@ object HeroGuideData {
                 "Angin berjalan 2.8 dtk" to "Tornado mengangkat musuh",
                 "${scaledDmg(152f, def)} dmg" to "Lompat menerkam + dorong keras"
             ),
-            "10x ${ultDmg(34f, def)} (~${ultDmg(340f, def)})",
+            "10x 105 (1050 dmg)",
             "10 tebasan super cepat mengejar musuh"
         )
         CharacterId.NADIA -> Triple(
@@ -282,7 +282,7 @@ object HeroGuideData {
                 "${scaledDmg(128f, def)} dmg" to "Hujan es + slow 3.5 dtk",
                 "${scaledDmg(135f, def)} dmg" to "Beku total 2 dtk + tembok es"
             ),
-            "${ultDmg(350f, def)} dmg",
+            "${ultDmg(1050f, def)} dmg",
             "Beku 1.5 dtk + slow 5 dtk"
         )
         CharacterId.FAJAR -> Triple(
@@ -291,7 +291,7 @@ object HeroGuideData {
                 "0 dmg" to "Perisai cahaya 3.5 dtk (kurangi 50% + pantul)",
                 "${scaledDmg(152f, def)} dmg" to "Lompatan singa + dorong keras"
             ),
-            "${ultDmg(300f, def)} dmg",
+            "${ultDmg(1000f, def)} dmg",
             "Pedang langit jatuh + stun 1.4 dtk"
         )
         CharacterId.KIAN -> Triple(
@@ -300,8 +300,98 @@ object HeroGuideData {
                 "${scaledDmg(135f, def)} dmg" to "Batu meledak + lempar ke atas",
                 "${scaledDmg(180f, def)} dmg" to "Super armor -50% dmg (2 dtk) + uppercut"
             ),
-            "20x ${ultDmg(17.5f, def)} (~${ultDmg(350f, def)})",
-            "Super armor -50% dmg (2.8 dtk) + 20 tinju batu"
+            "18x 60 (1080 dmg)",
+            "Super armor -50% dmg (2.8 dtk) + 18 tinju batu"
+        )
+        CharacterId.LUNA -> Triple(
+            listOf(
+                extractDmg(def.skills.getOrNull(0)?.shortDesc ?: "", def) to "Efek kontrol / utilitas",
+                extractDmg(def.skills.getOrNull(1)?.shortDesc ?: "", def) to "Efek area / mobilitas",
+                extractDmg(def.skills.getOrNull(2)?.shortDesc ?: "", def) to "Efek khas hero"
+            ),
+            "1000 dmg",
+            def.ultimateDesc
+        )
+        CharacterId.TIKO -> Triple(
+            listOf(
+                extractDmg(def.skills.getOrNull(0)?.shortDesc ?: "", def) to "Efek kontrol / utilitas",
+                extractDmg(def.skills.getOrNull(1)?.shortDesc ?: "", def) to "Efek area / mobilitas",
+                extractDmg(def.skills.getOrNull(2)?.shortDesc ?: "", def) to "Efek khas hero"
+            ),
+            "950 dmg",
+            def.ultimateDesc
+        )
+        CharacterId.MELODI -> Triple(
+            listOf(
+                extractDmg(def.skills.getOrNull(0)?.shortDesc ?: "", def) to "Efek kontrol / utilitas",
+                extractDmg(def.skills.getOrNull(1)?.shortDesc ?: "", def) to "Efek area / mobilitas",
+                extractDmg(def.skills.getOrNull(2)?.shortDesc ?: "", def) to "Efek khas hero"
+            ),
+            "1020 dmg",
+            def.ultimateDesc
+        )
+        CharacterId.KIRA -> Triple(
+            listOf(
+                extractDmg(def.skills.getOrNull(0)?.shortDesc ?: "", def) to "Efek kontrol / utilitas",
+                extractDmg(def.skills.getOrNull(1)?.shortDesc ?: "", def) to "Efek area / mobilitas",
+                extractDmg(def.skills.getOrNull(2)?.shortDesc ?: "", def) to "Efek khas hero"
+            ),
+            "1000 dmg",
+            def.ultimateDesc
+        )
+        CharacterId.INKA -> Triple(
+            listOf(
+                extractDmg(def.skills.getOrNull(0)?.shortDesc ?: "", def) to "Efek kontrol / utilitas",
+                extractDmg(def.skills.getOrNull(1)?.shortDesc ?: "", def) to "Efek area / mobilitas",
+                extractDmg(def.skills.getOrNull(2)?.shortDesc ?: "", def) to "Efek khas hero"
+            ),
+            "1050 dmg",
+            def.ultimateDesc
+        )
+        CharacterId.BESI -> Triple(
+            listOf(
+                extractDmg(def.skills.getOrNull(0)?.shortDesc ?: "", def) to "Efek kontrol / utilitas",
+                extractDmg(def.skills.getOrNull(1)?.shortDesc ?: "", def) to "Efek area / mobilitas",
+                extractDmg(def.skills.getOrNull(2)?.shortDesc ?: "", def) to "Efek khas hero"
+            ),
+            "1060 dmg",
+            def.ultimateDesc
+        )
+        CharacterId.PASIR -> Triple(
+            listOf(
+                extractDmg(def.skills.getOrNull(0)?.shortDesc ?: "", def) to "Efek kontrol / utilitas",
+                extractDmg(def.skills.getOrNull(1)?.shortDesc ?: "", def) to "Efek area / mobilitas",
+                extractDmg(def.skills.getOrNull(2)?.shortDesc ?: "", def) to "Efek khas hero"
+            ),
+            "1040 dmg",
+            def.ultimateDesc
+        )
+        CharacterId.DALANG -> Triple(
+            listOf(
+                extractDmg(def.skills.getOrNull(0)?.shortDesc ?: "", def) to "Efek kontrol / utilitas",
+                extractDmg(def.skills.getOrNull(1)?.shortDesc ?: "", def) to "Efek area / mobilitas",
+                extractDmg(def.skills.getOrNull(2)?.shortDesc ?: "", def) to "Efek khas hero"
+            ),
+            "1020 dmg",
+            def.ultimateDesc
+        )
+        CharacterId.CACA -> Triple(
+            listOf(
+                extractDmg(def.skills.getOrNull(0)?.shortDesc ?: "", def) to "Efek kontrol / utilitas",
+                extractDmg(def.skills.getOrNull(1)?.shortDesc ?: "", def) to "Efek area / mobilitas",
+                extractDmg(def.skills.getOrNull(2)?.shortDesc ?: "", def) to "Efek khas hero"
+            ),
+            "940 dmg + 2 Summon",
+            def.ultimateDesc
+        )
+        CharacterId.KEPALA_SEKOLAH_IBLIS -> Triple(
+            listOf(
+                extractDmg(def.skills.getOrNull(0)?.shortDesc ?: "", def) to "Efek kontrol / utilitas",
+                extractDmg(def.skills.getOrNull(1)?.shortDesc ?: "", def) to "Efek area / mobilitas",
+                extractDmg(def.skills.getOrNull(2)?.shortDesc ?: "", def) to "Efek khas hero"
+            ),
+            "1100 dmg",
+            def.ultimateDesc
         )
         CharacterId.MORVA -> Triple(
             listOf(
@@ -309,7 +399,7 @@ object HeroGuideData {
                 "2 malaikat (1%/hit, maks 9%)" to "Summon malaikat maut 180 HP",
                 "${(99f * ROSTER_DMG_SCALE).roundToInt()} dmg" to "Sembuh +160 HP Morva"
             ),
-            "10% Max HP (500 dmg)",
+            "20% Max HP (1000 dmg)",
             "Eksekusi langsung jika HP musuh ≤15%"
         )
         CharacterId.JUSIN -> Triple(
@@ -318,7 +408,7 @@ object HeroGuideData {
                 "${(36f * ROSTER_DMG_SCALE).roundToInt()} dmg" to "Tarik + Karma Mark 6 dtk (bagi dmg 50/50)",
                 "${(36f * ROSTER_DMG_SCALE).roundToInt()} dmg" to "Teleport + bayangan + perisai 180 HP"
             ),
-            "Pantul 100% dmg",
+            "Pantul 100% dmg (bertahan)",
             "10 dtk meditasi: pantul semua dmg/efek + pulih 20 HP/dtk"
         )
         CharacterId.SERA -> Triple(
@@ -327,8 +417,8 @@ object HeroGuideData {
                 "${(76f * ROSTER_DMG_SCALE).roundToInt()} dmg" to "Slow 50% + hapus summon (+80 HP/summon)",
                 "Debuff mark" to "Kunci Kubur 10 dtk: +30% dmg & matikan bangkit"
             ),
-            "${(45f * ROSTER_DMG_SCALE).roundToInt()} dmg + DoT",
-            "Stun 2 dtk + racun 20/dtk (6 dtk) + kunci summon 10 dtk"
+            "624 + 5x78 (1014 dmg)",
+            "Stun 2 dtk + racun 78/dtk + kunci summon 10 dtk"
         )
         CharacterId.DAMAR -> Triple(
             listOf(
@@ -336,8 +426,8 @@ object HeroGuideData {
                 "Jahat: ${(81f * ROSTER_DMG_SCALE).roundToInt()} | Baik: 0" to "Jahat takut 2 dtk | Baik perisai 280 HP",
                 "0 dmg" to "Tukar kodam, skill berikut +50% + kebal stun 1 dtk"
             ),
-            "Gabung 2 kodam (10 dtk)",
-            "Bakar + sedot darah 30% + pulih 40 HP/dtk + perisai 250 + kebal CC"
+            "5x 200 (1000 dmg)",
+            "Gabung 2 kodam 10 dtk: bakar + sedot darah + perisai 250 + 5 tembakan"
         )
         else -> {
             val s1 = (def.skills.getOrNull(0)?.shortDesc ?: "").let { extractDmg(it, def) }
@@ -349,7 +439,7 @@ object HeroGuideData {
                     s2 to "Efek area / mobilitas",
                     s3 to "Efek khas hero"
                 ),
-                extractDmg(def.ultimateDesc, def, isUlt = true),
+                "950 dmg",
                 def.ultimateDesc
             )
         }

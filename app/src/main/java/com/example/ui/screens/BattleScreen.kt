@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 import com.example.game.AllyCommand
@@ -144,7 +145,12 @@ fun BattleScreen(
     onWatchReplay: (() -> Unit)? = null,
     onExitToMenu: () -> Unit,
     screenShakeEnabled: Boolean = true,
-    customUi: CustomUiConfig = CustomUiConfig()
+    customUi: CustomUiConfig = CustomUiConfig(),
+    arcadeStage: Int = 0,
+    arcadeStartingHp: Float? = null,
+    arcadeBoss: Boolean = false,
+    onArcadeRetry: (() -> Unit)? = null,
+    onArcadeNextStage: (() -> Unit)? = null
 ) {
     val engine = remember(
         mode, storyStageNumber, arenaId, difficulty,
@@ -152,7 +158,8 @@ fun BattleScreen(
         p2CharId, p2SkinId, p2Upgrade, p2MonsterId,
         p3CharId, p3SkinId, p3Upgrade,
         p4CharId, p4SkinId, p4Upgrade,
-        initialTrainingBehavior
+        initialTrainingBehavior,
+        arcadeStage, arcadeStartingHp, arcadeBoss
     ) {
         BattleEngine(
             mode = mode,
@@ -174,7 +181,10 @@ fun BattleScreen(
             p4CharId = p4CharId,
             p4SkinId = p4SkinId,
             p4Upgrade = p4Upgrade,
-            initialTrainingBehavior = initialTrainingBehavior
+            initialTrainingBehavior = initialTrainingBehavior,
+            arcadeStage = arcadeStage,
+            arcadeStartingHp = arcadeStartingHp,
+            arcadeBoss = arcadeBoss
         )
     }
 
@@ -400,6 +410,9 @@ fun BattleScreen(
                         text = when {
                             mode == GameMode.SURVIVAL -> "KO ${snapshot.survivalKills}"
                             mode == GameMode.BOSS_RUSH -> "BOS ${snapshot.bossRushIndex + 1}/${snapshot.bossRushTotal}"
+                            mode == GameMode.ARCADE && snapshot.p2.isArcadeBoss -> "BOS ${snapshot.arcadeStage}/${snapshot.arcadeTotalStages}"
+                            mode == GameMode.ARCADE -> "STAGE ${snapshot.arcadeStage}/${snapshot.arcadeTotalStages}"
+                            mode == GameMode.CHAOS -> "CHAOS"
                             mode == GameMode.TRAINING -> "LATIHAN"
                             isAiSpectateMode -> "AI VS AI"
                             snapshot.p2.characterId == CharacterId.KEPALA_SEKOLAH_IBLIS -> "FASE ${snapshot.p2.bossPhase}"
@@ -409,7 +422,12 @@ fun BattleScreen(
                             else -> "R${snapshot.roundNumber}"
                         },
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
-                        color = if (snapshot.p2.bossPhase == 3) Color(0xFFFF6D3A) else Color(0xFFE9D5FF)
+                        color = when {
+                            snapshot.p2.isArcadeBoss -> GoldCoin
+                            mode == GameMode.CHAOS -> Color(0xFFF43F5E)
+                            snapshot.p2.bossPhase == 3 -> Color(0xFFFF6D3A)
+                            else -> Color(0xFFE9D5FF)
+                        }
                     )
                 }
 
@@ -494,6 +512,30 @@ fun BattleScreen(
                             fontWeight = FontWeight.Bold,
                             color = if (p1DashReady) SintaCyan else TextMuted
                         )
+                    }
+                    if (mode == GameMode.CHAOS) {
+                        val activeEff = snapshot.chaosEffect
+                        val effColor = if (activeEff != null) Color(activeEff.colorHex) else Color(0xFFE879F9)
+                        val effText = if (activeEff != null) {
+                            "${activeEff.shortLabel} ${ceil(snapshot.chaosEffectTimer).toInt().coerceAtLeast(1)}d"
+                        } else {
+                            "CHAOS ${ceil(snapshot.chaosNextTimer).toInt().coerceAtLeast(1)}d"
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(effColor.copy(alpha = if (activeEff != null) 0.28f else 0.16f))
+                                .border(1.2.dp, effColor, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .testTag("badge_chaos_timer")
+                        ) {
+                            Text(
+                                text = effText,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                color = effColor
+                            )
+                        }
                     }
                     if (mode == GameMode.TWO_PLAYER) {
                         val p2DashCd = snapshot.p2.dashCooldown
@@ -590,6 +632,39 @@ fun BattleScreen(
                     .background(Color.Black.copy(alpha = if (isKo) 0.62f else if (isBerlutut) 0.55f else 0.42f))
                     .padding(horizontal = if (isKo) 36.dp else 24.dp, vertical = if (isKo) 10.dp else 6.dp)
             )
+        }
+
+        // 3b. Mode Chaos Big Center Effect Announcement Banner
+        val chaosEff = snapshot.chaosEffect
+        AnimatedVisibility(
+            visible = mode == GameMode.CHAOS && snapshot.chaosAnnounceTimer > 0f && chaosEff != null && matchResult == null && !snapshot.isPaused,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            if (chaosEff != null) {
+                val effColor = Color(chaosEff.colorHex)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .border(2.5.dp, effColor, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 26.dp, vertical = 12.dp)
+                        .testTag("chaos_announce_banner")
+                ) {
+                    Text(
+                        text = "EFEK CHAOS!",
+                        style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp, fontWeight = FontWeight.Black),
+                        color = GoldCoin
+                    )
+                    Text(
+                        text = chaosEff.title,
+                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 30.sp, fontWeight = FontWeight.Black),
+                        color = effColor
+                    )
+                }
+            }
         }
 
         // 4. Touch Controls OR AI vs AI / Spectate Control Bar
@@ -924,7 +999,20 @@ fun BattleScreen(
                     } else null,
                     onChangeChars = onChangeChars,
                     onWatchReplay = onWatchReplay,
-                    onBackToMenu = onExitToMenu
+                    onBackToMenu = onExitToMenu,
+                    arcadeStage = if (mode == GameMode.ARCADE) snapshot.arcadeStage else 0,
+                    onArcadeRetry = if (mode == GameMode.ARCADE && onArcadeRetry != null) {
+                        {
+                            matchResult = null
+                            onArcadeRetry()
+                        }
+                    } else null,
+                    onArcadeNextStage = if (mode == GameMode.ARCADE && onArcadeNextStage != null) {
+                        {
+                            matchResult = null
+                            onArcadeNextStage()
+                        }
+                    } else null
                 )
             }
         }

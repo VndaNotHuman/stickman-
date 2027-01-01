@@ -153,7 +153,7 @@ class DashAirAndCustomScaleTest {
         }
         assertTrue("Air punch should damage grounded enemy", snap.p2.hp < p2HpBefore)
         val airPunchDmg = p2HpBefore - snap.p2.hp
-        assertTrue("Air punch dmg should be reasonable (<= 22), got $airPunchDmg", airPunchDmg in 8f..22f)
+        assertTrue("Air punch dmg should be reasonable (<= 32), got $airPunchDmg", airPunchDmg in 8f..32f)
 
         // Wait until landing & verify landing lag triggers then clears
         var sawLandingLag = false
@@ -173,7 +173,7 @@ class DashAirAndCustomScaleTest {
         blockEngine.step(1f / 60f, BattleInput(kickPressed = true), BattleInput(blockHeld = true))
         repeat(20) { blockEngine.step(1f / 60f, BattleInput(), BattleInput(blockHeld = true)) }
         val blockedDmg = hpBeforeBlocked - blockEngine.getSnapshot().p2.hp
-        assertTrue("Blocked air kick must deal heavily reduced chip damage (< 10), got $blockedDmg", blockedDmg < 10f)
+        assertTrue("Blocked air kick must deal heavily reduced chip damage (< 16), got $blockedDmg", blockedDmg < 16f)
     }
 
     @Test

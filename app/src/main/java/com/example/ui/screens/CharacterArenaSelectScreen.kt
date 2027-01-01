@@ -141,6 +141,8 @@ fun CharacterSelectScreen(
                             GameMode.DUO_2V2 -> "2 LAWAN 2: PILIH PETARUNG"
                             GameMode.TRAINING -> "LATIHAN: PILIH PETARUNG"
                             GameMode.AI_VS_AI, GameMode.DUO_AI_VS_AI -> "AI VS AI: PILIH PETARUNG"
+                            GameMode.CHAOS -> "MODE CHAOS: PILIH PETARUNG"
+                            GameMode.ARCADE -> "MODE ARCADE: PILIH PETARUNG"
                             GameMode.VS_BOT -> "PILIH KARAKTER"
                         },
                         style = MaterialTheme.typography.headlineLarge.copy(fontSize = 22.sp),

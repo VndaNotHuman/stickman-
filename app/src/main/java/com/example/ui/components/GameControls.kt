@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -494,6 +495,7 @@ internal fun RuneBasicTapButton(
     drawIcon: DrawScope.(center: Offset, radius: Float, color: Color) -> Unit
 ) {
     var pressed by remember { mutableStateOf(false) }
+    val currentOnClick by rememberUpdatedState(onClick)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -513,7 +515,7 @@ internal fun RuneBasicTapButton(
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     pressed = true
-                    onClick()
+                    currentOnClick()
                     waitForUpOrCancellation()
                     pressed = false
                 }
@@ -697,9 +699,12 @@ fun SplitControls2P(
                 RuneBasicTapButton("P", Color(0xFFFF6E40), 48.dp, "p1_punch", onP1Punch) { c, r, col -> drawFistIcon(c, r, col) }
                 RuneBasicTapButton("T", GoldCoin, 48.dp, "p1_kick", onP1Kick) { c, r, col -> drawKickFootIcon(c, r, col) }
                 RuneBlockHoldButton(48.dp, SintaCyan, "p1_block", onP1Block)
-                RuneBasicTapButton("U", Color(0xFFE879F9), 48.dp, "p1_ult", { if (p1EnergyReady) onP1Ult() }) { c, r, col ->
-                    drawCircle(if (p1EnergyReady) col else col.copy(alpha = 0.35f), radius = r * 0.6f, center = c, style = Stroke(width = 3f))
-                    drawCircle(if (p1EnergyReady) GoldCoin else col.copy(alpha = 0.2f), radius = r * 0.28f, center = c)
+                RuneBasicTapButton("U", if (p1EnergyReady) GoldCoin else Color(0xFF64748B), 48.dp, "p1_ult", { if (p1EnergyReady) onP1Ult() }) { c, r, col ->
+                    if (p1EnergyReady) {
+                        drawCircle(Color(0xFFE879F9).copy(alpha = 0.45f), radius = r * 1.1f, center = c)
+                    }
+                    drawCircle(if (p1EnergyReady) GoldCoin else col.copy(alpha = 0.35f), radius = r * 0.66f, center = c, style = Stroke(width = if (p1EnergyReady) 4.5f else 2.5f))
+                    drawCircle(if (p1EnergyReady) Color(0xFFFFF59D) else col.copy(alpha = 0.2f), radius = r * 0.32f, center = c)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -711,9 +716,12 @@ fun SplitControls2P(
         // Player 2 Side
         Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                RuneBasicTapButton("U", Color(0xFFE879F9), 48.dp, "p2_ult", { if (p2EnergyReady) onP2Ult() }) { c, r, col ->
-                    drawCircle(if (p2EnergyReady) col else col.copy(alpha = 0.35f), radius = r * 0.6f, center = c, style = Stroke(width = 3f))
-                    drawCircle(if (p2EnergyReady) GoldCoin else col.copy(alpha = 0.2f), radius = r * 0.28f, center = c)
+                RuneBasicTapButton("U", if (p2EnergyReady) GoldCoin else Color(0xFF64748B), 48.dp, "p2_ult", { if (p2EnergyReady) onP2Ult() }) { c, r, col ->
+                    if (p2EnergyReady) {
+                        drawCircle(Color(0xFFE879F9).copy(alpha = 0.45f), radius = r * 1.1f, center = c)
+                    }
+                    drawCircle(if (p2EnergyReady) GoldCoin else col.copy(alpha = 0.35f), radius = r * 0.66f, center = c, style = Stroke(width = if (p2EnergyReady) 4.5f else 2.5f))
+                    drawCircle(if (p2EnergyReady) Color(0xFFFFF59D) else col.copy(alpha = 0.2f), radius = r * 0.32f, center = c)
                 }
                 RuneBlockHoldButton(48.dp, SintaCyan, "p2_block", onP2Block)
                 RuneBasicTapButton("T", GoldCoin, 48.dp, "p2_kick", onP2Kick) { c, r, col -> drawKickFootIcon(c, r, col) }
@@ -999,9 +1007,12 @@ fun CustomBattleControls2P(
             RuneBasicTapButton("P1 Tendang", GoldCoin, sz, "p1_kick", onP1Kick) { c, r, col -> drawKickFootIcon(c, r, col) }
         }
         placeBtn("p1_ult") { sz ->
-            RuneBasicTapButton("P1 Ulti", Color(0xFFE879F9), sz, "p1_ult", { if (p1EnergyReady) onP1Ult() }) { c, r, col ->
-                drawCircle(if (p1EnergyReady) col else col.copy(alpha = 0.35f), radius = r * 0.6f, center = c, style = Stroke(width = 3f))
-                drawCircle(if (p1EnergyReady) GoldCoin else col.copy(alpha = 0.2f), radius = r * 0.28f, center = c)
+            RuneBasicTapButton("P1 Ulti", if (p1EnergyReady) GoldCoin else Color(0xFF64748B), sz, "p1_ult", { if (p1EnergyReady) onP1Ult() }) { c, r, col ->
+                if (p1EnergyReady) {
+                    drawCircle(Color(0xFFE879F9).copy(alpha = 0.45f), radius = r * 1.1f, center = c)
+                }
+                drawCircle(if (p1EnergyReady) GoldCoin else col.copy(alpha = 0.35f), radius = r * 0.66f, center = c, style = Stroke(width = if (p1EnergyReady) 4.5f else 2.5f))
+                drawCircle(if (p1EnergyReady) Color(0xFFFFF59D) else col.copy(alpha = 0.2f), radius = r * 0.32f, center = c)
             }
         }
 
@@ -1027,9 +1038,12 @@ fun CustomBattleControls2P(
             RuneBasicTapButton("P2 Tendang", GoldCoin, sz, "p2_kick", onP2Kick) { c, r, col -> drawKickFootIcon(c, r, col) }
         }
         placeBtn("p2_ult") { sz ->
-            RuneBasicTapButton("P2 Ulti", Color(0xFFE879F9), sz, "p2_ult", { if (p2EnergyReady) onP2Ult() }) { c, r, col ->
-                drawCircle(if (p2EnergyReady) col else col.copy(alpha = 0.35f), radius = r * 0.6f, center = c, style = Stroke(width = 3f))
-                drawCircle(if (p2EnergyReady) GoldCoin else col.copy(alpha = 0.2f), radius = r * 0.28f, center = c)
+            RuneBasicTapButton("P2 Ulti", if (p2EnergyReady) GoldCoin else Color(0xFF64748B), sz, "p2_ult", { if (p2EnergyReady) onP2Ult() }) { c, r, col ->
+                if (p2EnergyReady) {
+                    drawCircle(Color(0xFFE879F9).copy(alpha = 0.45f), radius = r * 1.1f, center = c)
+                }
+                drawCircle(if (p2EnergyReady) GoldCoin else col.copy(alpha = 0.35f), radius = r * 0.66f, center = c, style = Stroke(width = if (p2EnergyReady) 4.5f else 2.5f))
+                drawCircle(if (p2EnergyReady) Color(0xFFFFF59D) else col.copy(alpha = 0.2f), radius = r * 0.32f, center = c)
             }
         }
     }

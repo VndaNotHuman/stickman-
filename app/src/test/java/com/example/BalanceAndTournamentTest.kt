@@ -169,23 +169,23 @@ class BalanceAndTournamentTest {
         )
         assertEquals(4800f, fighters[1]!!.hp, 1f)
 
-        // Ult Vonis Kematian = 10% of 5000 = 500 (no execute at 4800 HP)
+        // Ult Vonis Kematian = 20% of 5000 = 1000 (no execute at 4800 HP)
         NewEightHeroesKit.handleNewHeroUltimate(
             slot = 0, fighters = fighters, clones = clones,
             projectiles = projectiles, beams = beams, particles = particles,
             texts = texts, nextId = nextId
         )
-        assertEquals(4300f, fighters[1]!!.hp, 1f)
+        assertEquals(3800f, fighters[1]!!.hp, 1f)
 
-        // Execute threshold is 15% (750 HP) — at 1000 HP (20%) should NOT execute
-        fighters[1] = fighters[1]!!.copy(hp = 1000f, isDead = false)
+        // Execute threshold is 15% (750 HP) — at 1200 HP (24%) should NOT execute
+        fighters[1] = fighters[1]!!.copy(hp = 1200f, isDead = false)
         NewEightHeroesKit.handleNewHeroUltimate(
             slot = 0, fighters = fighters, clones = clones,
             projectiles = projectiles, beams = beams, particles = particles,
             texts = texts, nextId = nextId
         )
         assertFalse(fighters[1]!!.isDead)
-        assertEquals(500f, fighters[1]!!.hp, 1f)
+        assertEquals(200f, fighters[1]!!.hp, 1f)
 
         // At 750 HP (15%) SHOULD execute
         fighters[1] = fighters[1]!!.copy(hp = 750f, isDead = false)
