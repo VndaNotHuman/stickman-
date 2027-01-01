@@ -69,6 +69,9 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
         }
 
+        // Tombol volume HP mengatur volume media (suara game).
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC
+
         val storage = GameStorage(this)
         val sfx = SoundEffectsManager(this)
 
