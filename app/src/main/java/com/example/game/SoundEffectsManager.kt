@@ -146,7 +146,8 @@ class SoundEffectsManager(context: Context) {
                         .setTransferMode(AudioTrack.MODE_STATIC)
                         .build()
                     track = created
-                    if (created.state != AudioTrack.STATE_INITIALIZED) return@execute
+                    // Mode STATIC masih berstatus NO_STATIC_DATA sebelum write()
+                    if (created.state == AudioTrack.STATE_UNINITIALIZED) return@execute
                     val written = created.write(pcm, 0, pcm.size)
                     if (written < 0 || written != pcm.size) return@execute
                     created.setVolume(finalVol)
