@@ -267,6 +267,7 @@ fun BattleScreen(
         if (showPreDialog) return@LaunchedEffect
         var lastNanos = 0L
         var accumulator = 0f
+        var koSlow = 0f
         val fixedDt = 1f / 60f
         while (true) {
             withFrameNanos { frameNanos ->
@@ -331,7 +332,8 @@ fun BattleScreen(
                         }
                     } else null
 
-                    val next = engine.step(fixedDt, p1In, p2In?.let { p2Buffer.apply(it, snapshot.p2, frozen, fixedDt) })
+                    val next = engine.step(fixedDt * (if (koSlow > 0f) 0.35f else 1f), p1In, p2In?.let { p2Buffer.apply(it, snapshot.p2, frozen, fixedDt) })
+                    koSlow = if (next.roundPhase == RoundPhase.ROUND_END && snapshot.roundPhase != RoundPhase.ROUND_END) 0.6f else (koSlow - fixedDt).coerceAtLeast(0f)
                     snapshot = next
                     if (next.roundPhase == RoundPhase.MATCH_END && matchResult == null) {
                         val res = onMatchFinished(next, engine)
