@@ -576,25 +576,43 @@ object HeroKitExtensions {
                 }
             }
             CharacterId.CACA -> when (slot) {
-                1 -> { // Lempar Kapsul
-                    projectiles.add(ArenaProjectile(nextId(), ProjectileKind.CAPSULE, c.slot, c.team, c.x + dir * 32f, c.y + 56f, dir * 650f, 0f, 92f * mult, Color(0xFF38BDF8), 16f, 2.4f))
-                    texts.add(FloatingText(nextId(), "KAPSUL GACHA!", c.x, c.y + 136f, Color(0xFFFACC15), 1.08f)); sfx?.playDash()
-                }
-                2 -> { // Panggil Acak 50:50 (max 2 alive, 40% HP / 60% dmg, summon can't summon!)
+                1 -> { // Gacha Panggil: peran dibuat berlawanan dengan panggilan yang aktif
                     if (!c.isCacaSummon) {
-                        spawnCacaSummon(c, fighters, clones, texts, nextId)
+                        val active = activeSummons(c.slot, clones)
+                        var tank: Boolean? = null
+                        if (active.size >= 2) {
+                            tank = isTankSummon(active.first())
+                            clones.remove(active.first())
+                        } else if (active.size == 1) {
+                            tank = !isTankSummon(active.first())
+                        }
+                        spawnCacaSummon(c, fighters, clones, texts, nextId, tank)
                         sfx?.playItem()
                     } else {
                         t = applyDmg(t, 90f * mult, dir, false, Color(0xFF38BDF8))
                     }
                 }
-                3 -> { // Panggil Cepat + Ledakan Kapsul
-                    if (!c.isCacaSummon) spawnCacaSummon(c, fighters, clones, texts, nextId)
-                    if (abs(t.x - c.x) < 230f) {
-                        t = applyDmg(t, 115f * mult, dir, true, GoldCoin)
-                        c = addCombo(c, (115f * mult).toInt())
+                2 -> { // Kapsul Meledak: 120 damage + perisai 100 untuk semua panggilan
+                    if (abs(t.x - c.x) < 260f) {
+                        t = applyDmg(t, 120f * mult, dir, true, GoldCoin)
+                        c = addCombo(c, (120f * mult).toInt())
                     }
-                    texts.add(FloatingText(nextId(), "GACHA COMBO!", c.x, c.y + 145f, GoldCoin, 1.2f)); sfx?.playKick()
+                    for (i in clones.indices) {
+                        val cl = clones[i]
+                        if (cl.ownerSlot == c.slot && cl.kind == "CACA_SUMMON") clones[i] = cl.copy(shieldHp = 100f)
+                    }
+                    texts.add(FloatingText(nextId(), "KAPSUL MELEDAK!", c.x, c.y + 145f, GoldCoin, 1.2f)); sfx?.playKick()
+                }
+                3 -> { // Ganti Gacha: ganti unit, peran tetap sama
+                    if (!c.isCacaSummon) {
+                        val active = activeSummons(c.slot, clones)
+                        clones.removeAll(active)
+                        if (active.isEmpty()) spawnCacaSummon(c, fighters, clones, texts, nextId, null)
+                        for (old in active) {
+                            spawnCacaSummon(c, fighters, clones, texts, nextId, isTankSummon(old), old.displayName)
+                        }
+                        sfx?.playItem()
+                    }
                 }
             }
             else -> return null
@@ -625,13 +643,13 @@ object HeroKitExtensions {
 
         when (c.characterId) {
             CharacterId.LUNA -> {
-                val dmg = (290f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
                 blackHoles.add(BlackHoleEffect(nextId(), (c.x + t.x) * 0.5f, 80f, c.slot, c.team, Color(0xFF9333EA), 3.2f, 3.2f))
                 t = applyDmg(t, dmg, dir, true, Color(0xFFC084FC))
                 return addCombo(c, dmg.toInt()) to t
             }
             CharacterId.TIKO -> {
-                val dmg = (270f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (121.5f * mult * ultScale).coerceAtMost(225f)
                 val oldHp = c.hpHistory.firstOrNull()?.second ?: c.hp
                 c = c.copy(hp = max(c.hp, min(c.maxHp, oldHp + 150f)))
                 t = applyFreezeSafe(applyDmg(t, dmg, dir, true, GoldCoin), 2.2f)
@@ -639,13 +657,13 @@ object HeroKitExtensions {
                 return addCombo(c, dmg.toInt()) to t
             }
             CharacterId.MELODI -> {
-                val dmg = (310f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
                 t = applyReverseSafe(applyDmg(t, dmg, dir, true, Color(0xFFF472B6)).copy(stunTimer = 1.3f), 2.0f)
                 texts.add(FloatingText(nextId(), "KONSER TERAKHIR!", t.x, t.y + 155f, Color(0xFFF472B6), 1.3f))
                 return addCombo(c, dmg.toInt()) to t
             }
             CharacterId.KIRA -> {
-                val dmg = (300f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
                 repeat(2) { i ->
                     clones.add(CloneEntity(nextId(), (t.x + if (i == 0) -75f else 75f).coerceIn(WORLD_MIN_X, WORLD_MAX_X), 0f, if (i == 0) 320f else -320f, 0f, if (i == 0) 1 else -1, c.slot, c.team, Color(0xFFE2E8F0), 4.5f, 4.5f, kind = "KIRA_MIRROR", hp = 160f, maxHp = 160f, damage = 26f))
                 }
@@ -653,26 +671,26 @@ object HeroKitExtensions {
                 return addCombo(c, dmg.toInt()) to t
             }
             CharacterId.INKA -> {
-                val dmg = (320f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
                 cracks.add(GroundCrack(t.x, 3.0f, 3.0f, Color(0xFF312E81)))
                 clones.add(CloneEntity(nextId(), (c.x + dir * 70f).coerceIn(WORLD_MIN_X, WORLD_MAX_X), 0f, dir * 350f, 0f, dir, c.slot, c.team, Color(0xFF1E1B4B), 6.0f, 6.0f, kind = "INK_WOLF", hp = 260f, maxHp = 260f, damage = 38f))
                 t = applyDmg(t, dmg, dir, true, Color(0xFF818CF8))
                 return addCombo(c, dmg.toInt()) to t
             }
             CharacterId.BESI -> {
-                val dmg = (325f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
                 cracks.add(GroundCrack(t.x, 3.0f, 3.0f, Color(0xFF94A3B8)))
                 t = applyDmg(t, dmg, dir, true, Color(0xFFCBD5E1)).copy(stunTimer = 1.4f, vx = dir * 560f)
                 return addCombo(c, dmg.toInt()) to t
             }
             CharacterId.PASIR -> {
-                val dmg = (315f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
                 t = applyBlindSafe(applyRootSafe(applyDmg(t, dmg, dir, true, Color(0xFFEAB308)), 1.8f), 2.0f)
                 texts.add(FloatingText(nextId(), "KUBURAN PASIR!", t.x, t.y + 155f, GoldCoin, 1.3f))
                 return addCombo(c, dmg.toInt()) to t
             }
             CharacterId.DALANG -> {
-                val dmg = (310f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
                 t = applyDmg(t, dmg, dir, true, Color(0xFFC084FC)).copy(stunTimer = 1.6f)
                 texts.add(FloatingText(nextId(), "PENTAS WAYANG!", t.x, t.y + 155f, Color(0xFFE879F9), 1.35f))
                 return addCombo(c, dmg.toInt()) to t
@@ -680,10 +698,11 @@ object HeroKitExtensions {
             CharacterId.CACA -> {
                 // Ult Jackpot: summon 2 units immediately + capsule blast
                 if (!c.isCacaSummon) {
-                    spawnCacaSummon(c, fighters, clones, texts, nextId)
-                    spawnCacaSummon(c, fighters, clones, texts, nextId)
+                    clones.removeAll(activeSummons(c.slot, clones))
+                    spawnCacaSummon(c, fighters, clones, texts, nextId, true)
+                    spawnCacaSummon(c, fighters, clones, texts, nextId, false)
                 }
-                val dmg = (265f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
                 t = applyDmg(t, dmg, dir, true, GoldCoin)
                 texts.add(FloatingText(nextId(), "JACKPOT GACHA!", c.x, c.y + 155f, GoldCoin, 1.35f))
                 return addCombo(c, dmg.toInt()) to t
@@ -692,55 +711,72 @@ object HeroKitExtensions {
         }
     }
 
+    private val TANK_HEROES = setOf(
+        CharacterId.BIMO, CharacterId.KIAN, CharacterId.BESI, CharacterId.FAJAR, CharacterId.PASIR
+    )
+
+    /** Monster dengan HP di atas nilai tengah dianggap tank. */
+    private val tankMonsterIds: Set<String> by lazy {
+        val sorted = MonsterCatalog.allMonsters.sortedByDescending { it.maxHp }
+        sorted.take(sorted.size / 2).map { it.id }.toSet()
+    }
+
+    fun isTankSummon(cl: CloneEntity): Boolean {
+        val monsterId = cl.summonMonsterId
+        return if (monsterId != null) monsterId in tankMonsterIds else cl.summonCharId in TANK_HEROES
+    }
+
+    private fun activeSummons(ownerSlot: Int, clones: List<CloneEntity>) =
+        clones.filter { it.ownerSlot == ownerSlot && it.kind == "CACA_SUMMON" && it.hp > 0f }
+
     /**
-     * Pure 50:50 random Character vs Monster summon for Caca (max 2 alive, 40% HP / 60% dmg, NO pity!).
+     * Panggilan Caca. Tank: 70% HP, 40% damage. Damage: 35% HP, 85% damage.
+     * tank = null berarti perannya acak; exclude = nama yang tidak boleh keluar lagi.
      */
     fun spawnCacaSummon(
         caster: FighterState,
         fighters: Array<FighterState?>,
         clones: MutableList<CloneEntity>,
         texts: MutableList<FloatingText>,
-        nextId: () -> Int
+        nextId: () -> Int,
+        tank: Boolean? = null,
+        exclude: String = ""
     ) {
-        val current = clones.filter { it.ownerSlot == caster.slot && it.kind == "CACA_SUMMON" && it.hp > 0f }
-        if (current.size >= 2) {
-            clones.remove(current.first())
+        val asTank = tank ?: Random.nextBoolean()
+        val hpShare = if (asTank) 0.70f else 0.35f
+        val damageShare = if (asTank) 0.40f else 0.85f
+        val spawnX = (caster.x + caster.facing * (if (asTank) 100f else 45f)).coerceIn(WORLD_MIN_X, WORLD_MAX_X)
+        val heroes = GameData.playableCharacters.filter {
+            it.id != CharacterId.CACA && !it.isSecret && (it.id in TANK_HEROES) == asTank && it.name != exclude
         }
-        val rollChar = Random.nextBoolean() // EXACT 50:50!
-        val spawnX = (caster.x + caster.facing * (70f + Random.nextFloat() * 35f)).coerceIn(WORLD_MIN_X, WORLD_MAX_X)
-        if (rollChar) {
-            val pool = GameData.playableCharacters.filter { it.id != CharacterId.CACA && !it.isSecret }
-            val picked = pool.random()
-            val sHp = (picked.maxHp * 0.40f).coerceAtLeast(180f)
-            val sDmg = (34f * picked.damageMultiplier * 0.60f).coerceAtLeast(14f)
-            clones.add(
-                CloneEntity(
-                    id = nextId(),
-                    x = spawnX, y = 0f, vx = caster.facing * 200f, vy = 0f,
-                    facing = caster.facing, ownerSlot = caster.slot, ownerTeam = caster.team,
-                    color = picked.glowColor, life = 16f, maxLife = 16f,
-                    kind = "CACA_SUMMON", hp = sHp, maxHp = sHp, damage = sDmg,
-                    summonCharId = picked.id, displayName = picked.name
-                )
+        val monsters = MonsterCatalog.allMonsters.filter { (it.id in tankMonsterIds) == asTank && it.name != exclude }
+        val summon = if (heroes.isNotEmpty() && (monsters.isEmpty() || Random.nextBoolean())) {
+            val picked = heroes.random()
+            val hp = picked.maxHp * hpShare
+            CloneEntity(
+                id = nextId(), x = spawnX, y = 0f, vx = caster.facing * 200f, vy = 0f,
+                facing = caster.facing, ownerSlot = caster.slot, ownerTeam = caster.team,
+                color = picked.glowColor, life = 16f, maxLife = 16f,
+                kind = "CACA_SUMMON", hp = hp, maxHp = hp,
+                damage = 34f * picked.damageMultiplier * damageShare,
+                summonCharId = picked.id, displayName = picked.name
             )
-            texts.add(FloatingText(nextId(), "GACHA: ${picked.name.uppercase()}!", spawnX, 148f, picked.glowColor, 1.15f))
         } else {
-            val picked = MonsterCatalog.allMonsters.random()
-            val sHp = (picked.maxHp * 0.40f).coerceIn(160f, 650f)
-            val sDmg = (picked.damage * 0.60f).coerceIn(14f, 48f)
-            clones.add(
-                CloneEntity(
-                    id = nextId(),
-                    x = spawnX, y = 0f, vx = caster.facing * 180f, vy = 0f,
-                    facing = caster.facing, ownerSlot = caster.slot, ownerTeam = caster.team,
-                    color = picked.glowColor, life = 16f, maxLife = 16f,
-                    kind = "CACA_SUMMON", hp = sHp, maxHp = sHp, damage = sDmg,
-                    summonCharId = picked.mappedCharacterId, summonMonsterId = picked.id,
-                    displayName = picked.name
-                )
+            val picked = monsters.random()
+            val hp = picked.maxHp * hpShare
+            CloneEntity(
+                id = nextId(), x = spawnX, y = 0f, vx = caster.facing * 180f, vy = 0f,
+                facing = caster.facing, ownerSlot = caster.slot, ownerTeam = caster.team,
+                color = picked.glowColor, life = 16f, maxLife = 16f,
+                kind = "CACA_SUMMON", hp = hp, maxHp = hp,
+                damage = picked.damage * damageShare,
+                summonCharId = picked.mappedCharacterId, summonMonsterId = picked.id,
+                displayName = picked.name
             )
-            texts.add(FloatingText(nextId(), "GACHA: ${picked.name.uppercase()}!", spawnX, 148f, picked.glowColor, 1.12f))
         }
+        clones.add(summon)
+        val role = if (asTank) "TANK" else "DAMAGE"
+        texts.add(FloatingText(nextId(), "$role: ${summon.displayName.uppercase()}!", spawnX, 148f, summon.color, 1.12f))
     }
 
     /**

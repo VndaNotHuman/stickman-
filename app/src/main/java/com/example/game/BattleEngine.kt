@@ -1074,7 +1074,7 @@ class BattleEngine(
                 tStart = target, ally = ally, fighters = fighters,
                 particles = particles, slashes = slashes, texts = texts,
                 clones = clones, cracks = cracks, blackHoles = blackHoles,
-                applyDmg = { df, dmg, d, heavy, col -> applyDamage(df, dmg, d, heavy, particles, texts, "-${dmg.toInt()}", isUltimate = true, customColor = col, maxCap = 500f) },
+                applyDmg = { df, dmg, d, heavy, col -> applyDamage(df, dmg, d, heavy, particles, texts, "-${dmg.toInt()}", isUltimate = true, customColor = col, maxCap = 1050f, scaleForRoster = false) },
                 addCombo = { atk, dealt -> addComboAndDamage(atk, dealt, texts) },
                 nextId = { nextId++ }
             )
@@ -1377,9 +1377,9 @@ class BattleEngine(
                 val tSlot = c?.let { findNearestEnemySlot(it.slot, fighters) }
                 val t = tSlot?.let { fighters[it] }
                 if (c != null && t != null) {
-                    val dmg = (68f * c.damageBonusMult * 0.70f).coerceAtMost(500f)
+                    val dmg = (245f * c.damageBonusMult).coerceAtMost(262f)
                     bolts.add(LightningBolt(t.x + (Random.nextFloat() - 0.5f) * 26f, 0.34f, 0.34f, Random.nextInt(), pendingLightningColor))
-                    fighters[tSlot] = applyDamage(t, dmg, t.facing * -1, true, particles, texts, "⚡ -${dmg.toInt()}", isUltimate = true, maxCap = 500f, sourceKey = "dewi_ult", castId = pendingLightningCastId)
+                    fighters[tSlot] = applyDamage(t, dmg, t.facing * -1, true, particles, texts, "⚡ -${dmg.toInt()}", isUltimate = true, scaleForRoster = false, maxCap = 500f, sourceKey = "dewi_ult", castId = pendingLightningCastId)
                     fighters[c.slot] = addComboAndDamage(c, dmg.toInt(), texts)
                     spawnBurst(particles, t.x, t.y + 40f, pendingLightningColor, 14)
                     sfx?.playUltHit(); shake = max(shake, 12f)
@@ -1416,8 +1416,8 @@ class BattleEngine(
                     val dashX = (t.x - side * 52f).coerceIn(worldMinX, worldMaxX)
                     slashes.add(SlashEffect(t.x, t.y + 60f, side, c.auraColor, true, true, 0.22f, 0.22f, style = "CROSS", scale = 0.95f))
                     // Buffed multi-hit: 10 * 34 = 340 pre-mult * 0.7 = 238 total scaled!
-                    val dmg = (34f * c.damageBonusMult * 0.70f).coerceAtMost(500f)
-                    fighters[tSlot] = applyDamage(t, dmg, side, pendingTenSlashes == 0, particles, texts, "-${dmg.toInt()}", isUltimate = true, customColor = c.auraColor, maxCap = 500f, sourceKey = "gilang_ult", castId = pendingTenSlashCastId)
+                    val dmg = (98f * c.damageBonusMult).coerceAtMost(105f)
+                    fighters[tSlot] = applyDamage(t, dmg, side, pendingTenSlashes == 0, particles, texts, "-${dmg.toInt()}", isUltimate = true, customColor = c.auraColor, maxCap = 500f, scaleForRoster = false, sourceKey = "gilang_ult", castId = pendingTenSlashCastId)
                     fighters[c.slot] = addComboAndDamage(c.copy(x = dashX, facing = side, spiritLunge = 1f), dmg.toInt(), texts)
                     sfx?.playUltHit(); shake = max(shake, 11f)
                 }
@@ -1433,10 +1433,11 @@ class BattleEngine(
                 if (c != null && t != null) {
                     slashes.add(SlashEffect(c.x + c.facing * 72f, c.y + 58f, c.facing, c.auraColor, false, false, 0.2f, 0.2f, style = "FIST", scale = 0.85f))
                     if (abs(t.x - c.x) < 210f) {
-                        val isUlt = pendingStonePunchDmg <= 18f
+                        val isUlt = pendingStonePunchDmg == 17.5f
                         val scale = if (isUlt) 0.70f else 1.0f
-                        val dmg = (pendingStonePunchDmg * c.damageBonusMult * scale).coerceAtMost(if (isUlt) 500f else 400f)
-                        fighters[tSlot] = applyDamage(t, dmg, c.facing, pendingStonePunches == 0, particles, texts, "-${dmg.toInt()}", isUltimate = isUlt, customColor = c.auraColor, sourceKey = if (isUlt) "kian_ult" else "kian_s1", castId = pendingStonePunchCastId)
+                        val dmg = if (isUlt) (48.75f * c.damageBonusMult).coerceAtMost(52.5f)
+                            else (pendingStonePunchDmg * c.damageBonusMult * scale).coerceAtMost(400f)
+                        fighters[tSlot] = applyDamage(t, dmg, c.facing, pendingStonePunches == 0, particles, texts, "-${dmg.toInt()}", isUltimate = isUlt, scaleForRoster = !isUlt, customColor = c.auraColor, sourceKey = if (isUlt) "kian_ult" else "kian_s1", castId = pendingStonePunchCastId)
                         fighters[c.slot] = addComboAndDamage(c.copy(spiritLunge = 0.9f), dmg.toInt(), texts)
                         spawnBurst(particles, t.x, t.y + 54f, c.auraColor, 6, isDebris = true)
                         if (isUlt) sfx?.playUltHit() else sfx?.playSkillHit(); shake = max(shake, if (isUlt) 10f else 7f)
@@ -1609,7 +1610,7 @@ class BattleEngine(
                     cl.kind == "MORVA_ANGEL"
                 val nextVx = if (isPersistent && tgt != null) {
                     val d = tgt.x - cl.x
-                    if (abs(d) > 46f) (if (d >= 0) 1f else -1f) * (if (cl.kind == "MORVA_ANGEL") 245f else 210f) else 0f
+                    if (abs(d) > (if (cl.kind == "CACA_SUMMON" && !HeroKitExtensions.isTankSummon(cl)) 110f else 46f)) (if (d >= 0) 1f else -1f) * (if (cl.kind == "MORVA_ANGEL") 245f else 210f) else 0f
                 } else cl.vx
                 val nextFacing = if (tgt != null) (if (tgt.x >= cl.x) 1 else -1) else cl.facing
                 val nx = (cl.x + nextVx * dt).coerceIn(worldMinX, worldMaxX)
@@ -1617,6 +1618,8 @@ class BattleEngine(
                 var atkCd = max(0f, cl.attackCooldown - dt)
                 var skCd = max(0f, cl.skillCooldown - dt)
                 var hitApplied = cl.hitApplied
+                var ultUsed = cl.ultUsed
+                val reach = if (cl.kind == "CACA_SUMMON" && !HeroKitExtensions.isTankSummon(cl)) 125f else 68f
                 val ctrlTimer = max(0f, cl.controlledTimer - dt)
                 val canAttack = if (isPersistent) atkCd <= 0f else !hitApplied
                 if (canAttack) {
@@ -1624,7 +1627,7 @@ class BattleEngine(
                     for (s in 0..3) {
                         val t = fighters[s] ?: continue
                         if (t.isDead || t.team == cl.ownerTeam || NewEightHeroesKit.isUntargetable(t)) continue
-                        if (abs(nx - t.x) < 68f && (cl.kind == "MORVA_ANGEL" || abs(ny - t.y) < 78f)) {
+                        if (abs(nx - t.x) < reach && (cl.kind == "MORVA_ANGEL" || abs(ny - t.y) < 78f)) {
                             hitApplied = true
                             atkCd = if (isPersistent) (if (cl.kind == "MORVA_ANGEL") 0.85f else 1.05f) else 99f
                             when (cl.kind) {
@@ -1642,7 +1645,19 @@ class BattleEngine(
                                     break
                                 }
                                 else -> {
-                                    val dmg = cl.damage * casterMult
+                                    var dmg = cl.damage * casterMult
+                                    if (cl.kind == "CACA_SUMMON") {
+                                        // Ulti sekali per panggilan, skill tiap 5 detik
+                                        if (!ultUsed && cl.maxLife - life >= 6f) {
+                                            ultUsed = true
+                                            dmg *= 6f
+                                            texts.add(FloatingText(nextId++, "ULTI ${cl.displayName.uppercase()}!", nx, ny + 150f, cl.color, 1.2f))
+                                        } else if (skCd <= 0f) {
+                                            skCd = 5f
+                                            dmg *= 2.5f
+                                            texts.add(FloatingText(nextId++, "SKILL!", nx, ny + 132f, cl.color, 1.0f))
+                                        }
+                                    }
                                     NewEightHeroesKit.applySmartDamage(cl.ownerSlot, s, fighters, dmg, texts = texts, particles = particles, nextId = { nextId++ })
                                     fighters.getOrNull(cl.ownerSlot)?.let { fighters[cl.ownerSlot] = addComboAndDamage(it, dmg.toInt(), texts) }
                                 }
@@ -1653,7 +1668,7 @@ class BattleEngine(
                     }
                 }
                 if (cl.kind != "JUSIN_CLONE" || !hitApplied) {
-                    clIter.set(cl.copy(x = nx, y = ny, vx = nextVx, facing = nextFacing, life = life, attackCooldown = atkCd, skillCooldown = skCd, hitApplied = hitApplied, controlledTimer = ctrlTimer, miniSusanooTimer = max(0f, cl.miniSusanooTimer - dt), hitFlashTimer = max(0f, cl.hitFlashTimer - dt)))
+                    clIter.set(cl.copy(x = nx, y = ny, vx = nextVx, facing = nextFacing, life = life, attackCooldown = atkCd, skillCooldown = skCd, hitApplied = hitApplied, ultUsed = ultUsed, controlledTimer = ctrlTimer, miniSusanooTimer = max(0f, cl.miniSusanooTimer - dt), hitFlashTimer = max(0f, cl.hitFlashTimer - dt)))
                 }
             }
         }
@@ -2110,9 +2125,9 @@ class BattleEngine(
 
         when (caster.characterId) {
             CharacterId.EZA, CharacterId.BAYANGAN_EZA -> {
-                val dmg = (350f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
                 chains.add(ChainBindEffect(target.x, col, 2.0f, 2.0f))
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "BERLUTUT! -${dmg.toInt()}", isUltimate = true, maxCap = 500f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "BERLUTUT! -${dmg.toInt()}", isUltimate = true, maxCap = 1050f, scaleForRoster = false)
                     .copy(stunTimer = 2.0f, hitstunTimer = 0.4f, action = FighterAction.STUN, isBlocking = false, isKneeling = true, vx = 0f)
                 newCaster = newCaster.copy(ezaBuffTimer = 2.6f, totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
                 cracks.add(GroundCrack(newTarget.x, 3.5f, 3.5f, col))
@@ -2121,8 +2136,8 @@ class BattleEngine(
             }
             CharacterId.RAKA -> {
                 val raw = rollRakaCrit(caster, 300f * mult, texts)
-                val dmg = (raw * ultScale).coerceAtMost(500f)
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "🔥 -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(burnTimer = 5.0f, burnTickAcc = 0f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "🔥 -${dmg.toInt()}", isUltimate = true, maxCap = 1050f, scaleForRoster = false).copy(burnTimer = 5.0f, burnTickAcc = 0f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
@@ -2137,9 +2152,9 @@ class BattleEngine(
                 return UltResult(newCaster, newTarget, 0.72f, def.ultimateName)
             }
             CharacterId.BIMO -> {
-                val dmg = (330f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
                 spikes.add(GroundSpikeEffect(nextId++, newTarget.x, col, "ROOT", 1.5f, 1.5f))
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "AKAR -${dmg.toInt()}", isUltimate = true, maxCap = 500f, sourceKey = "bimo_ult", castId = nextCastId("bimo_ult")).copy(rootTimer = 1.5f, vx = 0f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "AKAR -${dmg.toInt()}", isUltimate = true, maxCap = 1050f, scaleForRoster = false, sourceKey = "bimo_ult", castId = nextCastId("bimo_ult")).copy(rootTimer = 1.5f, vx = 0f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
@@ -2153,8 +2168,8 @@ class BattleEngine(
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.TANIA -> {
-                val dmg = (310f * mult * ultScale).coerceAtMost(500f)
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "ULAR -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(stunTimer = 1.4f, poisonTimer = 4.5f, vx = 0f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "ULAR -${dmg.toInt()}", isUltimate = true, maxCap = 1050f, scaleForRoster = false).copy(stunTimer = 1.4f, poisonTimer = 4.5f, vx = 0f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
@@ -2164,17 +2179,17 @@ class BattleEngine(
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.NADIA -> {
-                val dmg = (350f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
                 spikes.add(GroundSpikeEffect(nextId++, newTarget.x, col, "ICE", 2.0f, 2.0f))
                 repeat(32) { particles.add(Particle(newTarget.x + (Random.nextFloat() - 0.5f) * 260f, 180f + Random.nextFloat() * 140f, (Random.nextFloat() - 0.5f) * 160f, -260f, Color.White, 6.5f, 1.0f, 1.0f, isSnow = true)) }
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "BADAI SALJU!", isUltimate = true, maxCap = 500f).copy(freezeTimer = 1.5f, slowTimer = 5.0f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "BADAI SALJU!", isUltimate = true, maxCap = 1050f, scaleForRoster = false).copy(freezeTimer = 1.5f, slowTimer = 5.0f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
             CharacterId.FAJAR -> {
-                val dmg = (300f * mult * ultScale).coerceAtMost(500f)
+                val dmg = (975f * mult * ultScale).coerceAtMost(1050f)
                 spikes.add(GroundSpikeEffect(nextId++, newTarget.x, GoldCoin, "SWORD", 1.5f, 1.5f))
-                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "CAHAYA -${dmg.toInt()}", isUltimate = true, maxCap = 500f).copy(stunTimer = 1.4f, vx = 0f)
+                newTarget = applyDamage(newTarget, dmg, dir, true, particles, texts, "CAHAYA -${dmg.toInt()}", isUltimate = true, maxCap = 1050f, scaleForRoster = false).copy(stunTimer = 1.4f, vx = 0f)
                 newCaster = newCaster.copy(totalDamageDealt = newCaster.totalDamageDealt + dmg.toInt())
                 return UltResult(newCaster, newTarget, overlayDur, def.ultimateName)
             }
@@ -2543,6 +2558,25 @@ class BattleEngine(
                     else mIter.set(m.copy(hp = newHp, hitFlashTimer = 0.14f, x = (m.x + attacker.facing * 45f).coerceIn(worldMinX, worldMaxX)))
                 }
             }
+        }
+
+        // Panggilan Caca yang berdiri di depan menerima pukulan lebih dulu
+        val blocker = clones.filter {
+            val distance = (it.x - attacker.x) * attacker.facing
+            it.kind == "CACA_SUMMON" && it.ownerTeam != attacker.team && distance in -18f..range &&
+                distance <= (defender.x - attacker.x) * attacker.facing + 20f && abs(it.y - attacker.y) <= 95f
+        }.minByOrNull { abs(it.x - attacker.x) }
+        if (blocker != null) {
+            val index = clones.indexOf(blocker)
+            val incoming = if (isKick) 260f else 180f
+            val absorbed = minOf(blocker.shieldHp, incoming)
+            clones[index] = blocker.copy(
+                shieldHp = blocker.shieldHp - absorbed,
+                hp = blocker.hp - (incoming - absorbed),
+                hitFlashTimer = 0.14f
+            )
+            texts.add(FloatingText(nextId++, "-${(incoming - absorbed).toInt()}", blocker.x, blocker.y + 120f, blocker.color, 0.9f))
+            return HitResolution(attacker.copy(attackHitApplied = true), defender, 3f)
         }
 
         val hit = (defender.x - attacker.x) * attacker.facing in -18f..range && abs(defender.y - attacker.y) <= verticalTol

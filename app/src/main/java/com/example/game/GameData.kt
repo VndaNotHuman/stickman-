@@ -442,11 +442,11 @@ object GameData {
             weaponName = "Mesin Gacha Punggung",
             roleSummary = "HP 5000 • Panggil Acak 50:50 (Maks 2)",
             ultimateName = "GACHA DOBEL",
-            ultimateDesc = "Panggil sampai batas 2 sekaligus secara acak murni 50:50!",
+            ultimateDesc = "Dijamin 1 tank + 1 damage, orangnya acak!",
             skills = listOf(
-                SkillDef(1, "Gacha Panggil", 7.0f, "Acak 50:50 karakter/monster (40% HP, 60% dmg)"),
+                SkillDef(1, "Gacha Panggil", 7.0f, "Panggil tank (70% HP) atau damage (85% dmg)"),
                 SkillDef(2, "Kapsul Meledak", 5.0f, "120 dmg + perisai 100 utk semua panggilan"),
-                SkillDef(3, "Ganti Gacha", 7.0f, "Ganti panggilan acak baru 50:50")
+                SkillDef(3, "Ganti Gacha", 7.0f, "Ganti panggilan, perannya tetap sama")
             ),
             maxHp = 5000, damageMultiplier = 0.95f, speedMultiplier = 1.12f, jumpMultiplier = 1.12f,
             blockDamageFactor = 0.48f, healPerSec = 0f, isPlayable = true,

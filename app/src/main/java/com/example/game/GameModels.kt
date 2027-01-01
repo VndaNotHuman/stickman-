@@ -421,7 +421,8 @@ data class CloneEntity(
     val summonCharId: CharacterId? = null,
     val summonMonsterId: String? = null,
     val displayName: String = "",
-    val miniSusanooTimer: Float = 0f
+    val miniSusanooTimer: Float = 0f,
+    val ultUsed: Boolean = false
 )
 
 data class InkWallEffect(
