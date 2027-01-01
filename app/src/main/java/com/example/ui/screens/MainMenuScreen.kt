@@ -1,5 +1,21 @@
 package com.example.ui.screens
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import com.example.game.CharacterId
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -129,7 +145,8 @@ fun MainMenuScreen(
     onOpenLeaderboard: () -> Unit,
     onOpenDailyMissions: () -> Unit,
     onOpenChaos: () -> Unit,
-    onOpenArcade: () -> Unit
+    onOpenArcade: () -> Unit,
+    onSelectHero: (CharacterId) -> Unit = {}
 ) {
     var showModeLain by remember { mutableStateOf(false) }
     var animTime by remember { mutableFloatStateOf(0f) }
@@ -141,7 +158,22 @@ fun MainMenuScreen(
         }
     }
 
-    val heroDef = GameData.getCharacter(profile.selectedCharacter)
+    // Daftar hero di menu. Yang terkunci boleh dilihat, tapi tidak bisa dipilih untuk main.
+    val heroes = GameData.playableCharacters
+    var browseId by remember(profile.selectedCharacter) { mutableStateOf(profile.selectedCharacter) }
+    val heroIndex = heroes.indexOfFirst { it.id == browseId }.coerceAtLeast(0)
+    val heroDef = GameData.getCharacter(browseId)
+    val locked = heroDef.isSecret && browseId !in profile.unlockedSecretChars
+    fun move(step: Int) {
+        if (heroes.isEmpty()) return
+        val next = heroes[(heroIndex + step + heroes.size) % heroes.size]
+        browseId = next.id
+        if (!next.isSecret || next.id in profile.unlockedSecretChars) onSelectHero(next.id)
+    }
+    val background = remember {
+        object {}.javaClass.classLoader?.getResourceAsStream("sprites/menu_bg.png")
+            ?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+    }
     val heroSkinId = profile.selectedSkins[heroDef.id] ?: GameData.getDefaultSkin(heroDef.id).id
     val heroSkin = GameData.getSkin(heroSkinId, heroDef.id)
     val heroUpg = profile.upgrades[heroDef.id]
@@ -185,54 +217,91 @@ fun MainMenuScreen(
         OtherModeSpec("Redeem Kode", "Klaim Koin Gratis", Icons.Default.MonetizationOn, Color(0xFFFDE047), "btn_open_redeem") { showModeLain = false; onOpenRedeem() }
     )
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(ShadowDeep, VoidBlack)))) {
+    Box(Modifier.fillMaxSize().background(VoidBlack)) {
+        if (background != null) {
+            Image(background, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.None)
+        }
         Column(
-            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp, 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp, 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    "STICKMAN ROH: BERLUTUT!", fontFamily = ChalkFontFamily, fontSize = 20.sp, color = GoldCoin,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                )
-                StatChip("Lv ${profile.level}", Icons.Default.Upgrade, EzaPurpleBright,
-                    progress = (profile.xp.toFloat() / GameData.XP_PER_LEVEL).coerceIn(0f, 1f))
+                StatChip("Lv ${profile.level}  ${profile.xp}/${GameData.XP_PER_LEVEL} XP", Icons.Default.Upgrade,
+                    EzaPurpleBright, progress = (profile.xp.toFloat() / GameData.XP_PER_LEVEL).coerceIn(0f, 1f))
+                Spacer(Modifier.weight(1f))
                 StatChip("${profile.coins}", Icons.Default.MonetizationOn, GoldCoin)
                 StatChip("${profile.trophies}", Icons.Default.EmojiEvents, GoldCoin, tag = "badge_trophies")
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier.size(40.dp).clip(CircleShape).background(ShadowSurface).testTag("btn_settings")
                 ) {
-                    Icon(Icons.Default.Settings, "Pengaturan", tint = TextWhite, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Settings, "Pengaturan", tint = TextWhite, modifier = Modifier.size(22.dp))
                 }
             }
 
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                val stage = RoundedCornerShape(18.dp)
-                Box(
-                    Modifier.weight(1.1f).fillMaxHeight().clip(stage)
-                        .background(Brush.verticalGradient(listOf(ShadowSurface, heroSkin.auraColor.copy(alpha = 0.18f))))
-                        .border(1.dp, ShadowBorder, stage)
-                        .clickable { onStartFlow(GameMode.VS_BOT) }
-                        .testTag("btn_char_select")
-                ) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawSegmentedFighter(
-                            f = previewFighter, scaleX = size.width / 1000f, groundY = size.height * 0.80f,
-                            scaleY = size.height / 320f, animTime = animTime, ox = 0f, oy = 0f, forcedKneelByEza = false
-                        )
+                Column(Modifier.weight(1.1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                        Text("STICKMAN", fontFamily = ChalkFontFamily, fontSize = 30.sp, color = Color(0xFFE5E7EB))
+                        Text("ROH:", fontFamily = ChalkFontFamily, fontSize = 30.sp, color = Color(0xFFFF7A1A))
                     }
-                    Column(
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Text("BERLUTUT", fontFamily = ChalkFontFamily, fontSize = 16.sp, color = Color(0xFFD8B4FE))
+                    Box(
+                        Modifier.fillMaxWidth().weight(1f)
+                            .pointerInput(browseId) {
+                                var drag = 0f
+                                detectHorizontalDragGestures(
+                                    onDragStart = { drag = 0f },
+                                    onDragEnd = { if (drag > 60f) move(-1) else if (drag < -60f) move(1) }
+                                ) { _, amount -> drag += amount }
+                            }
+                            .clickable(enabled = !locked) { onStartFlow(GameMode.VS_BOT) }
+                            .testTag("btn_char_select")
                     ) {
-                        Text("${heroDef.name.uppercase()} • ${heroDef.spiritName}", color = TextWhite,
-                            fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
-                        Text("Ketuk untuk ganti", color = TextMuted, fontSize = 10.sp)
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawOval(heroSkin.auraColor.copy(alpha = 0.3f),
+                                topLeft = Offset(size.width * 0.2f, size.height * 0.80f),
+                                size = Size(size.width * 0.6f, size.height * 0.14f))
+                            if (locked) drawContext.canvas.saveLayer(
+                                Rect(Offset.Zero, size),
+                                Paint().apply { colorFilter = ColorFilter.tint(Color(0xFF0B0614), BlendMode.SrcIn) }
+                            )
+                            drawSegmentedFighter(
+                                f = previewFighter, scaleX = size.width / 1000f, groundY = size.height * 0.87f,
+                                scaleY = size.height / 215f, animTime = animTime, ox = 0f, oy = 0f, forcedKneelByEza = false
+                            )
+                            if (locked) drawContext.canvas.restore()
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { move(-1) }, modifier = Modifier.testTag("btn_hero_prev")) {
+                            Icon(Icons.Default.ChevronLeft, "Hero sebelumnya", tint = TextWhite, modifier = Modifier.size(34.dp))
+                        }
+                        Column(Modifier.width(190.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(heroDef.name.uppercase(), color = heroSkin.auraColor, fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp, maxLines = 1)
+                            Text(
+                                if (locked) "Terkunci: buka lewat hero rahasia / Redeem Kode" else "Elemen ${heroDef.element}",
+                                color = TextWhite, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(onClick = { move(1) }, modifier = Modifier.testTag("btn_hero_next")) {
+                            Icon(Icons.Default.ChevronRight, "Hero berikutnya", tint = TextWhite, modifier = Modifier.size(34.dp))
+                        }
+                    }
+                    // Titik posisi
+                    Canvas(Modifier.fillMaxWidth(0.8f).height(5.dp)) {
+                        val gap = size.width / heroes.size.coerceAtLeast(1)
+                        for (i in heroes.indices) {
+                            drawCircle(if (i == heroIndex) heroSkin.auraColor else Color(0x66FFFFFF),
+                                radius = if (i == heroIndex) size.height / 2 else size.height / 3.5f,
+                                center = Offset(gap * (i + 0.5f), size.height / 2))
+                        }
                     }
                 }
 
@@ -240,16 +309,21 @@ fun MainMenuScreen(
                     Modifier.weight(0.9f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
                 ) {
-                    MenuCard("Lawan Bot", "1 vs 1, pilih hero & arena", Icons.Default.PlayArrow, GoldCoin,
-                        "btn_play_bot", primary = true) { onStartFlow(GameMode.VS_BOT) }
-                    MenuCard("Story", "10 bab & dialog", Icons.AutoMirrored.Filled.MenuBook, EzaPurpleBright,
-                        "btn_story_mode", onClick = onOpenStory)
-                    MenuCard("Mode Lain", "Turnamen, 2v2, Survival, dll.", Icons.Default.Apps, SintaCyan,
-                        "btn_mode_lain") { showModeLain = true }
+                    MenuCard("Lawan Bot", "Mode Cepat vs AI", Icons.Default.PlayArrow, GoldCoin,
+                        "btn_play_bot", Modifier.height(82.dp), primary = true) { onStartFlow(GameMode.VS_BOT) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MenuCard("Story", "Petualangan", Icons.AutoMirrored.Filled.MenuBook, EzaPurpleBright,
+                            "btn_story_mode", Modifier.weight(1f), onClick = onOpenStory)
+                        MenuCard("Mode Lain", "Arena • Latihan", Icons.Default.Apps, SintaCyan,
+                            "btn_mode_lain", Modifier.weight(1f)) { showModeLain = true }
+                    }
                 }
             }
 
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ShadowSurface)) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xE61A0B2E))
+                    .border(1.dp, Color(0xFF7C3AED), RoundedCornerShape(16.dp))
+            ) {
                 NavItem("Upgrade", Icons.Default.Upgrade, "btn_upgrade", Modifier.weight(1f), onClick = onOpenUpgrade)
                 NavItem("Skin", Icons.Default.Collections, "btn_skin_collection", Modifier.weight(1f), onClick = onOpenCollection)
                 NavItem("Misi", Icons.AutoMirrored.Filled.Assignment, "btn_daily_missions", Modifier.weight(1f),
@@ -296,7 +370,7 @@ private fun MenuCard(
     val shape = RoundedCornerShape(14.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().height(62.dp).clip(shape)
+        modifier = modifier.fillMaxWidth().then(Modifier.heightIn(min = 66.dp)).clip(shape)
             .background(if (primary) GoldCoin else ShadowSurface)
             .border(1.dp, if (primary) GoldCoin else ShadowBorder, shape)
             .clickable(onClick = onClick).testTag(tag).padding(horizontal = 14.dp)
@@ -317,12 +391,12 @@ private fun NavItem(
     label: String, icon: ImageVector, tag: String, modifier: Modifier, badge: Boolean = false, onClick: () -> Unit
 ) {
     Column(
-        modifier = modifier.height(50.dp).clickable(onClick = onClick).testTag(tag),
+        modifier = modifier.height(58.dp).clickable(onClick = onClick).testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Box {
-            Icon(icon, null, tint = TextWhite, modifier = Modifier.size(20.dp))
+            Icon(icon, null, tint = Color(0xFFD8B4FE), modifier = Modifier.size(30.dp))
             if (badge) Box(Modifier.align(Alignment.TopEnd).size(7.dp).clip(CircleShape).background(BossCrimson))
         }
         Text(label, color = TextMuted, fontSize = 11.sp, maxLines = 1)
