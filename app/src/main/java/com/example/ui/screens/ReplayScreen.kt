@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,10 +41,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,15 +52,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.BattleSnapshot
 import com.example.game.GameData
-import com.example.game.ReplayExportResult
+import com.example.game.ReplayExportManager
+import com.example.game.ReplayExportUiState
 import com.example.game.ReplayMemoryCache
 import com.example.game.ReplayRecord
+import com.example.game.ReplaySizeFormat
 import com.example.game.ReplayVideoExporter
 import com.example.game.buildReplaySnapshot
 import com.example.ui.components.ArenaCanvas
@@ -69,22 +77,13 @@ import com.example.ui.theme.ShadowSurface
 import com.example.ui.theme.SintaCyan
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextWhite
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * Full-fidelity Replay System (last 5 replays rendered using the REAL ArenaCanvas!).
- * Plays exact recorded BattleSnapshot frames when available in memory, and reconstructs
- * full-sprite arena snapshots from JSON metadata for persisted replays across restarts.
+ * Preserves keepScreenOn and the latest GitHub dark palette, while supporting
+ * background MP4 export (H.264 1280x720 30 FPS + synced AAC 44.1 kHz stereo SFX).
  */
-private sealed interface ExportDialogState {
-    data object Idle : ExportDialogState
-    data class Exporting(val title: String, val fileName: String, val progress: Int) : ExportDialogState
-    data class Success(val result: ReplayExportResult.Success) : ExportDialogState
-    data class Message(val title: String, val body: String, val isError: Boolean) : ExportDialogState
-}
-
 @Composable
 fun ReplayScreen(
     replays: List<ReplayRecord>,
@@ -92,55 +91,62 @@ fun ReplayScreen(
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val view = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
-    var activeReplay by remember { mutableStateOf<ReplayRecord?>(null) }
-    var exportJob by remember { mutableStateOf<Job?>(null) }
-    var exportState by remember { mutableStateOf<ExportDialogState>(ExportDialogState.Idle) }
-    var exportPercent by remember { mutableIntStateOf(0) }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            exportJob?.cancel()
-            exportJob = null
+    LaunchedEffect(context) {
+        ReplayExportManager.ensureLoaded(context)
+    }
+
+    val exportState by ReplayExportManager.state.collectAsStateWithLifecycle()
+    val downloads by ReplayExportManager.downloads.collectAsStateWithLifecycle()
+    val showExportDialog by ReplayExportManager.showDialog.collectAsStateWithLifecycle()
+    var activeReplay by remember { mutableStateOf<ReplayRecord?>(null) }
+    var pendingPermissionReplay by remember { mutableStateOf<ReplayRecord?>(null) }
+    var localPlayerError by remember { mutableStateOf<String?>(null) }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        // Export proceeds regardless of whether notification permission was granted or denied!
+        val rep = pendingPermissionReplay
+        pendingPermissionReplay = null
+        if (rep != null) {
+            ReplayExportManager.requestExport(context, rep)
         }
     }
 
-    fun startExport(rep: ReplayRecord) {
-        if (exportJob?.isActive == true) return
-        val fileName = ReplayVideoExporter.buildFileName(rep)
-        exportPercent = 0
-        exportState = ExportDialogState.Exporting(rep.title, fileName, 0)
-        exportJob = scope.launch {
-            val result = ReplayVideoExporter.exportToMp4(context, rep) { pct ->
-                exportPercent = pct
-                exportState = ExportDialogState.Exporting(rep.title, fileName, pct)
+    fun triggerDownload(rep: ReplayRecord) {
+        val current = exportState
+        if (current is ReplayExportUiState.Exporting) {
+            if (current.replayId == rep.id) {
+                ReplayExportManager.openDialog()
             }
-            exportJob = null
-            exportState = when (result) {
-                is ReplayExportResult.Success -> ExportDialogState.Success(result)
-                ReplayExportResult.Cancelled -> ExportDialogState.Message(
-                    title = "Download Dibatalkan",
-                    body = "Export dibatalkan dan file sementara yang belum selesai sudah dihapus.",
-                    isError = false
-                )
-                is ReplayExportResult.Error -> ExportDialogState.Message(
-                    title = "Gagal Download MP4",
-                    body = "${result.message} File sementara sudah dihapus.",
-                    isError = true
-                )
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                pendingPermissionReplay = rep
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
             }
         }
+        ReplayExportManager.requestExport(context, rep)
     }
 
     if (activeReplay != null) {
         ReplayPlayerView(activeReplay!!) { activeReplay = null }
         return
     }
+
+    val activeExport = exportState as? ReplayExportUiState.Exporting
 
     Box(
         Modifier
@@ -163,6 +169,27 @@ fun ReplayScreen(
                     style = MaterialTheme.typography.headlineLarge.copy(fontSize = 20.sp),
                     color = GoldCoin
                 )
+                Spacer(Modifier.weight(1f))
+                if (activeExport != null && !showExportDialog) {
+                    Box(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SintaCyan.copy(alpha = 0.16f))
+                            .border(1.dp, SintaCyan, RoundedCornerShape(10.dp))
+                            .clickable { ReplayExportManager.openDialog() }
+                            .padding(horizontal = 12.dp)
+                            .testTag("chip_active_export"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "Export ${activeExport.percent}% • ${ReplaySizeFormat.formatMb(activeExport.currentBytes)}",
+                            color = SintaCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
 
             if (replays.isEmpty()) {
@@ -173,7 +200,19 @@ fun ReplayScreen(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(replays, key = { it.id }) { rep ->
                         val hasFullCache = ReplayMemoryCache.get(rep.id) != null
-                        val isBusy = exportJob?.isActive == true
+                        val downloaded = downloads[rep.id]
+                        val isThisExporting = activeExport?.replayId == rep.id
+                        val isOtherExporting = activeExport != null && !isThisExporting
+                        val buttonText = when {
+                            isThisExporting -> "Mengexport ${activeExport?.percent ?: 0}%"
+                            isOtherExporting -> "Sedang mengexport video lain"
+                            else -> "Download MP4"
+                        }
+                        val buttonColor = when {
+                            isOtherExporting -> TextMuted
+                            isThisExporting -> GoldCoin
+                            else -> SintaCyan
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -187,12 +226,18 @@ fun ReplayScreen(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(rep.title, color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                val sizePart = if (downloaded != null && downloaded.sizeBytes > 0L) {
+                                    " • MP4: ${ReplaySizeFormat.formatMb(downloaded.sizeBytes)}"
+                                } else ""
                                 Text(
                                     "Pemenang: ${rep.winnerName} • ${rep.durationSec}dtk • ${rep.date}" +
                                         (if (rep.is2v2) " • 2v2" else "") +
-                                        (if (hasFullCache) " • FULL FX" else ""),
+                                        (if (hasFullCache) " • FULL FX" else "") +
+                                        sizePart,
                                     color = TextMuted,
-                                    fontSize = 12.sp
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Row(
@@ -200,23 +245,24 @@ fun ReplayScreen(
                                 modifier = Modifier
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isBusy) Color.White.copy(alpha = 0.08f) else SintaCyan.copy(alpha = 0.16f))
-                                    .border(1.2.dp, if (isBusy) TextMuted else SintaCyan, RoundedCornerShape(10.dp))
-                                    .clickable(enabled = !isBusy) { startExport(rep) }
+                                    .background(if (isOtherExporting) Color.White.copy(alpha = 0.06f) else buttonColor.copy(alpha = 0.16f))
+                                    .border(1.2.dp, buttonColor, RoundedCornerShape(10.dp))
+                                    .clickable(enabled = !isOtherExporting) { triggerDownload(rep) }
                                     .padding(horizontal = 10.dp)
                                     .testTag("btn_download_mp4_${rep.id}")
                             ) {
                                 Icon(
                                     Icons.Default.Download,
-                                    contentDescription = "Download MP4",
-                                    tint = if (isBusy) TextMuted else SintaCyan
+                                    contentDescription = buttonText,
+                                    tint = buttonColor
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    "Download MP4",
-                                    color = if (isBusy) TextMuted else SintaCyan,
+                                    buttonText,
+                                    color = buttonColor,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
+                                    fontSize = 11.sp,
+                                    maxLines = 1
                                 )
                             }
                             Row(
@@ -233,16 +279,19 @@ fun ReplayScreen(
             }
         }
 
-        // Export progress / result dialog
+        // Export progress / result dialog (stays synced with background ReplayExportManager)
         val curState = exportState
-        if (curState !is ExportDialogState.Idle) {
+        val missingPlayerMsg = localPlayerError
+        if (showExportDialog && curState !is ReplayExportUiState.Idle) {
             Dialog(
                 onDismissRequest = {
-                    if (curState !is ExportDialogState.Exporting) {
-                        exportState = ExportDialogState.Idle
+                    if (curState is ReplayExportUiState.Exporting) {
+                        ReplayExportManager.hideDialog()
+                    } else {
+                        ReplayExportManager.dismissState()
                     }
                 },
-                properties = DialogProperties(dismissOnBackPress = curState !is ExportDialogState.Exporting, dismissOnClickOutside = false)
+                properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false)
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -252,18 +301,27 @@ fun ReplayScreen(
                         .clip(RoundedCornerShape(18.dp))
                         .background(ShadowSurface)
                         .border(2.dp, when (curState) {
-                            is ExportDialogState.Success -> Color(0xFF4ADE80)
-                            is ExportDialogState.Message -> if (curState.isError) BossCrimson else GoldCoin
+                            is ReplayExportUiState.Success -> Color(0xFF4ADE80)
+                            is ReplayExportUiState.Error -> BossCrimson
+                            is ReplayExportUiState.Cancelled -> GoldCoin
                             else -> SintaCyan
                         }, RoundedCornerShape(18.dp))
                         .padding(20.dp)
                 ) {
                     when (curState) {
-                        is ExportDialogState.Exporting -> {
-                            Text("Merekam Video MP4...", color = SintaCyan, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                        is ReplayExportUiState.Exporting -> {
+                            val curMb = ReplaySizeFormat.formatMb(curState.currentBytes)
+                            val estMb = ReplaySizeFormat.formatMb(curState.estimatedTotalBytes)
+                            Text(
+                                "Mengexport video... ${curState.percent}% - $curMb",
+                                color = SintaCyan,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 17.sp,
+                                modifier = Modifier.testTag("export_progress_text")
+                            )
                             Text(curState.fileName, color = TextMuted, fontSize = 12.sp)
                             LinearProgressIndicator(
-                                progress = { (exportPercent / 100f).coerceIn(0f, 1f) },
+                                progress = { (curState.percent / 100f).coerceIn(0f, 1f) },
                                 color = GoldCoin,
                                 trackColor = Color.Black.copy(alpha = 0.45f),
                                 modifier = Modifier
@@ -272,45 +330,50 @@ fun ReplayScreen(
                                     .clip(RoundedCornerShape(5.dp))
                             )
                             Text(
-                                "${exportPercent}%  •  1280×720 30 FPS (H.264)",
+                                "$curMb dari sekitar $estMb  •  1280×720 30 FPS (H.264 + AAC)",
                                 color = TextWhite,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                modifier = Modifier.testTag("export_progress_text")
+                                fontSize = 12.sp,
+                                modifier = Modifier.testTag("export_size_text")
                             )
-                            Button(
-                                onClick = {
-                                    exportJob?.cancel()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = BossCrimson),
-                                modifier = Modifier.height(48.dp).testTag("btn_cancel_export")
-                            ) {
-                                Text("Batal", fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = { ReplayExportManager.hideDialog() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = EzaPurple),
+                                    modifier = Modifier.height(48.dp).testTag("btn_hide_export_dialog")
+                                ) {
+                                    Text("Latar Belakang", fontWeight = FontWeight.Bold)
+                                }
+                                Button(
+                                    onClick = { ReplayExportManager.cancelExport(context) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = BossCrimson),
+                                    modifier = Modifier.height(48.dp).testTag("btn_cancel_export")
+                                ) {
+                                    Text("Batal", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
-                        is ExportDialogState.Success -> {
+                        is ReplayExportUiState.Success -> {
+                            val sizeMb = ReplaySizeFormat.formatMb(curState.sizeBytes)
                             Text(
-                                "Video berhasil didownload",
+                                "Video berhasil didownload ($sizeMb)",
                                 color = Color(0xFF4ADE80),
                                 fontWeight = FontWeight.Black,
-                                fontSize = 18.sp,
+                                fontSize = 17.sp,
                                 modifier = Modifier.testTag("export_success_text")
                             )
+                            val audioNote = if (curState.hasAudio) " • Dengan audio SFX" else " • Tanpa suara (fallback)"
                             Text(
-                                "Tersimpan di ${curState.result.locationLabel} (${curState.result.durationSec} dtk)",
+                                "Tersimpan di ${curState.locationLabel} (${curState.durationSec} dtk)$audioNote",
                                 color = TextMuted,
                                 fontSize = 12.sp
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
                                     onClick = {
-                                        val opened = ReplayVideoExporter.openExportedVideo(context, curState.result.uri)
+                                        val opened = ReplayVideoExporter.openExportedVideo(context, curState.uri)
                                         if (!opened) {
-                                            exportState = ExportDialogState.Message(
-                                                title = "Aplikasi Pemutar Tidak Ditemukan",
-                                                body = "Video tetap tersimpan aman di ${curState.result.locationLabel}. Buka lewat Galeri atau File Manager HP.",
-                                                isError = false
-                                            )
+                                            localPlayerError = "Aplikasi pemutar video tidak ditemukan. Video tetap tersimpan aman di ${curState.locationLabel}."
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = GoldCoin, contentColor = ShadowDeep),
@@ -319,7 +382,7 @@ fun ReplayScreen(
                                     Text("Buka Video", fontWeight = FontWeight.Black)
                                 }
                                 Button(
-                                    onClick = { exportState = ExportDialogState.Idle },
+                                    onClick = { ReplayExportManager.dismissState() },
                                     colors = ButtonDefaults.buttonColors(containerColor = EzaPurple),
                                     modifier = Modifier.height(48.dp).testTag("btn_close_export_dialog")
                                 ) {
@@ -327,30 +390,68 @@ fun ReplayScreen(
                                 }
                             }
                         }
-                        is ExportDialogState.Message -> {
+                        is ReplayExportUiState.Cancelled -> {
+                            Text("Download Dibatalkan", color = GoldCoin, fontWeight = FontWeight.Black, fontSize = 17.sp)
                             Text(
-                                curState.title,
-                                color = if (curState.isError) BossCrimson else GoldCoin,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 17.sp
+                                "Export dibatalkan dan file sementara yang belum selesai sudah dihapus.",
+                                color = TextWhite,
+                                fontSize = 12.sp
                             )
-                            Text(curState.body, color = TextWhite, fontSize = 12.sp)
                             Button(
-                                onClick = { exportState = ExportDialogState.Idle },
+                                onClick = { ReplayExportManager.dismissState() },
                                 colors = ButtonDefaults.buttonColors(containerColor = EzaPurple),
                                 modifier = Modifier.height(48.dp).testTag("btn_close_export_dialog")
                             ) {
                                 Text("Tutup", fontWeight = FontWeight.Bold)
                             }
                         }
-                        ExportDialogState.Idle -> Unit
+                        is ReplayExportUiState.Error -> {
+                            Text("Gagal Download MP4", color = BossCrimson, fontWeight = FontWeight.Black, fontSize = 17.sp)
+                            Text(
+                                "${curState.message} File sementara sudah dihapus.",
+                                color = TextWhite,
+                                fontSize = 12.sp
+                            )
+                            Button(
+                                onClick = { ReplayExportManager.dismissState() },
+                                colors = ButtonDefaults.buttonColors(containerColor = EzaPurple),
+                                modifier = Modifier.height(48.dp).testTag("btn_close_export_dialog")
+                            ) {
+                                Text("Tutup", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        ReplayExportUiState.Idle -> Unit
+                    }
+                }
+            }
+        }
+
+        if (missingPlayerMsg != null) {
+            Dialog(onDismissRequest = { localPlayerError = null }) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(ShadowSurface)
+                        .border(2.dp, GoldCoin, RoundedCornerShape(18.dp))
+                        .padding(20.dp)
+                ) {
+                    Text("Aplikasi Pemutar Tidak Ditemukan", color = GoldCoin, fontWeight = FontWeight.Black, fontSize = 17.sp)
+                    Text(missingPlayerMsg, color = TextWhite, fontSize = 12.sp)
+                    Button(
+                        onClick = { localPlayerError = null },
+                        colors = ButtonDefaults.buttonColors(containerColor = EzaPurple),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text("Tutup", fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
     }
 }
-
 
 @Composable
 private fun ReplayPlayerView(replay: ReplayRecord, onClose: () -> Unit) {
@@ -380,7 +481,6 @@ private fun ReplayPlayerView(replay: ReplayRecord, onClose: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0E1118))) {
-        // REAL ArenaCanvas rendering real backdrop, sprites, effects, summons, puppets & fusion!
         if (currentSnapshot != null) {
             ArenaCanvas(
                 snapshot = currentSnapshot,
@@ -388,7 +488,6 @@ private fun ReplayPlayerView(replay: ReplayRecord, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Replay HUD bars (2 fighters or 4 fighters in 2v2!)
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -461,7 +560,6 @@ private fun ReplayPlayerView(replay: ReplayRecord, onClose: () -> Unit) {
             }
         }
 
-        // Bottom controls (0.5x / 1x / 2x / 4x + TUTUP)
         Row(
             Modifier
                 .fillMaxWidth()

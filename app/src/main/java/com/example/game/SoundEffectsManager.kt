@@ -40,7 +40,7 @@ class SoundEffectsManager(context: Context) {
         .build()
     private val ids = ConcurrentHashMap<ShortArray, Int>()
     private val ready = ConcurrentHashMap.newKeySet<Int>()
-    private val sampleRate = 22050
+    private val sampleRate = SfxSynth.SAMPLE_RATE
 
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         context.getSystemService(VibratorManager::class.java)?.defaultVibrator
@@ -172,14 +172,46 @@ class SoundEffectsManager(context: Context) {
         soundPool.release()
     }
 
-    private fun buildNoiseThud(duration: Float, startHz: Float, endHz: Float, noiseMix: Float): ShortArray {
-        val count = (sampleRate * duration).toInt()
+    private fun buildNoiseThud(duration: Float, startHz: Float, endHz: Float, noiseMix: Float): ShortArray =
+        SfxSynth.buildNoiseThud(duration, startHz, endHz, noiseMix)
+
+    private fun buildImpact(duration: Float, startHz: Float, endHz: Float, snap: Float, body: Float): ShortArray =
+        SfxSynth.buildImpact(duration, startHz, endHz, snap, body)
+
+    private fun buildElement(element: String, duration: Float): ShortArray =
+        SfxSynth.buildElement(element, duration)
+
+    private fun buildMetallicClang(duration: Float, baseHz: Float): ShortArray =
+        SfxSynth.buildMetallicClang(duration, baseHz)
+
+    private fun buildWhoosh(duration: Float): ShortArray =
+        SfxSynth.buildWhoosh(duration)
+
+    private fun buildChime(duration: Float, freqs: FloatArray): ShortArray =
+        SfxSynth.buildChime(duration, freqs)
+
+    private fun buildKoBoom(duration: Float): ShortArray =
+        SfxSynth.buildKoBoom(duration)
+
+    private fun buildUltimateRoar(duration: Float, lowHz: Float, highHz: Float, isEza: Boolean): ShortArray =
+        SfxSynth.buildUltimateRoar(duration, lowHz, highHz, isEza)
+}
+
+/**
+ * Pure PCM waveform generators shared verbatim between live SoundEffectsManager
+ * and offline ReplayAudioBuilder (zero change to gameplay audio, no new sounds).
+ */
+internal object SfxSynth {
+    const val SAMPLE_RATE = 22050
+
+    fun buildNoiseThud(duration: Float, startHz: Float, endHz: Float, noiseMix: Float): ShortArray {
+        val count = (SAMPLE_RATE * duration).toInt()
         val out = ShortArray(count)
         var phase = 0.0
         for (i in 0 until count) {
             val t = i.toFloat() / count
             val freq = startHz + (endHz - startHz) * t
-            phase += 2.0 * PI * freq / sampleRate
+            phase += 2.0 * PI * freq / SAMPLE_RATE
             val env = exp(-t * 8.0).toFloat()
             val tone = sin(phase).toFloat()
             val noise = Random.nextFloat() * 2f - 1f
@@ -190,18 +222,18 @@ class SoundEffectsManager(context: Context) {
     }
 
     // Pukulan = "klik" awal + hantaman kulit + bass yang turun nada
-    private fun buildImpact(duration: Float, startHz: Float, endHz: Float, snap: Float, body: Float): ShortArray {
-        val count = (sampleRate * duration).toInt()
+    fun buildImpact(duration: Float, startHz: Float, endHz: Float, snap: Float, body: Float): ShortArray {
+        val count = (SAMPLE_RATE * duration).toInt()
         val out = ShortArray(count)
         var phase = 0.0
         var low = 0f
         for (i in 0 until count) {
             val t = i.toFloat() / count
-            val sec = i.toFloat() / sampleRate
+            val sec = i.toFloat() / SAMPLE_RATE
             val noise = Random.nextFloat() * 2f - 1f
             low += (noise - low) * 0.25f
             val freq = endHz + (startHz - endHz) * exp(-sec * 35f)
-            phase += 2.0 * PI * freq / sampleRate
+            phase += 2.0 * PI * freq / SAMPLE_RATE
             val click = noise * exp(-sec * 600f) * snap
             val smack = low * exp(-sec * 55f) * 1.6f * snap
             val bass = sin(phase).toFloat() * exp(-t * 5f) * body * 1.4f
@@ -213,8 +245,8 @@ class SoundEffectsManager(context: Context) {
         return out
     }
 
-    private fun buildElement(element: String, duration: Float): ShortArray {
-        val count = (sampleRate * duration).toInt()
+    fun buildElement(element: String, duration: Float): ShortArray {
+        val count = (SAMPLE_RATE * duration).toInt()
         val buf = FloatArray(count)
         var low = 0f
         var spark = 0f
@@ -222,7 +254,7 @@ class SoundEffectsManager(context: Context) {
         val tau = (2.0 * PI).toFloat()
         for (i in 0 until count) {
             val t = i.toFloat() / count
-            val sec = i.toFloat() / sampleRate
+            val sec = i.toFloat() / SAMPLE_RATE
             val z = Random.nextFloat() * 2f - 1f
             low += (z - low) * 0.08f
             val hi = z - low
@@ -238,7 +270,7 @@ class SoundEffectsManager(context: Context) {
                 "LIGHTNING" -> 95f
                 else -> 68f
             }
-            phase += 2.0 * PI * freq / sampleRate
+            phase += 2.0 * PI * freq / SAMPLE_RATE
             val tone = sin(phase).toFloat()
             buf[i] = when (element) {
                 "LIGHTNING" -> hi * (1.4f * exp(-sec * 25f) + spark * (1f - t)) +
@@ -263,12 +295,12 @@ class SoundEffectsManager(context: Context) {
         }
     }
 
-    private fun buildMetallicClang(duration: Float, baseHz: Float): ShortArray {
-        val count = (sampleRate * duration).toInt()
+    fun buildMetallicClang(duration: Float, baseHz: Float): ShortArray {
+        val count = (SAMPLE_RATE * duration).toInt()
         val out = ShortArray(count)
         for (i in 0 until count) {
             val t = i.toFloat() / count
-            val sec = i.toFloat() / sampleRate
+            val sec = i.toFloat() / SAMPLE_RATE
             val env = exp(-t * 9.5).toFloat()
             val wave = 0.5f * sin(2.0 * PI * baseHz * sec).toFloat() +
                 0.3f * sin(2.0 * PI * (baseHz * 1.49f) * sec).toFloat() +
@@ -278,8 +310,8 @@ class SoundEffectsManager(context: Context) {
         return out
     }
 
-    private fun buildWhoosh(duration: Float): ShortArray {
-        val count = (sampleRate * duration).toInt()
+    fun buildWhoosh(duration: Float): ShortArray {
+        val count = (SAMPLE_RATE * duration).toInt()
         val out = ShortArray(count)
         var prev = 0f
         for (i in 0 until count) {
@@ -293,14 +325,14 @@ class SoundEffectsManager(context: Context) {
         return out
     }
 
-    private fun buildChime(duration: Float, freqs: FloatArray): ShortArray {
-        val count = (sampleRate * duration).toInt()
+    fun buildChime(duration: Float, freqs: FloatArray): ShortArray {
+        val count = (SAMPLE_RATE * duration).toInt()
         val out = ShortArray(count)
         val noteLen = count / freqs.size.coerceAtLeast(1)
         for (i in 0 until count) {
             val idx = (i / noteLen).coerceAtMost(freqs.lastIndex)
             val localT = (i % noteLen).toFloat() / noteLen
-            val sec = i.toFloat() / sampleRate
+            val sec = i.toFloat() / SAMPLE_RATE
             val env = exp(-localT * 4.0).toFloat()
             val wave = sin(2.0 * PI * freqs[idx] * sec).toFloat()
             out[i] = (wave * env * 0.55f * Short.MAX_VALUE).toInt().toShort()
@@ -308,14 +340,14 @@ class SoundEffectsManager(context: Context) {
         return out
     }
 
-    private fun buildKoBoom(duration: Float): ShortArray {
-        val count = (sampleRate * duration).toInt()
+    fun buildKoBoom(duration: Float): ShortArray {
+        val count = (SAMPLE_RATE * duration).toInt()
         val out = ShortArray(count)
         var phase = 0.0
         for (i in 0 until count) {
             val t = i.toFloat() / count
             val freq = 140f * exp(-t * 3.0).toFloat() + 34f
-            phase += 2.0 * PI * freq / sampleRate
+            phase += 2.0 * PI * freq / SAMPLE_RATE
             val env = exp(-t * 3.4).toFloat()
             val noise = (Random.nextFloat() * 2f - 1f) * 0.38f * exp(-t * 5.0).toFloat()
             val sample = (sin(phase).toFloat() * 0.75f + noise) * env
@@ -324,8 +356,8 @@ class SoundEffectsManager(context: Context) {
         return out
     }
 
-    private fun buildUltimateRoar(duration: Float, lowHz: Float, highHz: Float, isEza: Boolean): ShortArray {
-        val count = (sampleRate * duration).toInt()
+    fun buildUltimateRoar(duration: Float, lowHz: Float, highHz: Float, isEza: Boolean): ShortArray {
+        val count = (SAMPLE_RATE * duration).toInt()
         val out = ShortArray(count)
         var phaseA = 0.0
         var phaseB = 0.0
@@ -333,12 +365,12 @@ class SoundEffectsManager(context: Context) {
             val t = i.toFloat() / count
             val baseFreq = lowHz + (1f - t) * (highHz - lowHz)
             val harmFreq = if (isEza) baseFreq * 1.5f + sin(t * 24f) * 12f else baseFreq * 2.01f
-            phaseA += 2.0 * PI * baseFreq / sampleRate
-            phaseB += 2.0 * PI * harmFreq / sampleRate
+            phaseA += 2.0 * PI * baseFreq / SAMPLE_RATE
+            phaseB += 2.0 * PI * harmFreq / SAMPLE_RATE
             val attack = (t * 8f).coerceAtMost(1f)
             val decay = (1f - t * 0.85f).coerceAtLeast(0f)
             val env = attack * decay
-            val shimmer = if (isEza && t > 0.25f) 0.22f * sin(2.0 * PI * 880.0 * (i.toFloat() / sampleRate)).toFloat() * (1f - t) else 0f
+            val shimmer = if (isEza && t > 0.25f) 0.22f * sin(2.0 * PI * 880.0 * (i.toFloat() / SAMPLE_RATE)).toFloat() * (1f - t) else 0f
             val noise = (Random.nextFloat() * 2f - 1f) * 0.25f * (1f - t)
             val sample = (sin(phaseA).toFloat() * 0.55f + sin(phaseB).toFloat() * 0.30f + noise + shimmer) * env
             out[i] = (sample.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()

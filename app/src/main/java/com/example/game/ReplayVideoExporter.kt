@@ -11,6 +11,7 @@ import android.graphics.RectF
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
@@ -34,6 +35,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,7 +48,9 @@ sealed class ReplayExportResult {
         val uri: Uri,
         val fileName: String,
         val locationLabel: String,
-        val durationSec: Int
+        val durationSec: Int,
+        val sizeBytes: Long,
+        val hasAudio: Boolean
     ) : ReplayExportResult()
 
     data object Cancelled : ReplayExportResult()
@@ -137,12 +141,13 @@ internal fun buildReplaySnapshot(
 
 /**
  * Exports an existing ReplayRecord into a real 1280x720 30 FPS H.264 MP4 video
- * directly from the game's DrawScope renderer using MediaCodec + MediaMuxer.
+ * with synchronized AAC 44.1 kHz stereo SFX audio using MediaCodec + MediaMuxer.
  *
- * - Zero MediaProjection / screen recording permissions required.
- * - Reuses ONE single Bitmap and pixel buffer to keep memory usage low.
- * - Encodes video-only (no audio) into a temp file first, then atomically publishes
- *   to Movies/StickmanRoh on Android 10+ (MediaStore) or app Movies folder on API 24-28.
+ * - Zero MediaProjection / screen recording / storage permissions required.
+ * - Reuses ONE single Bitmap and pixel buffer for low RAM usage.
+ * - Records video-only first, encodes synchronized SFX audio separately, then muxes
+ *   losslessly together. If audio encoding/muxing fails, falls back cleanly to video-only MP4.
+ * - Publishes atomically to Movies/StickmanRoh on Android 10+ (MediaStore) or app Movies folder (API 24-28).
  */
 object ReplayVideoExporter {
     const val VIDEO_WIDTH = 1280
@@ -152,6 +157,7 @@ object ReplayVideoExporter {
     private const val I_FRAME_INTERVAL_SEC = 1
     private const val TIMEOUT_US = 10_000L
     private const val RELATIVE_FOLDER = "StickmanRoh"
+    private const val AUDIO_CHUNK_FRAMES = 1024
 
     /** Generates safe filename such as `replay_kian_2027-01-01.mp4`. */
     fun buildFileName(replay: ReplayRecord): String {
@@ -172,9 +178,34 @@ object ReplayVideoExporter {
         return ceil(safeSec * VIDEO_FPS).toInt().coerceAtLeast(1)
     }
 
+    /** Estimates starting total MP4 size in bytes before encoding begins. */
+    fun estimateInitialBytes(replay: ReplayRecord): Long {
+        val sec = replay.durationSec.coerceAtLeast(1).toLong()
+        return estimateTotalBytes(sec.toFloat(), observedBytes = 0L, completedUnits = 0, totalUnits = 1)
+    }
+
+    /** Dynamically refines estimated total MP4 size from actual written bytes. */
+    fun estimateTotalBytes(
+        durationSec: Float,
+        observedBytes: Long,
+        completedUnits: Int,
+        totalUnits: Int
+    ): Long {
+        val baseline = ((VIDEO_BIT_RATE + ReplayAudioBuilder.AUDIO_BIT_RATE).toDouble() / 8.0 * durationSec.coerceAtLeast(1f)).toLong()
+        if (totalUnits <= 0 || completedUnits <= 0) return baseline.coerceAtLeast(100_000L)
+        val progress = completedUnits.toDouble() / totalUnits.toDouble()
+        if (progress < 0.12 || observedBytes < 96_000L) {
+            return maxOf(baseline, observedBytes)
+        }
+        val extrapolated = (observedBytes.toDouble() / progress).toLong()
+        // Smooth blend early on, then follow actual observed rate closely
+        val weightActual = ((progress - 0.12) / 0.50).coerceIn(0.25, 1.0)
+        val blended = (baseline * (1.0 - weightActual) + extrapolated * weightActual).toLong()
+        return maxOf(blended, observedBytes)
+    }
+
     /**
      * BT.601 RGB -> YUV420 converter (video range, clamped 0..255).
-     * Returns packed Triple(y, u, v) suitable for unit testing and fallback packing.
      */
     internal fun rgbToYuv(r: Int, g: Int, b: Int): Triple<Int, Int, Int> {
         val y = (((66 * r + 129 * g + 25 * b + 128) shr 8) + 16).coerceIn(0, 255)
@@ -186,7 +217,7 @@ object ReplayVideoExporter {
     suspend fun exportToMp4(
         context: Context,
         replay: ReplayRecord,
-        onProgress: (percent: Int) -> Unit
+        onProgress: (ReplayExportProgress) -> Unit
     ): ReplayExportResult = withContext(Dispatchers.Default) {
         val cachedSnapshots = ReplayMemoryCache.get(replay.id)
         val maxT = cachedSnapshots?.lastOrNull()?.elapsedMatchTime
@@ -199,7 +230,10 @@ object ReplayVideoExporter {
         val totalFrames = computeFrameCount(maxT)
         val fileName = buildFileName(replay)
         val tempDir = File(context.cacheDir, "replay_exports").apply { mkdirs() }
-        val tempFile = File(tempDir, "tmp_${System.currentTimeMillis()}_$fileName")
+        val stamp = System.currentTimeMillis()
+        val tempVideoFile = File(tempDir, "tmp_v_${stamp}_$fileName")
+        val tempAudioFile = File(tempDir, "tmp_a_${stamp}_$fileName.m4a")
+        val tempMuxedFile = File(tempDir, "tmp_m_${stamp}_$fileName")
 
         var codec: MediaCodec? = null
         var muxer: MediaMuxer? = null
@@ -209,12 +243,25 @@ object ReplayVideoExporter {
         var pendingMediaUri: Uri? = null
         var fallbackDestFile: File? = null
 
-        try {
-            suspend fun reportProgress(pct: Int) {
-                withContext(Dispatchers.Main.immediate) { onProgress(pct) }
-            }
-            reportProgress(0)
+        val audioRecorder = ReplayAudioBuilder.EventRecorder()
 
+        suspend fun reportProgress(pct: Int, curBytes: Long, estBytes: Long) {
+            withContext(Dispatchers.Main.immediate) {
+                onProgress(
+                    ReplayExportProgress(
+                        percent = pct.coerceIn(0, 100),
+                        currentBytes = curBytes.coerceAtLeast(0L),
+                        estimatedTotalBytes = maxOf(estBytes, curBytes, 1L)
+                    )
+                )
+            }
+        }
+
+        try {
+            val initEst = estimateTotalBytes(maxT, 0L, 0, totalFrames)
+            reportProgress(0, 0L, initEst)
+
+            // === STEP 1: Encode 1280x720 30 FPS H.264 video while collecting synced SFX events ===
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, VIDEO_WIDTH, VIDEO_HEIGHT).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
                 setInteger(MediaFormat.KEY_BIT_RATE, VIDEO_BIT_RATE)
@@ -227,11 +274,10 @@ object ReplayVideoExporter {
             encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             encoder.start()
 
-            val mp4Muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val mp4Muxer = MediaMuxer(tempVideoFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             muxer = mp4Muxer
             val bufferInfo = MediaCodec.BufferInfo()
 
-            // Single reusable offscreen Bitmap + pixel array (no frame list kept in RAM)
             val frameBitmap = Bitmap.createBitmap(VIDEO_WIDTH, VIDEO_HEIGHT, Bitmap.Config.ARGB_8888)
             bitmap = frameBitmap
             val androidCanvas = android.graphics.Canvas(frameBitmap)
@@ -247,6 +293,7 @@ object ReplayVideoExporter {
             var elapsed = 0f
             var animTime = 0f
             var lastReportedPercent = -1
+            var lastReportedBytes = -1L
 
             for (frameIdx in 0 until totalFrames) {
                 currentCoroutineContext().ensureActive()
@@ -254,7 +301,9 @@ object ReplayVideoExporter {
                 val snap = buildReplaySnapshot(replay, cachedSnapshots, elapsed, animTime)
                     ?: continue
 
-                // 1. Render exact game frame into single reusable Bitmap
+                // Record synced SFX events along the exact same frame clock
+                audioRecorder.recordFrame(frameIdx, VIDEO_FPS, snap)
+
                 drawReplayFrame(
                     androidCanvas = androidCanvas,
                     composeCanvas = composeCanvas,
@@ -266,10 +315,8 @@ object ReplayVideoExporter {
                     animTime = animTime
                 )
 
-                // 2. Pull pixels into single reusable IntArray
                 frameBitmap.getPixels(argbPixels, 0, VIDEO_WIDTH, 0, 0, VIDEO_WIDTH, VIDEO_HEIGHT)
 
-                // 3. Push one YUV420 frame into MediaCodec
                 val ptsUs = frameIdx * frameDurationUs
                 var queued = false
                 var retryCount = 0
@@ -313,25 +360,26 @@ object ReplayVideoExporter {
                     throw IllegalStateException("Encoder video tidak merespons.")
                 }
 
-                // 4. Drain encoded packets right away
                 drainEncoder(encoder, mp4Muxer, bufferInfo, endOfStream = false, trackState = { newTrack ->
                     trackIndex = newTrack
                     muxerStarted = true
                 }, getTrackIndex = { trackIndex }, isMuxerStarted = { muxerStarted })
 
-                // Advance playback identically to ReplayPlayerView
                 val ultSlow = if (snap.ultimateOverlayTimer > 0f) 0.45f else 1f
                 elapsed = (elapsed + dt * ultSlow).coerceAtMost(maxT)
                 animTime += dt
 
-                val pct = (((frameIdx + 1) * 95f) / totalFrames).roundToInt().coerceIn(1, 95)
-                if (pct != lastReportedPercent) {
+                val pct = (((frameIdx + 1) * 86f) / totalFrames).roundToInt().coerceIn(1, 86)
+                val curBytes = tempVideoFile.length()
+                if (pct != lastReportedPercent || curBytes - lastReportedBytes >= 65_536L) {
                     lastReportedPercent = pct
-                    reportProgress(pct)
+                    lastReportedBytes = curBytes
+                    val est = estimateTotalBytes(maxT, curBytes, frameIdx + 1, totalFrames)
+                    reportProgress(pct, curBytes, est)
                 }
             }
 
-            // Signal End Of Stream & drain final frames
+            // Finish video EOS
             var eosQueued = false
             var eosRetries = 0
             while (!eosQueued && eosRetries < 60) {
@@ -359,7 +407,6 @@ object ReplayVideoExporter {
                 muxerStarted = true
             }, getTrackIndex = { trackIndex }, isMuxerStarted = { muxerStarted })
 
-            // Finalize MP4 container cleanly before publishing
             if (muxerStarted) {
                 mp4Muxer.stop()
                 muxerStarted = false
@@ -369,15 +416,53 @@ object ReplayVideoExporter {
             encoder.stop()
             encoder.release()
             codec = null
+            runCatching { bitmap?.recycle() }
+            bitmap = null
 
-            if (!tempFile.exists() || tempFile.length() == 0L) {
+            if (!tempVideoFile.exists() || tempVideoFile.length() == 0L) {
                 throw IllegalStateException("File video MP4 kosong.")
             }
 
-            currentCoroutineContext().ensureActive()
-            reportProgress(97)
+            // === STEP 2: Encode synchronized AAC 44.1 kHz stereo SFX audio & mux ===
+            // If audio fails for ANY reason, gracefully keep video-only MP4!
+            val totalSamples = (totalFrames.toLong() * ReplayAudioBuilder.OUTPUT_SAMPLE_RATE) / VIDEO_FPS
+            audioRecorder.finish(totalSamples)
 
-            // Publish atomically to Movies/StickmanRoh
+            var finalFile = tempVideoFile
+            var hasAudio = false
+            currentCoroutineContext().ensureActive()
+            val vBytes = tempVideoFile.length()
+            reportProgress(88, vBytes, (vBytes * 1.04).toLong())
+
+            val audioOk = runCatching {
+                encodeAudioTrack(
+                    events = audioRecorder.events,
+                    totalSamples = totalSamples,
+                    outFile = tempAudioFile,
+                    onChunkProgress = { aRatio ->
+                        val pct = 88 + (aRatio * 6f).roundToInt().coerceIn(0, 6)
+                        val cur = vBytes + tempAudioFile.length()
+                        reportProgress(pct, cur, maxOf(cur, (vBytes * 1.04).toLong()))
+                    }
+                )
+            }.getOrDefault(false)
+
+            currentCoroutineContext().ensureActive()
+            if (audioOk && tempAudioFile.exists() && tempAudioFile.length() > 0L) {
+                val muxOk = runCatching {
+                    muxVideoAndAudio(tempVideoFile, tempAudioFile, tempMuxedFile)
+                }.getOrDefault(false)
+                if (muxOk && tempMuxedFile.exists() && tempMuxedFile.length() > 0L) {
+                    finalFile = tempMuxedFile
+                    hasAudio = true
+                }
+            }
+
+            currentCoroutineContext().ensureActive()
+            val finalSizeBytes = finalFile.length()
+            reportProgress(97, finalSizeBytes, finalSizeBytes)
+
+            // === STEP 3: Publish atomically to Movies/StickmanRoh ===
             val (publishedUri, locationLabel) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
@@ -390,7 +475,7 @@ object ReplayVideoExporter {
                     ?: throw IllegalStateException("Gagal membuat file di folder Movies.")
                 pendingMediaUri = uri
                 resolver.openOutputStream(uri)?.use { out ->
-                    FileInputStream(tempFile).use { input ->
+                    FileInputStream(finalFile).use { input ->
                         input.copyTo(out)
                     }
                 } ?: throw IllegalStateException("Gagal menulis data video MP4.")
@@ -406,7 +491,7 @@ object ReplayVideoExporter {
                 val folder = File(baseDir, RELATIVE_FOLDER).apply { mkdirs() }
                 val dest = File(folder, fileName)
                 fallbackDestFile = dest
-                FileInputStream(tempFile).use { input ->
+                FileInputStream(finalFile).use { input ->
                     FileOutputStream(dest).use { out ->
                         input.copyTo(out)
                     }
@@ -416,12 +501,14 @@ object ReplayVideoExporter {
                 uri to "Movies/$RELATIVE_FOLDER/$fileName"
             }
 
-            reportProgress(100)
+            reportProgress(100, finalSizeBytes, finalSizeBytes)
             ReplayExportResult.Success(
                 uri = publishedUri,
                 fileName = fileName,
                 locationLabel = locationLabel,
-                durationSec = maxT.roundToInt().coerceAtLeast(1)
+                durationSec = maxT.roundToInt().coerceAtLeast(1),
+                sizeBytes = finalSizeBytes,
+                hasAudio = hasAudio
             )
         } catch (ce: CancellationException) {
             pendingMediaUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
@@ -437,7 +524,200 @@ object ReplayVideoExporter {
             runCatching { muxer?.release() }
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
-            runCatching { if (tempFile.exists()) tempFile.delete() }
+            runCatching { if (tempVideoFile.exists()) tempVideoFile.delete() }
+            runCatching { if (tempAudioFile.exists()) tempAudioFile.delete() }
+            runCatching { if (tempMuxedFile.exists()) tempMuxedFile.delete() }
+        }
+    }
+
+    /** Encodes mixed game SFX events into a standalone AAC 44.1 kHz stereo .m4a file. */
+    private suspend fun encodeAudioTrack(
+        events: List<ReplaySoundEvent>,
+        totalSamples: Long,
+        outFile: File,
+        onChunkProgress: suspend (Float) -> Unit
+    ): Boolean {
+        if (totalSamples <= 0L) return false
+        var audioCodec: MediaCodec? = null
+        var audioMuxer: MediaMuxer? = null
+        var started = false
+        var trackIdx = -1
+
+        try {
+            val bank = ReplayAudioBuilder.SfxBank()
+            val aFormat = MediaFormat.createAudioFormat(
+                MediaFormat.MIMETYPE_AUDIO_AAC,
+                ReplayAudioBuilder.OUTPUT_SAMPLE_RATE,
+                ReplayAudioBuilder.OUTPUT_CHANNELS
+            ).apply {
+                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                setInteger(MediaFormat.KEY_BIT_RATE, ReplayAudioBuilder.AUDIO_BIT_RATE)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, AUDIO_CHUNK_FRAMES * ReplayAudioBuilder.OUTPUT_CHANNELS * 4)
+            }
+
+            val enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+            audioCodec = enc
+            enc.configure(aFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            enc.start()
+
+            val mux = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            audioMuxer = mux
+            val bufInfo = MediaCodec.BufferInfo()
+            val interleaved = ShortArray(AUDIO_CHUNK_FRAMES * ReplayAudioBuilder.OUTPUT_CHANNELS)
+            val pcmBytes = ByteArray(AUDIO_CHUNK_FRAMES * ReplayAudioBuilder.OUTPUT_CHANNELS * 2)
+            val byteWrap = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
+
+            var sampleCursor = 0L
+            var lastReported = -1
+            while (sampleCursor < totalSamples) {
+                currentCoroutineContext().ensureActive()
+                val framesThisChunk = minOf(AUDIO_CHUNK_FRAMES.toLong(), totalSamples - sampleCursor).toInt()
+                ReplayAudioBuilder.mixStereoChunk(
+                    events = events,
+                    bank = bank,
+                    chunkStartSample = sampleCursor,
+                    chunkFrameCount = framesThisChunk,
+                    outInterleaved = interleaved
+                )
+                byteWrap.clear()
+                val shortCount = framesThisChunk * ReplayAudioBuilder.OUTPUT_CHANNELS
+                for (i in 0 until shortCount) {
+                    byteWrap.putShort(interleaved[i])
+                }
+                val bytesLen = shortCount * 2
+                val ptsUs = (sampleCursor * 1_000_000L) / ReplayAudioBuilder.OUTPUT_SAMPLE_RATE
+
+                var queued = false
+                var retries = 0
+                while (!queued && retries < 60) {
+                    currentCoroutineContext().ensureActive()
+                    val inIdx = enc.dequeueInputBuffer(TIMEOUT_US)
+                    if (inIdx >= 0) {
+                        val inBuf = enc.getInputBuffer(inIdx) ?: break
+                        inBuf.clear()
+                        inBuf.put(pcmBytes, 0, bytesLen)
+                        enc.queueInputBuffer(inIdx, 0, bytesLen, ptsUs, 0)
+                        queued = true
+                    } else {
+                        drainEncoder(enc, mux, bufInfo, endOfStream = false, trackState = { t ->
+                            trackIdx = t
+                            started = true
+                        }, getTrackIndex = { trackIdx }, isMuxerStarted = { started })
+                        retries++
+                    }
+                }
+                drainEncoder(enc, mux, bufInfo, endOfStream = false, trackState = { t ->
+                    trackIdx = t
+                    started = true
+                }, getTrackIndex = { trackIdx }, isMuxerStarted = { started })
+
+                sampleCursor += framesThisChunk
+                val stepPct = ((sampleCursor * 100L) / totalSamples).toInt()
+                if (stepPct - lastReported >= 15 || sampleCursor >= totalSamples) {
+                    lastReported = stepPct
+                    onChunkProgress(sampleCursor.toFloat() / totalSamples.toFloat())
+                }
+            }
+
+            // Signal audio EOS
+            var eosSent = false
+            var eosTries = 0
+            while (!eosSent && eosTries < 60) {
+                currentCoroutineContext().ensureActive()
+                val inIdx = enc.dequeueInputBuffer(TIMEOUT_US)
+                if (inIdx >= 0) {
+                    enc.queueInputBuffer(
+                        inIdx,
+                        0,
+                        0,
+                        (totalSamples * 1_000_000L) / ReplayAudioBuilder.OUTPUT_SAMPLE_RATE,
+                        MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                    )
+                    eosSent = true
+                } else {
+                    drainEncoder(enc, mux, bufInfo, endOfStream = false, trackState = { t ->
+                        trackIdx = t
+                        started = true
+                    }, getTrackIndex = { trackIdx }, isMuxerStarted = { started })
+                    eosTries++
+                }
+            }
+            drainEncoder(enc, mux, bufInfo, endOfStream = true, trackState = { t ->
+                trackIdx = t
+                started = true
+            }, getTrackIndex = { trackIdx }, isMuxerStarted = { started })
+
+            return started && outFile.exists() && outFile.length() > 0L
+        } finally {
+            runCatching { if (started) audioMuxer?.stop() }
+            runCatching { audioMuxer?.release() }
+            runCatching { audioCodec?.stop() }
+            runCatching { audioCodec?.release() }
+        }
+    }
+
+    /** Losslessly combines an encoded H.264 video MP4 and AAC audio M4A into one MP4. */
+    private fun muxVideoAndAudio(videoFile: File, audioFile: File, outFile: File): Boolean {
+        val vExt = MediaExtractor()
+        val aExt = MediaExtractor()
+        var outMuxer: MediaMuxer? = null
+        var started = false
+        try {
+            vExt.setDataSource(videoFile.absolutePath)
+            aExt.setDataSource(audioFile.absolutePath)
+
+            val vTrackSrc = findTrackIndex(vExt, "video/") ?: return false
+            val aTrackSrc = findTrackIndex(aExt, "audio/") ?: return false
+            vExt.selectTrack(vTrackSrc)
+            aExt.selectTrack(aTrackSrc)
+
+            val mux = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            outMuxer = mux
+            val vTrackDst = mux.addTrack(vExt.getTrackFormat(vTrackSrc))
+            val aTrackDst = mux.addTrack(aExt.getTrackFormat(aTrackSrc))
+            mux.start()
+            started = true
+
+            val copyBuf = ByteBuffer.allocate(512 * 1024)
+            val info = MediaCodec.BufferInfo()
+            copyExtractorTrack(vExt, mux, vTrackDst, copyBuf, info)
+            copyExtractorTrack(aExt, mux, aTrackDst, copyBuf, info)
+            return true
+        } finally {
+            runCatching { if (started) outMuxer?.stop() }
+            runCatching { outMuxer?.release() }
+            runCatching { vExt.release() }
+            runCatching { aExt.release() }
+        }
+    }
+
+    private fun findTrackIndex(extractor: MediaExtractor, mimePrefix: String): Int? {
+        for (i in 0 until extractor.trackCount) {
+            val mime = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue
+            if (mime.startsWith(mimePrefix)) return i
+        }
+        return null
+    }
+
+    private fun copyExtractorTrack(
+        extractor: MediaExtractor,
+        muxer: MediaMuxer,
+        dstTrack: Int,
+        buffer: ByteBuffer,
+        info: MediaCodec.BufferInfo
+    ) {
+        while (true) {
+            buffer.clear()
+            val sampleSize = extractor.readSampleData(buffer, 0)
+            if (sampleSize < 0) break
+            info.offset = 0
+            info.size = sampleSize
+            info.presentationTimeUs = extractor.sampleTime
+            info.flags = if ((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                MediaCodec.BUFFER_FLAG_KEY_FRAME
+            } else 0
+            muxer.writeSampleData(dstTrack, buffer, info)
+            extractor.advance()
         }
     }
 
@@ -491,7 +771,6 @@ object ReplayVideoExporter {
         }
         androidCanvas.restore()
 
-        // Match ReplayPlayerView HP bars & banner cleanly on exported MP4
         drawReplayHudOverlay(androidCanvas, hudPaint, snapshot)
     }
 
@@ -543,7 +822,6 @@ object ReplayVideoExporter {
             )
         }
 
-        // Center REPLAY pill
         val pillRect = RectF(VIDEO_WIDTH * 0.5f - 58f, 22f, VIDEO_WIDTH * 0.5f + 58f, 54f)
         paint.style = Paint.Style.FILL
         paint.color = AndroidColor.argb(175, 0, 0, 0)
@@ -554,7 +832,6 @@ object ReplayVideoExporter {
         paint.textAlign = Paint.Align.CENTER
         canvas.drawText("REPLAY", VIDEO_WIDTH * 0.5f, 44f, paint)
 
-        // Center banner text if present
         if (snapshot.bannerText.isNotEmpty()) {
             paint.textSize = 52f
             paint.textAlign = Paint.Align.CENTER
