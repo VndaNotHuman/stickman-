@@ -69,9 +69,9 @@ fun MatchResultOverlay(
         Row(
             modifier = Modifier
                 .width(560.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF14092C), Color(0xFF0B051A))))
-                .border(2.5.dp, accent, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(18.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF0E1118), Color(0xFF07090F))))
+                .border(1.dp, accent, RoundedCornerShape(18.dp))
         ) {
             Box(
                 modifier = Modifier
@@ -85,7 +85,7 @@ fun MatchResultOverlay(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF14092C)))))
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF0E1118)))))
             }
 
             Column(
@@ -110,19 +110,19 @@ fun MatchResultOverlay(
 
                 // Special banners: REKOR BARU! & KARAKTER BARU!
                 if (result.isNewRecord) {
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF3A2A00)).border(1.5.dp, GoldCoin, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                        Text("REKOR BARU! ${result.recordNote ?: ""}", color = GoldCoin, fontWeight = FontWeight.Black, fontSize = 12.sp)
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF3A2A00)).border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                        Text("REKOR BARU! ${result.recordNote ?: ""}", color = GoldCoin, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 }
                 result.secretCharUnlocked?.let { secret ->
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF2D0A4E)).border(1.5.dp, EzaMagentaRift, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                        Text("KARAKTER BARU! ${secret.displayName} terbuka!", color = EzaMagentaRift, fontWeight = FontWeight.Black, fontSize = 12.sp)
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF212736)).border(1.dp, EzaMagentaRift, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                        Text("KARAKTER BARU! ${secret.displayName} terbuka!", color = EzaMagentaRift, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 }
 
                 Column(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ShadowSurface.copy(alpha = 0.85f))
-                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ShadowSurface.copy(alpha = 0.85f))
+                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     TwoColStat("Waktu", timeText, TextWhite)
@@ -189,8 +189,8 @@ private fun ResultBtn(
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).background(bg)
-            .border(1.5.dp, borderColor, RoundedCornerShape(12.dp)).clickable(onClick = onClick).testTag(tag)
+        modifier = modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).background(bg)
+            .border(1.dp, borderColor, RoundedCornerShape(14.dp)).clickable(onClick = onClick).testTag(tag)
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp), color = TextWhite, maxLines = 1)
     }

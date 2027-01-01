@@ -57,7 +57,7 @@ fun DailyMissionsScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0A0419), ShadowDeep)))) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF07090F), ShadowDeep)))) {
         Column(
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -125,11 +125,11 @@ private fun MissionRowCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(ShadowSurface)
-            .border(1.5.dp, if (ready) GoldCoin else accent, RoundedCornerShape(14.dp))
+            .border(1.dp, if (ready) GoldCoin else accent, RoundedCornerShape(14.dp))
             .padding(14.dp)
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, color = TextWhite, fontWeight = FontWeight.Black, fontSize = 14.sp)
+            Text(title, color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Box(Modifier.fillMaxWidth().height(8.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(4.dp))) {
                 Box(Modifier.fillMaxWidth(ratio.coerceIn(0f, 1f)).height(8.dp).background(if (ready) GoldCoin else accent, RoundedCornerShape(4.dp)))
             }
@@ -138,7 +138,7 @@ private fun MissionRowCard(
         Button(
             onClick = onClaim,
             enabled = ready,
-            colors = ButtonDefaults.buttonColors(containerColor = if (ready) GoldCoin else Color(0xFF2D2540)),
+            colors = ButtonDefaults.buttonColors(containerColor = if (ready) GoldCoin else Color(0xFF171B26)),
             modifier = Modifier.height(48.dp)
         ) {
             Text(

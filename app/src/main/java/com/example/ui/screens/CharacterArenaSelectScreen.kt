@@ -110,7 +110,7 @@ fun CharacterSelectScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(listOf(Color(0xFF0A0518), Color(0xFF1A0A35), ShadowDeep))
+                Brush.verticalGradient(listOf(Color(0xFF07090F), Color(0xFF171B26), ShadowDeep))
             )
     ) {
         Column(
@@ -159,7 +159,7 @@ fun CharacterSelectScreen(
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (selected) EzaPurple else ShadowSurface)
-                                    .border(1.5.dp, if (selected) Color.White else EzaPurple.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                    .border(1.dp, if (selected) Color.White else EzaPurple.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                                     .clickable { onSelectDifficulty(diff) }
                                     .padding(horizontal = 12.dp)
                                     .testTag("diff_${diff.name.lowercase()}")
@@ -190,7 +190,7 @@ fun CharacterSelectScreen(
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (isSel) Color(0xFF0E7490).copy(alpha = 0.45f) else ShadowSurface)
-                                .border(1.5.dp, if (isSel) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+                                .border(1.dp, if (isSel) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
                                 .clickable { activeFilter = filter }
                                 .padding(horizontal = 12.dp)
                                 .testTag("filter_${filter.name.lowercase()}")
@@ -213,7 +213,7 @@ fun CharacterSelectScreen(
                             .height(48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(EzaPurple.copy(alpha = 0.45f))
-                            .border(1.5.dp, EzaPurpleBright, RoundedCornerShape(10.dp))
+                            .border(1.dp, EzaPurpleBright.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                             .clickable {
                                 val pick = HeroGuideData.pickRandomHero(availableUnlockedIds, profile.selectedCharacter)
                                 onSelectP1(pick)
@@ -223,7 +223,7 @@ fun CharacterSelectScreen(
                     ) {
                         Icon(Icons.Default.Shuffle, contentDescription = "Random P1", tint = TextWhite, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (mode == GameMode.TWO_PLAYER) "Acak P1" else "Random ?", fontSize = 11.sp, fontWeight = FontWeight.Black, color = TextWhite)
+                        Text(if (mode == GameMode.TWO_PLAYER) "Acak P1" else "Random ?", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextWhite)
                     }
                     if (mode == GameMode.TWO_PLAYER) {
                         // Random P2 button
@@ -233,7 +233,7 @@ fun CharacterSelectScreen(
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color(0xFFFF7B29).copy(alpha = 0.35f))
-                                .border(1.5.dp, Color(0xFFFFA552), RoundedCornerShape(10.dp))
+                                .border(1.dp, Color(0xFFFFA552), RoundedCornerShape(10.dp))
                                 .clickable {
                                     val pick = HeroGuideData.pickRandomHero(availableUnlockedIds, p2SelectedChar)
                                     onSelectP2(pick)
@@ -243,7 +243,7 @@ fun CharacterSelectScreen(
                         ) {
                             Icon(Icons.Default.Shuffle, contentDescription = "Random P2", tint = Color(0xFFFFA552), modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Acak P2", fontSize = 11.sp, fontWeight = FontWeight.Black, color = Color(0xFFFFA552))
+                            Text("Acak P2", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFA552))
                         }
                     }
                 }
@@ -290,7 +290,7 @@ fun CharacterSelectScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(ShadowSurface.copy(alpha = 0.94f))
-                    .border(1.5.dp, selectedDef.primaryColor, RoundedCornerShape(14.dp))
+                    .border(1.dp, selectedDef.primaryColor, RoundedCornerShape(14.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -328,9 +328,9 @@ fun CharacterSelectScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(if (equipped) skin.auraColor.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.4f))
-                                    .border(1.dp, if (equipped) Color.White else skin.auraColor.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                    .border(1.dp, if (equipped) Color.White else skin.auraColor.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                                     .clickable(enabled = unlocked) { onSelectSkin(selectedDef.id, skin.id) }
                                     .alpha(if (unlocked) 1f else 0.5f)
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -398,14 +398,14 @@ fun CharacterSelectScreen(
                             .height(48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF0E7490).copy(alpha = 0.35f))
-                            .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(10.dp))
+                            .border(1.dp, Color(0xFF38BDF8), RoundedCornerShape(10.dp))
                             .clickable { infoHeroId = selectedDef.id }
                             .padding(horizontal = 10.dp)
                             .testTag("btn_char_select_info")
                     ) {
                         Icon(Icons.Default.Info, contentDescription = "Info Hero", tint = Color(0xFF7DD3FC), modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Info", fontSize = 12.sp, fontWeight = FontWeight.Black, color = Color(0xFF7DD3FC))
+                        Text("Info", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7DD3FC))
                     }
                 }
 
@@ -414,9 +414,9 @@ fun CharacterSelectScreen(
                     modifier = Modifier
                         .height(50.dp)
                         .width(142.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)))
-                        .border(2.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
                         .clickable(onClick = onNextToArena)
                         .testTag("btn_next_arena")
                 ) {
@@ -455,7 +455,7 @@ fun CharacterSelectScreen(
             AlertDialog(
                 onDismissRequest = { lockedHintDef = null },
                 containerColor = ShadowSurface,
-                title = { Text("Karakter Rahasia", color = GoldCoin, fontWeight = FontWeight.Black) },
+                title = { Text("Karakter Rahasia", color = GoldCoin, fontWeight = FontWeight.Bold) },
                 text = { Text(hint, color = TextWhite) },
                 confirmButton = {
                     Button(onClick = { lockedHintDef = null }) {
@@ -489,7 +489,7 @@ private fun CharacterCard(
             .clip(RoundedCornerShape(14.dp))
             .background(
                 when {
-                    isLockedSecret -> Color(0xFF0A0812)
+                    isLockedSecret -> Color(0xFF07090F)
                     isSelected -> def.primaryColor.copy(alpha = 0.25f)
                     else -> ShadowSurface.copy(alpha = 0.88f)
                 }
@@ -510,9 +510,9 @@ private fun CharacterCard(
                         .size(64.dp)
                         .clip(CircleShape)
                         .background(Color.Black)
-                        .border(2.dp, Color.Gray.copy(alpha = 0.5f), CircleShape)
+                        .border(1.dp, Color.Gray.copy(alpha = 0.5f), CircleShape)
                 ) {
-                    Text("?", fontSize = 34.sp, fontWeight = FontWeight.Black, color = Color.Gray)
+                    Text("?", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
                 }
                 Spacer(Modifier.height(8.dp))
                 Icon(Icons.Default.Lock, contentDescription = "Terkunci", tint = GoldCoin, modifier = Modifier.size(16.dp))
@@ -542,11 +542,11 @@ private fun CharacterCard(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(Color(0xFF9333EA))
                         .padding(horizontal = 5.dp, vertical = 2.dp)
                 ) {
-                    Text("RAHASIA", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold), color = TextWhite)
+                    Text("RAHASIA", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = TextWhite)
                 }
             } else if (badge != null) {
                 Box(
@@ -558,7 +558,7 @@ private fun CharacterCard(
                         .padding(horizontal = 5.dp, vertical = 2.dp)
                         .testTag("badge_${def.id.name.lowercase()}")
                 ) {
-                    Text(badge.label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Black), color = Color.Black)
+                    Text(badge.label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = Color.Black)
                 }
             }
             if (isSelected || isP2 || isFavorite) {
@@ -578,7 +578,7 @@ private fun CharacterCard(
                     if (isSelected || isP2) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(if (isSelected) def.primaryColor else Color(0xFFFF7B29))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
@@ -624,7 +624,7 @@ fun ArenaSelectScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(listOf(Color(0xFF0A0518), Color(0xFF1A0A35), ShadowDeep))
+                Brush.verticalGradient(listOf(Color(0xFF07090F), Color(0xFF171B26), ShadowDeep))
             )
     ) {
         Column(
@@ -692,7 +692,7 @@ fun ArenaSelectScreen(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(8.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(Color.Black.copy(alpha = 0.78f))
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
@@ -733,7 +733,7 @@ fun ArenaSelectScreen(
                         .width(180.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)))
-                        .border(2.dp, Color.White, RoundedCornerShape(14.dp))
+                        .border(1.dp, Color.White, RoundedCornerShape(14.dp))
                         .clickable(onClick = onStartBattle)
                         .testTag("btn_start_fight")
                 ) {

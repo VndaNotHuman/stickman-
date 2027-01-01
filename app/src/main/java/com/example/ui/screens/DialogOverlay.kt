@@ -79,7 +79,7 @@ fun StoryDialogOverlay(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(ShadowSurface.copy(alpha = 0.9f))
-                    .border(1.5.dp, EzaPurple, RoundedCornerShape(50))
+                    .border(1.dp, EzaPurple.copy(alpha = 0.45f), RoundedCornerShape(50))
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Text(chapterTitle, style = MaterialTheme.typography.labelLarge, color = GoldCoin)
@@ -99,9 +99,9 @@ fun StoryDialogOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(ShadowSurface.copy(alpha = 0.95f))
-                .border(2.dp, accent, RoundedCornerShape(18.dp))
+                .border(1.dp, accent, RoundedCornerShape(14.dp))
                 .padding(14.dp)
         ) {
             CharacterPortraitBadge(
@@ -112,7 +112,7 @@ fun StoryDialogOverlay(
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(current.speakerName, style = MaterialTheme.typography.titleMedium, color = accent, fontWeight = FontWeight.Black)
+                Text(current.speakerName, style = MaterialTheme.typography.titleMedium, color = accent, fontWeight = FontWeight.Bold)
                 Text(current.text, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), color = TextWhite)
                 Row(
                     modifier = Modifier.fillMaxWidth(),

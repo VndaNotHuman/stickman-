@@ -70,9 +70,9 @@ fun RedeemCodeDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(ShadowSurface)
-                .border(2.dp, GoldCoin, RoundedCornerShape(18.dp))
+                .border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -114,9 +114,9 @@ fun RedeemCodeDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)))
-                            .border(1.5.dp, Color.White, RoundedCornerShape(12.dp))
+                            .border(1.dp, Color.White, RoundedCornerShape(14.dp))
                             .clickable {
                                 outcome = onSubmitCode(input.trim())
                                 if (outcome is RedeemOutcome.Success) input = ""
@@ -130,9 +130,9 @@ fun RedeemCodeDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Color.Black.copy(alpha = 0.45f))
-                            .border(1.dp, TextMuted, RoundedCornerShape(12.dp))
+                            .border(1.dp, TextMuted, RoundedCornerShape(14.dp))
                             .clickable(onClick = onDismiss)
                             .testTag("btn_redeem_close")
                     ) {

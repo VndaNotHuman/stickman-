@@ -193,7 +193,7 @@ fun CustomUiEditorScreen(
                                 isDragging -> GoldCoin.copy(alpha = 0.40f)
                                 isSelected -> SintaCyan.copy(alpha = 0.30f)
                                 key.startsWith("p2_") -> Color(0xFFFF7B29).copy(alpha = 0.24f)
-                                else -> Color(0xFF140B2D).copy(alpha = 0.80f)
+                                else -> Color(0xFF0E1118).copy(alpha = 0.80f)
                             }
                         )
                         .border(
@@ -242,7 +242,7 @@ fun CustomUiEditorScreen(
                         text = CustomUiConfig.labelForKey(key),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 8.sp,
-                            fontWeight = FontWeight.Black
+                            fontWeight = FontWeight.Bold
                         ),
                         color = if (isSelected) GoldCoin else Color.White,
                         modifier = Modifier
@@ -264,7 +264,7 @@ fun CustomUiEditorScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(ShadowSurface.copy(alpha = 0.92f))
-                    .border(1.5.dp, EzaPurpleBright.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                    .border(1.dp, EzaPurpleBright.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 // Row 1: Title + 1P/2P toggle + Actions
@@ -276,7 +276,7 @@ fun CustomUiEditorScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = "Terpilih: ${CustomUiConfig.labelForKey(selectedKey)}",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, fontWeight = FontWeight.Black),
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                             color = if (activeDragKey != null) GoldCoin else SintaCyan
                         )
                         // 1P / 2P mode tabs
@@ -286,9 +286,9 @@ fun CustomUiEditorScreen(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(if (sel) EzaPurple else Color.Black.copy(alpha = 0.35f))
-                                    .border(1.dp, if (sel) Color.White else EzaPurple.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                    .border(1.dp, if (sel) Color.White else EzaPurple.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                                     .clickable {
                                         editing2P = is2P
                                         activeDragKey = null
@@ -297,7 +297,7 @@ fun CustomUiEditorScreen(
                                     .padding(horizontal = 12.dp)
                                     .testTag(if (is2P) "btn_editor_tab_2p" else "btn_editor_tab_1p")
                             ) {
-                                Text(label, color = TextWhite, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                Text(label, color = TextWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -308,9 +308,9 @@ fun CustomUiEditorScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(GoldCoin.copy(alpha = 0.16f))
-                                .border(1.dp, GoldCoin, RoundedCornerShape(8.dp))
+                                .border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                                 .clickable {
                                     draft = CustomUiConfig.fromPreset(CustomUiPreset.STANDAR)
                                     activeDragKey = null
@@ -327,9 +327,9 @@ fun CustomUiEditorScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(HpRed.copy(alpha = 0.22f))
-                                .border(1.dp, HpRed, RoundedCornerShape(8.dp))
+                                .border(1.dp, HpRed, RoundedCornerShape(10.dp))
                                 .clickable(onClick = onCancel)
                                 .padding(horizontal = 10.dp)
                                 .testTag("btn_custom_ui_cancel")
@@ -343,16 +343,16 @@ fun CustomUiEditorScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)))
-                                .border(1.5.dp, Color.White, RoundedCornerShape(8.dp))
+                                .border(1.dp, Color.White, RoundedCornerShape(10.dp))
                                 .clickable { onSave(draft.clamped()) }
                                 .padding(horizontal = 12.dp)
                                 .testTag("btn_custom_ui_save")
                         ) {
                             Icon(Icons.Default.Check, contentDescription = "Simpan", tint = TextWhite, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text("Simpan", color = TextWhite, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            Text("Simpan", color = TextWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -371,9 +371,9 @@ fun CustomUiEditorScreen(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(if (selected) SintaCyan.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.35f))
-                                    .border(1.5.dp, if (selected) SintaCyan else Color.White.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                                    .border(1.dp, if (selected) SintaCyan else Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
                                     .clickable {
                                         draft = CustomUiConfig.fromPreset(preset)
                                         activeDragKey = null

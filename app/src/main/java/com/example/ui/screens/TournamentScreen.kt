@@ -78,7 +78,7 @@ fun TournamentScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(Color(0xFF0A0419), Color(0xFF21093E), ShadowDeep)))
+            .background(Brush.linearGradient(listOf(Color(0xFF07090F), Color(0xFF171B26), ShadowDeep)))
     ) {
         Column(
             modifier = Modifier
@@ -104,7 +104,7 @@ fun TournamentScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(ShadowSurface)
-                        .border(1.5.dp, GoldCoin, RoundedCornerShape(50))
+                        .border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(50))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Icon(Icons.Default.EmojiEvents, contentDescription = "Piala", tint = GoldCoin, modifier = Modifier.size(18.dp))
@@ -181,9 +181,9 @@ fun TournamentScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(GoldCoin.copy(alpha = 0.14f))
-                            .border(1.5.dp, GoldCoin, RoundedCornerShape(12.dp))
+                            .border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                             .padding(8.dp)
                     ) {
                         Icon(Icons.Default.EmojiEvents, contentDescription = "Juara", tint = GoldCoin, modifier = Modifier.size(26.dp))
@@ -210,9 +210,9 @@ fun TournamentScreen(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xFF0E7490).copy(alpha = 0.28f))
-                            .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(12.dp))
+                            .border(1.dp, Color(0xFF38BDF8), RoundedCornerShape(14.dp))
                             .clickable(onClick = onRandomHero)
                             .padding(horizontal = 14.dp)
                             .testTag("btn_tournament_random")
@@ -228,9 +228,9 @@ fun TournamentScreen(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)))
-                                .border(2.dp, Color.White, RoundedCornerShape(12.dp))
+                                .border(1.dp, Color.White, RoundedCornerShape(14.dp))
                                 .clickable(onClick = onRestartTournament)
                                 .padding(horizontal = 20.dp)
                                 .testTag("btn_tournament_restart")
@@ -246,9 +246,9 @@ fun TournamentScreen(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)))
-                                .border(2.dp, GoldCoin, RoundedCornerShape(12.dp))
+                                .border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                                 .clickable(onClick = onStartNextMatch)
                                 .padding(horizontal = 22.dp)
                                 .testTag("btn_tournament_fight")

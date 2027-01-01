@@ -93,9 +93,9 @@ private fun FighterChip(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(74.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(if (selected) def.primaryColor.copy(alpha = 0.35f) else ShadowSurface)
-            .border(2.dp, if (selected) GoldCoin else Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+            .border(1.dp, if (selected) GoldCoin else Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(5.dp)
     ) {
@@ -117,7 +117,7 @@ private fun DifficultyRow(selected: BotDifficulty, onSelect: (BotDifficulty) -> 
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (act) EzaPurple else ShadowSurface)
-                    .border(1.5.dp, if (act) GoldCoin else Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+                    .border(1.dp, if (act) GoldCoin else Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
                     .clickable { onSelect(d) }
             ) {
                 Text(d.label, color = if (act) GoldCoin else TextWhite, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -144,7 +144,7 @@ fun AiVsAiSetupScreen(
     var p1Monster by remember { mutableStateOf<String?>(null) }
     var p2Monster by remember { mutableStateOf<String?>(null) }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF131B42), ShadowDeep)))) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF171B26), ShadowDeep)))) {
         Column(
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
@@ -157,7 +157,7 @@ fun AiVsAiSetupScreen(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.height(48.dp).clip(RoundedCornerShape(10.dp))
                                 .background(if (is2v2 == duo) EzaMagentaRift else ShadowSurface)
-                                .border(1.5.dp, if (is2v2 == duo) GoldCoin else Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                                .border(1.dp, if (is2v2 == duo) GoldCoin else Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
                                 .clickable { is2v2 = duo }.padding(horizontal = 12.dp)
                         ) { Text(label, color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                     }
@@ -167,7 +167,7 @@ fun AiVsAiSetupScreen(
                             if (kotlin.random.Random.nextBoolean()) p2Monster = MonsterCatalog.allMonsters.random().id
                             else { p2Char = availableChars.random(); p2Monster = null }
                         },
-                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(ShadowSurface).border(1.dp, GoldCoin, RoundedCornerShape(10.dp))
+                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(ShadowSurface).border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                     ) { Icon(Icons.Default.Casino, contentDescription = "Acak", tint = GoldCoin) }
                 }
             }
@@ -189,9 +189,9 @@ fun AiVsAiSetupScreen(
                         val sel = p2Monster == m.id
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.height(62.dp).width(90.dp).clip(RoundedCornerShape(12.dp))
+                            modifier = Modifier.height(62.dp).width(90.dp).clip(RoundedCornerShape(14.dp))
                                 .background(if (sel) m.glowColor.copy(alpha = 0.35f) else ShadowSurface)
-                                .border(2.dp, if (sel) GoldCoin else Color(m.tier.colorHex), RoundedCornerShape(12.dp))
+                                .border(1.dp, if (sel) GoldCoin else Color(m.tier.colorHex), RoundedCornerShape(14.dp))
                                 .clickable { p2Monster = m.id; p2Char = m.mappedCharacterId }.padding(6.dp)
                         ) { Text(m.name, color = TextWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 2) }
                     }
@@ -204,12 +204,12 @@ fun AiVsAiSetupScreen(
                 DifficultyRow(diff) { diff = it }
                 Button(
                     onClick = { onStartAiVsAi(is2v2, p1Char, p1Monster, p2Char, p2Monster, diff) },
-                    colors = ButtonDefaults.buttonColors(containerColor = GoldCoin, contentColor = Color(0xFF0A0F29)),
+                    colors = ButtonDefaults.buttonColors(containerColor = GoldCoin, contentColor = Color(0xFF0E1118)),
                     modifier = Modifier.fillMaxWidth().height(50.dp).testTag("btn_start_ai_vs_ai")
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("MULAI TONTON (Tanpa Hadiah)", fontWeight = FontWeight.Black)
+                    Text("MULAI TONTON (Tanpa Hadiah)", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -231,7 +231,7 @@ fun SurvivalBossRushSetupScreen(
     var selected by remember { mutableStateOf(profile.selectedCharacter) }
     val accent = if (isBossRush) BossCrimson else Color(0xFF4ADE80)
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF131B42), ShadowDeep)))) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF171B26), ShadowDeep)))) {
         Column(
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
@@ -242,7 +242,7 @@ fun SurvivalBossRushSetupScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ShadowSurface).border(1.5.dp, accent, RoundedCornerShape(14.dp)).padding(12.dp)
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ShadowSurface).border(1.dp, accent, RoundedCornerShape(14.dp)).padding(12.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
@@ -267,10 +267,10 @@ fun SurvivalBossRushSetupScreen(
 
             Button(
                 onClick = { onStart(selected) },
-                colors = ButtonDefaults.buttonColors(containerColor = GoldCoin, contentColor = Color(0xFF0A0F29)),
+                colors = ButtonDefaults.buttonColors(containerColor = GoldCoin, contentColor = Color(0xFF0E1118)),
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp).testTag("btn_start_challenge")
             ) {
-                Text(if (isBossRush) "MULAI BOSS RUSH!" else "MULAI SURVIVAL!", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                Text(if (isBossRush) "MULAI BOSS RUSH!" else "MULAI SURVIVAL!", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
         }
     }
@@ -291,7 +291,7 @@ fun DuoSetupScreen(
     var ally by remember { mutableStateOf(CharacterId.SINTA) }
     var diff by remember { mutableStateOf(BotDifficulty.MEDIUM) }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF131B42), ShadowDeep)))) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF171B26), ShadowDeep)))) {
         Column(
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
@@ -331,10 +331,10 @@ fun DuoSetupScreen(
                         val enemies = chars.filter { it != p1 }.shuffled()
                         onStartDuo(p1, ally, enemies.getOrElse(0) { CharacterId.RAKA }, enemies.getOrElse(1) { CharacterId.NADIA }, diff)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = GoldCoin, contentColor = Color(0xFF0A0F29)),
+                    colors = ButtonDefaults.buttonColors(containerColor = GoldCoin, contentColor = Color(0xFF0E1118)),
                     modifier = Modifier.fillMaxWidth().height(50.dp).testTag("btn_start_duo")
                 ) {
-                    Text("MULAI 2 LAWAN 2!", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                    Text("MULAI 2 LAWAN 2!", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
             }
         }
@@ -356,7 +356,7 @@ fun TrainingSetupScreen(
     var dummy by remember { mutableStateOf(CharacterId.KIAN) }
     var behavior by remember { mutableStateOf(TrainingBehavior.DIAM) }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF131B42), ShadowDeep)))) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF171B26), ShadowDeep)))) {
         Column(
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
@@ -388,17 +388,17 @@ fun TrainingSetupScreen(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.height(44.dp).weight(1f).clip(RoundedCornerShape(10.dp))
                                 .background(if (act) EzaPurple else ShadowSurface)
-                                .border(1.5.dp, if (act) GoldCoin else Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                                .border(1.dp, if (act) GoldCoin else Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
                                 .clickable { behavior = b }
                         ) { Text(b.label, color = TextWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
                 Button(
                     onClick = { onStartTraining(p1, dummy, behavior) },
-                    colors = ButtonDefaults.buttonColors(containerColor = GoldCoin, contentColor = Color(0xFF0A0F29)),
+                    colors = ButtonDefaults.buttonColors(containerColor = GoldCoin, contentColor = Color(0xFF0E1118)),
                     modifier = Modifier.fillMaxWidth().height(50.dp).testTag("btn_start_training")
                 ) {
-                    Text("MASUK LATIHAN (HP Tak Terbatas)", fontWeight = FontWeight.Black)
+                    Text("MASUK LATIHAN (HP Tak Terbatas)", fontWeight = FontWeight.Bold)
                 }
             }
         }

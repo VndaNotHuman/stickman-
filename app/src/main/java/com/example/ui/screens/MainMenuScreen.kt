@@ -85,6 +85,9 @@ import com.example.ui.theme.ShadowSurface
 import com.example.ui.theme.SintaCyan
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextWhite
+import com.example.ui.theme.GameBodyFontFamily
+import com.example.ui.theme.ShadowBorder
+import com.example.ui.theme.VoidBlack
 import kotlinx.coroutines.delay
 
 private data class OtherModeSpec(
@@ -178,277 +181,100 @@ fun MainMenuScreen(
         OtherModeSpec("Redeem Kode", "Klaim Koin Gratis", Icons.Default.MonetizationOn, Color(0xFFFDE047), "btn_open_redeem") { showModeLain = false; onOpenRedeem() }
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF0A0F29), Color(0xFF131B42), Color(0xFF21114A), Color(0xFF0A0F29))
-                )
-            )
-    ) {
-        // Subtle ambient purple spirit glow behind left hero stage
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(heroSkin.auraColor.copy(alpha = 0.28f), EzaPurple.copy(alpha = 0.14f), Color.Transparent),
-                    center = Offset(size.width * 0.28f, size.height * 0.56f),
-                    radius = size.height * 0.65f
-                ),
-                radius = size.height * 0.65f,
-                center = Offset(size.width * 0.28f, size.height * 0.56f)
-            )
-        }
-
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(ShadowDeep, VoidBlack)))) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp, 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // === TOP BAR: Chalk Title + Level, Coins, Trophies, Settings ===
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "STICKMAN ROH: BERLUTUT!",
-                    fontFamily = ChalkFontFamily,
-                    fontSize = 20.sp,
-                    color = GoldCoin,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    "STICKMAN ROH: BERLUTUT!", fontFamily = ChalkFontFamily, fontSize = 20.sp, color = GoldCoin,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                 )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                StatChip("Lv ${profile.level}", Icons.Default.Upgrade, EzaPurpleBright,
+                    progress = (profile.xp.toFloat() / GameData.XP_PER_LEVEL).coerceIn(0f, 1f))
+                StatChip("${profile.coins}", Icons.Default.MonetizationOn, GoldCoin)
+                StatChip("${profile.trophies}", Icons.Default.EmojiEvents, GoldCoin, tag = "badge_trophies")
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.size(40.dp).clip(CircleShape).background(ShadowSurface).testTag("btn_settings")
                 ) {
-                    StatPill(
-                        text = "LV.${profile.level}",
-                        accent = EzaPurpleBright,
-                        progress = (profile.xp.toFloat() / GameData.XP_PER_LEVEL).coerceIn(0f, 1f)
-                    )
-                    StatPill(
-                        text = "${profile.coins}",
-                        icon = Icons.Default.MonetizationOn,
-                        accent = GoldCoin
-                    )
-                    StatPill(
-                        text = "${profile.trophies}",
-                        icon = Icons.Default.EmojiEvents,
-                        accent = Color(0xFFFFD166),
-                        tag = "badge_trophies"
-                    )
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(ShadowSurface.copy(alpha = 0.92f))
-                            .border(1.5.dp, EzaPurpleBright, CircleShape)
-                            .testTag("btn_settings")
-                    ) {
-                        Icon(Icons.Default.Settings, contentDescription = "Pengaturan", tint = TextWhite, modifier = Modifier.size(21.dp))
-                    }
+                    Icon(Icons.Default.Settings, "Pengaturan", tint = TextWhite, modifier = Modifier.size(20.dp))
                 }
             }
 
-            // === CENTER: Left Equipped Hero Showcase | Right 3 Big Primary Buttons ===
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // LEFT: Large interactive hero standing with floating spirit (tap to swap character!)
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                val stage = RoundedCornerShape(18.dp)
                 Box(
-                    modifier = Modifier
-                        .weight(1.05f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(20.dp))
+                    Modifier.weight(1.1f).fillMaxHeight().clip(stage)
+                        .background(Brush.verticalGradient(listOf(ShadowSurface, heroSkin.auraColor.copy(alpha = 0.18f))))
+                        .border(1.dp, ShadowBorder, stage)
                         .clickable { onStartFlow(GameMode.VS_BOT) }
                         .testTag("btn_char_select")
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val groundY = size.height * 0.84f
-                        val scaleX = size.width / 1000f
-                        val scaleY = size.height / 320f
+                    Canvas(Modifier.fillMaxSize()) {
                         drawSegmentedFighter(
-                            f = previewFighter,
-                            scaleX = scaleX,
-                            groundY = groundY,
-                            scaleY = scaleY,
-                            animTime = animTime,
-                            ox = 0f,
-                            oy = 0f,
-                            forcedKneelByEza = false
+                            f = previewFighter, scaleX = size.width / 1000f, groundY = size.height * 0.80f,
+                            scaleY = size.height / 320f, animTime = animTime, ox = 0f, oy = 0f, forcedKneelByEza = false
                         )
                     }
-                    // Hero name pill bottom-center
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 4.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(ShadowSurface.copy(alpha = 0.88f))
-                            .border(1.5.dp, heroSkin.auraColor, RoundedCornerShape(50))
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = "${heroDef.name.uppercase()} • ${heroDef.spiritName}",
-                            color = TextWhite,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 11.sp,
-                            maxLines = 1
-                        )
-                        Text("GANTI ▸", color = GoldCoin, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                        Text("${heroDef.name.uppercase()} • ${heroDef.spiritName}", color = TextWhite,
+                            fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                        Text("Ketuk untuk ganti", color = TextMuted, fontSize = 10.sp)
                     }
                 }
 
-                Spacer(Modifier.width(16.dp))
-
-                // RIGHT: 3 BIG BOLD BUTTONS ONLY (Story, Lawan Bot, Mode Lain!)
                 Column(
-                    modifier = Modifier
-                        .weight(0.95f)
-                        .padding(end = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    Modifier.weight(0.9f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
                 ) {
-                    BigMenuButton(
-                        title = "STORY",
-                        subtitle = "10 Bab & Dialog Seru",
-                        icon = Icons.AutoMirrored.Filled.MenuBook,
-                        bg = Brush.horizontalGradient(listOf(Color(0xFF6D28D9), Color(0xFF9333EA))),
-                        contentColor = TextWhite,
-                        borderColor = EzaPurpleBright,
-                        tag = "btn_story_mode",
-                        onClick = onOpenStory
-                    )
-                    BigMenuButton(
-                        title = "LAWAN BOT",
-                        subtitle = "1 vs 1 • Pilih Hero & Arena",
-                        icon = Icons.Default.PlayArrow,
-                        bg = Brush.horizontalGradient(listOf(Color(0xFF0369A1), Color(0xFF0284C7))),
-                        contentColor = TextWhite,
-                        borderColor = SintaCyan,
-                        tag = "btn_play_bot",
-                        onClick = { onStartFlow(GameMode.VS_BOT) }
-                    )
-                    BigMenuButton(
-                        title = "MODE LAIN",
-                        subtitle = "Turnamen, 2v2 Fusion, Survival, Boss Rush...",
-                        icon = Icons.Default.Apps,
-                        bg = Brush.horizontalGradient(listOf(GoldCoin, Color(0xFFF59E0B))),
-                        contentColor = Color(0xFF0A0F29),
-                        borderColor = Color.White,
-                        tag = "btn_mode_lain",
-                        onClick = { showModeLain = true }
-                    )
+                    MenuCard("Lawan Bot", "1 vs 1, pilih hero & arena", Icons.Default.PlayArrow, GoldCoin,
+                        "btn_play_bot", primary = true) { onStartFlow(GameMode.VS_BOT) }
+                    MenuCard("Story", "10 bab & dialog", Icons.AutoMirrored.Filled.MenuBook, EzaPurpleBright,
+                        "btn_story_mode", onClick = onOpenStory)
+                    MenuCard("Mode Lain", "Turnamen, 2v2, Survival, dll.", Icons.Default.Apps, SintaCyan,
+                        "btn_mode_lain") { showModeLain = true }
                 }
             }
 
-            // === BOTTOM COMPACT BAR: Upgrade, Skin, Misi, Monsterpedia, Replay ===
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                BottomNavButton("Upgrade", Icons.Default.Upgrade, Color(0xFF4ADE80), "btn_upgrade", Modifier.weight(1f), onClick = onOpenUpgrade)
-                BottomNavButton("Skin", Icons.Default.Collections, EzaPurpleBright, "btn_skin_collection", Modifier.weight(1f), onClick = onOpenCollection)
-                BottomNavButton(
-                    label = "Misi",
-                    icon = Icons.AutoMirrored.Filled.Assignment,
-                    accent = GoldCoin,
-                    tag = "btn_daily_missions",
-                    modifier = Modifier.weight(1f),
-                    badge = if (dailyUnclaimed > 0) "!" else null,
-                    onClick = onOpenDailyMissions
-                )
-                BottomNavButton("Monster", Icons.Default.Pets, Color(0xFFC084FC), "btn_monsterpedia", Modifier.weight(1f), onClick = onOpenMonsterpedia)
-                BottomNavButton("Replay", Icons.Default.Replay, SintaCyan, "btn_replays", Modifier.weight(1f), onClick = onOpenReplays)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ShadowSurface)) {
+                NavItem("Upgrade", Icons.Default.Upgrade, "btn_upgrade", Modifier.weight(1f), onClick = onOpenUpgrade)
+                NavItem("Skin", Icons.Default.Collections, "btn_skin_collection", Modifier.weight(1f), onClick = onOpenCollection)
+                NavItem("Misi", Icons.AutoMirrored.Filled.Assignment, "btn_daily_missions", Modifier.weight(1f),
+                    badge = dailyUnclaimed > 0, onClick = onOpenDailyMissions)
+                NavItem("Monster", Icons.Default.Pets, "btn_monsterpedia", Modifier.weight(1f), onClick = onOpenMonsterpedia)
+                NavItem("Replay", Icons.Default.Replay, "btn_replays", Modifier.weight(1f), onClick = onOpenReplays)
             }
         }
 
-        // === MODE LAIN MODAL (ALL 10+ MODES INTACT) ===
         if (showModeLain) {
-            Dialog(
-                onDismissRequest = { showModeLain = false },
-                properties = DialogProperties(usePlatformDefaultWidth = false)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .fillMaxHeight(0.88f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xFF131B42), Color(0xFF0A0F29))))
-                        .border(2.dp, GoldCoin, RoundedCornerShape(20.dp))
-                        .padding(16.dp)
+            Dialog(onDismissRequest = { showModeLain = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Column(
+                    Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.88f).clip(RoundedCornerShape(20.dp))
+                        .background(ShadowDeep).border(1.dp, ShadowBorder, RoundedCornerShape(20.dp)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "MODE LAIN (SEMUA MODE)",
-                                fontFamily = ChalkFontFamily,
-                                fontSize = 20.sp,
-                                color = GoldCoin
-                            )
-                            IconButton(
-                                onClick = { showModeLain = false },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(ShadowSurface)
-                                    .testTag("btn_close_mode_lain")
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = "Tutup", tint = TextWhite)
-                            }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Mode Lain", fontFamily = ChalkFontFamily, fontSize = 20.sp, color = GoldCoin, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { showModeLain = false }, modifier = Modifier.testTag("btn_close_mode_lain")) {
+                            Icon(Icons.Default.Close, "Tutup", tint = TextWhite)
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            otherModes.chunked(2).forEach { pair ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    pair.forEach { spec ->
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(62.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(ShadowSurface)
-                                                .border(1.5.dp, spec.accent.copy(alpha = 0.85f), RoundedCornerShape(14.dp))
-                                                .clickable(onClick = spec.onClick)
-                                                .padding(horizontal = 12.dp)
-                                                .testTag(spec.tag)
-                                        ) {
-                                            Icon(spec.icon, contentDescription = spec.title, tint = spec.accent, modifier = Modifier.size(24.dp))
-                                            Spacer(Modifier.width(10.dp))
-                                            Column(Modifier.weight(1f)) {
-                                                Text(spec.title, color = TextWhite, fontWeight = FontWeight.Black, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text(spec.subtitle, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                        }
-                                    }
-                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        otherModes.chunked(2).forEach { pair ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pair.forEach {
+                                    MenuCard(it.title, it.subtitle, it.icon, it.accent, it.tag, Modifier.weight(1f), onClick = it.onClick)
                                 }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
@@ -459,120 +285,58 @@ fun MainMenuScreen(
 }
 
 @Composable
-private fun BigMenuButton(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    bg: Brush,
-    contentColor: Color,
-    borderColor: Color,
-    tag: String,
-    onClick: () -> Unit
+private fun MenuCard(
+    title: String, subtitle: String, icon: ImageVector, accent: Color, tag: String,
+    modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit
 ) {
+    val shape = RoundedCornerShape(14.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(66.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(bg)
-            .border(2.dp, borderColor, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp)
-            .testTag(tag)
+        modifier = modifier.fillMaxWidth().height(62.dp).clip(shape)
+            .background(if (primary) GoldCoin else ShadowSurface)
+            .border(1.dp, if (primary) GoldCoin else ShadowBorder, shape)
+            .clickable(onClick = onClick).testTag(tag).padding(horizontal = 14.dp)
     ) {
-        Icon(icon, contentDescription = title, tint = contentColor, modifier = Modifier.size(30.dp))
-        Spacer(Modifier.width(14.dp))
+        Icon(icon, null, tint = if (primary) VoidBlack else accent, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontFamily = ChalkFontFamily,
-                fontSize = 21.sp,
-                color = contentColor,
-                maxLines = 1
-            )
-            Text(
-                text = subtitle,
-                color = contentColor.copy(alpha = 0.86f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(title, color = if (primary) VoidBlack else TextWhite, fontFamily = GameBodyFontFamily,
+                fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = if (primary) VoidBlack.copy(alpha = 0.75f) else TextMuted,
+                fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun BottomNavButton(
-    label: String,
-    icon: ImageVector,
-    accent: Color,
-    tag: String,
-    modifier: Modifier = Modifier,
-    badge: String? = null,
-    onClick: () -> Unit
+private fun NavItem(
+    label: String, icon: ImageVector, tag: String, modifier: Modifier, badge: Boolean = false, onClick: () -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(ShadowSurface.copy(alpha = 0.92f))
-            .border(1.5.dp, accent.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .testTag(tag)
+    Column(
+        modifier = modifier.height(50.dp).clickable(onClick = onClick).testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(label, color = TextWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Box {
+            Icon(icon, null, tint = TextWhite, modifier = Modifier.size(20.dp))
+            if (badge) Box(Modifier.align(Alignment.TopEnd).size(7.dp).clip(CircleShape).background(BossCrimson))
         }
-        if (badge != null) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(BossCrimson)
-            ) {
-                Text(badge, color = TextWhite, fontSize = 9.sp, fontWeight = FontWeight.Black)
-            }
-        }
+        Text(label, color = TextMuted, fontSize = 11.sp, maxLines = 1)
     }
 }
 
 @Composable
-private fun StatPill(
-    text: String,
-    accent: Color,
-    icon: ImageVector? = null,
-    progress: Float? = null,
-    tag: String? = null
-) {
-    val baseMod = Modifier
-        .clip(RoundedCornerShape(50))
-        .background(ShadowSurface.copy(alpha = 0.92f))
-        .border(1.5.dp, accent, RoundedCornerShape(50))
-        .padding(horizontal = 9.dp, vertical = 5.dp)
+private fun StatChip(text: String, icon: ImageVector, tint: Color, progress: Float? = null, tag: String = "") {
     Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = if (tag != null) baseMod.testTag(tag) else baseMod
+        Modifier.clip(RoundedCornerShape(50)).background(ShadowSurface).padding(horizontal = 10.dp, vertical = 6.dp).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
-            Spacer(Modifier.width(4.dp))
-        }
-        Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp), color = accent)
-        if (progress != null) {
-            Spacer(Modifier.width(5.dp))
-            Box(Modifier.width(30.dp).height(5.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Brush.horizontalGradient(listOf(EzaPurple, EzaPurpleBright))))
+        Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(5.dp))
+        Column {
+            Text(text, color = TextWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            if (progress != null) Box(Modifier.width(30.dp).height(3.dp).background(ShadowBorder)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(tint))
             }
         }
     }

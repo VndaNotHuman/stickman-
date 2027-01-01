@@ -102,7 +102,7 @@ fun UpgradeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(Color(0xFF0A0419), Color(0xFF1A0938), ShadowDeep)))
+            .background(Brush.linearGradient(listOf(Color(0xFF07090F), Color(0xFF171B26), ShadowDeep)))
     ) {
         Column(
             modifier = Modifier
@@ -132,7 +132,7 @@ fun UpgradeScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(feedbackColor.copy(alpha = 0.22f))
-                                .border(1.5.dp, feedbackColor, RoundedCornerShape(50))
+                                .border(1.dp, feedbackColor, RoundedCornerShape(50))
                                 .padding(horizontal = 12.dp, vertical = 5.dp)
                         ) {
                             Text(msg, style = MaterialTheme.typography.labelLarge, color = feedbackColor)
@@ -143,7 +143,7 @@ fun UpgradeScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(ShadowSurface)
-                            .border(1.5.dp, GoldCoin, RoundedCornerShape(50))
+                            .border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(50))
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Icon(Icons.Default.MonetizationOn, contentDescription = "Koin", tint = GoldCoin, modifier = Modifier.size(18.dp))
@@ -166,7 +166,7 @@ fun UpgradeScreen(
                             .height(48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (isSel) Color(0xFF0E7490).copy(alpha = 0.45f) else ShadowSurface)
-                            .border(1.5.dp, if (isSel) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+                            .border(1.dp, if (isSel) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
                             .clickable { activeFilter = filter }
                             .padding(horizontal = 12.dp)
                             .testTag("upg_filter_${filter.name.lowercase()}")
@@ -189,9 +189,9 @@ fun UpgradeScreen(
                         modifier = Modifier
                             .width(126.dp)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(if (isSel) c.primaryColor.copy(alpha = 0.35f) else ShadowSurface.copy(alpha = 0.85f))
-                            .border(2.dp, if (isSel) c.glowColor else Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                            .border(1.dp, if (isSel) c.glowColor else Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
                             .clickable {
                                 selectedChar = c.id
                                 feedbackMsg = null
@@ -229,7 +229,7 @@ fun UpgradeScreen(
                                     .background(if (badge == HeroBadge.BARU) Color(0xFF16A34A) else Color(0xFFF59E0B))
                                     .padding(horizontal = 3.dp, vertical = 1.dp)
                             ) {
-                                Text(badge.label, fontSize = 7.sp, fontWeight = FontWeight.Black, color = Color.Black)
+                                Text(badge.label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                             }
                         }
                     }
@@ -248,9 +248,9 @@ fun UpgradeScreen(
                     modifier = Modifier
                         .width(210.dp)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(ShadowSurface.copy(alpha = 0.92f))
-                        .border(2.dp, skin.auraColor, RoundedCornerShape(16.dp))
+                        .border(1.dp, skin.auraColor, RoundedCornerShape(14.dp))
                         .padding(12.dp)
                 ) {
                     CharacterPortraitBadge(
@@ -294,13 +294,13 @@ fun UpgradeScreen(
                             .height(48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF0E7490).copy(alpha = 0.32f))
-                            .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(10.dp))
+                            .border(1.dp, Color(0xFF38BDF8), RoundedCornerShape(10.dp))
                             .clickable { infoHeroId = selectedChar }
                             .testTag("btn_upgrade_hero_info")
                     ) {
                         Icon(Icons.Default.Info, contentDescription = "Info Hero", tint = Color(0xFF7DD3FC), modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Info Hero", fontSize = 12.sp, fontWeight = FontWeight.Black, color = Color(0xFF7DD3FC))
+                        Text("Info Hero", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7DD3FC))
                     }
                 }
 
@@ -412,7 +412,7 @@ private fun UpgradeStatRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(ShadowSurface.copy(alpha = 0.90f))
-            .border(1.5.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+            .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
@@ -422,7 +422,7 @@ private fun UpgradeStatRow(
                     .size(38.dp)
                     .clip(CircleShape)
                     .background(accent.copy(alpha = 0.2f))
-                    .border(1.5.dp, accent, CircleShape)
+                    .border(1.dp, accent, CircleShape)
             ) {
                 Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(20.dp))
             }
@@ -452,15 +452,15 @@ private fun UpgradeStatRow(
             modifier = Modifier
                 .width(142.dp)
                 .height(48.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(
                     when {
-                        isMax -> Brush.horizontalGradient(listOf(Color(0xFF2D2A38), Color(0xFF2D2A38)))
+                        isMax -> Brush.horizontalGradient(listOf(Color(0xFF171B26), Color(0xFF171B26)))
                         canAfford -> Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift))
-                        else -> Brush.horizontalGradient(listOf(Color(0xFF423A4F), Color(0xFF2F283B)))
+                        else -> Brush.horizontalGradient(listOf(Color(0xFF212736), Color(0xFF171B26)))
                     }
                 )
-                .border(1.5.dp, if (isMax) Color.Gray else if (canAfford) GoldCoin else HpRed.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                .border(1.dp, if (isMax) Color.Gray else if (canAfford) GoldCoin else HpRed.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
                 .clickable(enabled = !isMax, onClick = onClick)
                 .testTag(tag)
         ) {

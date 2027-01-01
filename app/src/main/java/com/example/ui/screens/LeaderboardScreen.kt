@@ -62,7 +62,7 @@ fun LeaderboardScreen(
         Triple("Kombo Tertinggi", "${profile.bestCombo}x", lb.bestComboDate to Color(0xFFFF9F1C))
     )
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0A0419), ShadowDeep)))) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF07090F), ShadowDeep)))) {
         Column(
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -83,13 +83,13 @@ fun LeaderboardScreen(
                     Column(
                         verticalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(ShadowSurface)
-                            .border(2.dp, dateColor.second.copy(alpha = 0.75f), RoundedCornerShape(16.dp))
+                            .border(1.dp, dateColor.second.copy(alpha = 0.75f), RoundedCornerShape(14.dp))
                             .padding(14.dp)
                     ) {
                         Text(title, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text(value, color = dateColor.second, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                        Text(value, color = dateColor.second, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Text(if (dateColor.first == "-") "Akumulasi total" else "Tanggal: ${dateColor.first}", color = TextMuted, fontSize = 10.sp)
                     }
                 }

@@ -75,9 +75,9 @@ fun SettingsDialog(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(ShadowSurface)
-                .border(2.dp, EzaPurpleBright, RoundedCornerShape(18.dp))
+                .border(1.dp, EzaPurpleBright.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(18.dp)
         ) {
@@ -137,7 +137,7 @@ fun SettingsDialog(
                     .height(48.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF0E7490).copy(alpha = 0.28f))
-                    .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(10.dp))
+                    .border(1.dp, Color(0xFF38BDF8), RoundedCornerShape(10.dp))
                     .clickable(onClick = onOpenCustomUi)
                     .testTag("btn_open_custom_ui")
             ) {
@@ -145,13 +145,13 @@ fun SettingsDialog(
                     text = "Custom UI / Atur Tombol (${profile.customUi.preset.label})",
                     color = Color(0xFF7DD3FC),
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Black
+                    fontWeight = FontWeight.Bold
                 )
             }
 
             // BAGIAN 15: Cheat Codes
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
-            Text("KODE CHEAT", color = GoldCoin, fontSize = 12.sp, fontWeight = FontWeight.Black)
+            Text("KODE CHEAT", color = GoldCoin, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = cheatInput,
@@ -180,7 +180,7 @@ fun SettingsDialog(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
-                        .background(GoldCoin.copy(alpha = 0.14f)).border(1.dp, GoldCoin, RoundedCornerShape(10.dp))
+                        .background(GoldCoin.copy(alpha = 0.14f)).border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                         .clickable { confirmCheatReset = true }.testTag("btn_reset_cheat_prompt")
                 ) { Text("Reset Cheat", color = GoldCoin, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             } else {

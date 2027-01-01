@@ -128,11 +128,11 @@ fun HeroInfoDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .fillMaxHeight(0.92f)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(
-                    Brush.verticalGradient(listOf(Color(0xFF140829), ShadowSurface, ShadowDeep))
+                    Brush.verticalGradient(listOf(Color(0xFF0E1118), ShadowSurface, ShadowDeep))
                 )
-                .border(2.dp, def.glowColor, RoundedCornerShape(18.dp))
+                .border(1.dp, def.glowColor, RoundedCornerShape(14.dp))
                 .padding(14.dp)
         ) {
             // Header
@@ -156,7 +156,7 @@ fun HeroInfoDialog(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = info.name.uppercase(),
-                                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Black),
+                                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
                                 color = def.glowColor
                             )
                             info.badge?.let { badge ->
@@ -166,7 +166,7 @@ fun HeroInfoDialog(
                                         .background(if (badge == HeroBadge.BARU) Color(0xFF16A34A) else Color(0xFFF59E0B))
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
-                                    Text(badge.label, fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color.Black)
+                                    Text(badge.label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                                 }
                             }
                         }
@@ -205,14 +205,14 @@ fun HeroInfoDialog(
                             .height(48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift)))
-                            .border(1.5.dp, Color.White, RoundedCornerShape(10.dp))
+                            .border(1.dp, Color.White, RoundedCornerShape(10.dp))
                             .clickable { onTryInTraining(characterId) }
                             .padding(horizontal = 12.dp)
                             .testTag("btn_try_hero_training")
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, tint = TextWhite, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Coba Hero Ini", fontSize = 12.sp, fontWeight = FontWeight.Black, color = TextWhite)
+                        Text("Coba Hero Ini", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextWhite)
                     }
                     IconButton(
                         onClick = onDismiss,
@@ -242,9 +242,9 @@ fun HeroInfoDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF0A0518))
-                            .border(1.5.dp, def.primaryColor.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF07090F))
+                            .border(1.dp, def.primaryColor.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
                             .padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -269,7 +269,7 @@ fun HeroInfoDialog(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color(0xFF1A0D38), Color(0xFF0F0820), Color(0xFF22143A))
+                                        listOf(Color(0xFF171B26), Color(0xFF0E1118), Color(0xFF171B26))
                                     )
                                 )
                                 .testTag("hero_skill_preview_canvas")
@@ -393,7 +393,7 @@ fun HeroInfoDialog(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(
                                             when {
                                                 active && slot == 4 -> GoldCoin.copy(alpha = 0.35f)
@@ -402,9 +402,9 @@ fun HeroInfoDialog(
                                             }
                                         )
                                         .border(
-                                            1.5.dp,
+                                            1.dp,
                                             if (slot == 4) GoldCoin else if (active) def.glowColor else Color.White.copy(alpha = 0.2f),
-                                            RoundedCornerShape(8.dp)
+                                            RoundedCornerShape(10.dp)
                                         )
                                         .clickable {
                                             previewSlot = slot
@@ -415,7 +415,7 @@ fun HeroInfoDialog(
                                     Text(
                                         text = label,
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Black,
+                                        fontWeight = FontWeight.Bold,
                                         color = if (slot == 4) GoldCoin else TextWhite
                                     )
                                 }
@@ -427,13 +427,13 @@ fun HeroInfoDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Color.Black.copy(alpha = 0.4f))
-                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("STAT DASAR", fontSize = 11.sp, fontWeight = FontWeight.Black, color = GoldCoin)
+                        Text("STAT DASAR", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GoldCoin)
                         StatBarRow("HP Maksimal", "${info.stats.hp}", info.stats.hpRatio, Color(0xFF4ADE80))
                         StatBarRow("Damage Pukul", "${info.stats.punchDamage}", info.stats.punchRatio, Color(0xFFFF6E40))
                         StatBarRow("Damage Tendang", "${info.stats.kickDamage}", info.stats.kickRatio, GoldCoin)
@@ -510,7 +510,7 @@ fun HeroInfoDialog(
                                 .padding(8.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Text("KUAT LAWAN", fontSize = 11.sp, fontWeight = FontWeight.Black, color = Color(0xFF4ADE80))
+                            Text("KUAT LAWAN", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4ADE80))
                             Text(info.strongAgainst, fontSize = 11.sp, color = TextWhite)
                         }
                         Column(
@@ -522,7 +522,7 @@ fun HeroInfoDialog(
                                 .padding(8.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Text("LEMAH LAWAN", fontSize = 11.sp, fontWeight = FontWeight.Black, color = HpRed)
+                            Text("LEMAH LAWAN", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = HpRed)
                             Text(info.weakAgainst, fontSize = 11.sp, color = TextWhite)
                         }
                     }
@@ -537,7 +537,7 @@ private fun StatBarRow(label: String, valueText: String, ratio: Float, color: Co
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, fontSize = 11.sp, color = TextMuted)
-            Text(valueText, fontSize = 11.sp, color = TextWhite, fontWeight = FontWeight.Black)
+            Text(valueText, fontSize = 11.sp, color = TextWhite, fontWeight = FontWeight.Bold)
         }
         Box(
             modifier = Modifier
@@ -568,7 +568,7 @@ private fun InfoSectionCard(title: String, accent: Color, content: @Composable (
             .padding(9.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(title, fontSize = 11.sp, fontWeight = FontWeight.Black, color = accent)
+        Text(title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accent)
         content()
     }
 }
@@ -577,9 +577,9 @@ private fun InfoSectionCard(title: String, accent: Color, content: @Composable (
 private fun InfoPill(text: String, color: Color) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(color.copy(alpha = 0.18f))
-            .border(1.dp, color.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+            .border(1.dp, color.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
         Text(text, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color)

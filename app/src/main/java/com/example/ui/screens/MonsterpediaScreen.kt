@@ -70,7 +70,7 @@ fun MonsterpediaScreen(
     }
     val foundCount = MonsterCatalog.allMonsters.count { profile.discoveredMonsterIds.contains(it.id) }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0A0419), ShadowDeep)))) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF07090F), ShadowDeep)))) {
         Column(
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -108,12 +108,12 @@ fun MonsterpediaScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
                             .background(ShadowSurface.copy(alpha = if (found) 0.94f else 0.65f))
-                            .border(1.5.dp, if (found) tierCol else Color.DarkGray, RoundedCornerShape(14.dp))
+                            .border(1.dp, if (found) tierCol else Color.DarkGray, RoundedCornerShape(14.dp))
                             .padding(10.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("#${m.number}", color = TextMuted, fontSize = 10.sp)
-                            Text(m.tier.label.uppercase(), color = tierCol, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                            Text(m.tier.label.uppercase(), color = tierCol, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.height(4.dp))
                         MonsterBadge(m, discovered = found, modifier = Modifier.size(62.dp))
@@ -129,7 +129,7 @@ fun MonsterpediaScreen(
                         Text(
                             text = if (found) "HP ${m.maxHp} • DMG ${m.damage}" else "Belum ditemui",
                             color = if (found) tierCol else TextMuted,
-                            fontSize = 9.sp
+                            fontSize = 10.sp
                         )
                     }
                 }
@@ -146,7 +146,7 @@ private fun TierChip(label: String, selected: Boolean, color: Color, onClick: ()
             .height(48.dp)
             .clip(RoundedCornerShape(50))
             .background(if (selected) color.copy(alpha = 0.28f) else ShadowSurface)
-            .border(1.5.dp, if (selected) color else Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+            .border(1.dp, if (selected) color else Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp)
     ) {

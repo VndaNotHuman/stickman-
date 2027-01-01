@@ -91,7 +91,7 @@ fun ReplayScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF131B42), ShadowDeep)))
+            .background(Brush.verticalGradient(listOf(Color(0xFF171B26), ShadowDeep)))
     ) {
         Column(
             modifier = Modifier
@@ -126,12 +126,12 @@ fun ReplayScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(ShadowSurface)
-                                .border(1.5.dp, if (hasFullCache) GoldCoin else EzaPurple, RoundedCornerShape(14.dp))
+                                .border(1.dp, if (hasFullCache) GoldCoin else EzaPurple, RoundedCornerShape(14.dp))
                                 .clickable { activeReplay = rep }
                                 .padding(14.dp)
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(rep.title, color = TextWhite, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                                Text(rep.title, color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
                                     "Pemenang: ${rep.winnerName} • ${rep.durationSec}dtk • ${rep.date}" +
                                         (if (rep.is2v2) " • 2v2" else "") +
@@ -247,7 +247,7 @@ private fun ReplayPlayerView(replay: ReplayRecord, onClose: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF0A0F29))) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF0E1118))) {
         // REAL ArenaCanvas rendering real backdrop, sprites, effects, summons, puppets & fusion!
         if (currentSnapshot != null) {
             ArenaCanvas(
@@ -289,11 +289,11 @@ private fun ReplayPlayerView(replay: ReplayRecord, onClose: () -> Unit) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(Color.Black.copy(alpha = 0.6f))
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
-                    Text("REPLAY", color = GoldCoin, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                    Text("REPLAY", color = GoldCoin, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 }
                 Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.End) {
@@ -323,7 +323,7 @@ private fun ReplayPlayerView(replay: ReplayRecord, onClose: () -> Unit) {
                     currentSnapshot.bannerText,
                     color = GoldCoin,
                     fontSize = 28.sp,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
@@ -349,7 +349,7 @@ private fun ReplayPlayerView(replay: ReplayRecord, onClose: () -> Unit) {
                             .height(48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (act) EzaPurple else ShadowSurface)
-                            .border(1.5.dp, if (act) GoldCoin else Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                            .border(1.dp, if (act) GoldCoin else Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
                             .clickable { speed = sp }
                             .padding(horizontal = 12.dp)
                     ) {

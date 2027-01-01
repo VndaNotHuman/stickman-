@@ -81,7 +81,7 @@ fun SkinCollectionScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(Color(0xFF0A0419), Color(0xFF1A0938), ShadowDeep)))
+            .background(Brush.linearGradient(listOf(Color(0xFF07090F), Color(0xFF171B26), ShadowDeep)))
     ) {
         Column(
             modifier = Modifier
@@ -118,7 +118,7 @@ fun SkinCollectionScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(ShadowSurface)
-                            .border(1.5.dp, GoldCoin, RoundedCornerShape(50))
+                            .border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(50))
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Icon(Icons.Default.MonetizationOn, contentDescription = "Koin", tint = GoldCoin, modifier = Modifier.size(16.dp))
@@ -158,7 +158,7 @@ fun SkinCollectionScreen(
                         verticalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (owned) ShadowSurface.copy(alpha = 0.94f) else Color(0xFF0A0614))
+                            .background(if (owned) ShadowSurface.copy(alpha = 0.94f) else Color(0xFF07090F))
                             .border(
                                 width = if (equipped) 2.5.dp else 1.5.dp,
                                 color = when {
@@ -197,7 +197,7 @@ fun SkinCollectionScreen(
                         ) {
                             Text(
                                 text = if (skin.isDefault) "GRATIS" else skin.rarity.label.uppercase(),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                                 color = rarityColor
                             )
                         }
@@ -231,17 +231,17 @@ fun SkinCollectionScreen(
                                 Spacer(Modifier.width(4.dp))
                                 Text("DIPAKAI", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = Color(0xFF5EFF8A))
                             }
-                            owned -> Text("Ketuk untuk pakai", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = GoldCoin)
+                            owned -> Text("Ketuk untuk pakai", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = GoldCoin)
                             canBuy -> Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(GoldCoin.copy(alpha = 0.22f))
-                                    .border(1.dp, GoldCoin, RoundedCornerShape(8.dp))
+                                    .border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
-                                Text("Beli ${skin.unlockPriceCoins}", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold), color = GoldCoin)
+                                Text("Beli ${skin.unlockPriceCoins}", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = GoldCoin)
                             }
-                            else -> Text(skin.achievementLabel ?: "Dari Gacha", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = TextMuted)
+                            else -> Text(skin.achievementLabel ?: "Dari Gacha", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = TextMuted)
                         }
                     }
                 }
@@ -262,7 +262,7 @@ private fun SkinFilterChip(
             .height(48.dp)
             .clip(RoundedCornerShape(50))
             .background(if (selected) Color(0xFF7B2CBF) else ShadowSurface.copy(alpha = 0.85f))
-            .border(1.5.dp, if (selected) GoldCoin else Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
+            .border(1.dp, if (selected) GoldCoin else Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp)
     ) {

@@ -35,7 +35,7 @@ fun TutorialOverlay(step: Int, onSkip: () -> Unit, modifier: Modifier = Modifier
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .widthIn(max = 320.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(Color.Black.copy(alpha = 0.75f))
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {

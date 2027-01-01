@@ -430,7 +430,7 @@ fun BattleScreen(
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(ShadowSurface.copy(alpha = 0.85f))
-                        .border(1.5.dp, EzaPurpleBright.copy(alpha = 0.7f), CircleShape)
+                        .border(1.dp, EzaPurpleBright.copy(alpha = 0.7f), CircleShape)
                         .testTag("btn_pause")
                 ) {
                     Icon(Icons.Default.Pause, contentDescription = "Jeda", tint = TextWhite, modifier = Modifier.size(22.dp))
@@ -482,16 +482,16 @@ fun BattleScreen(
                     val p1DashReady = p1DashCd <= 0.05f
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(if (p1DashReady) SintaCyan.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.55f))
-                            .border(1.dp, if (p1DashReady) SintaCyan else Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                            .border(1.dp, if (p1DashReady) SintaCyan else Color.White.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                             .testTag("badge_p1_dash")
                     ) {
                         Text(
                             text = if (p1DashReady) "⚡ DASH SIAP" else "DASH ${String.format("%.1f", p1DashCd)}d",
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Black,
+                            fontWeight = FontWeight.Bold,
                             color = if (p1DashReady) SintaCyan else TextMuted
                         )
                     }
@@ -500,16 +500,16 @@ fun BattleScreen(
                         val p2DashReady = p2DashCd <= 0.05f
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(if (p2DashReady) GoldCoin.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.55f))
-                                .border(1.dp, if (p2DashReady) GoldCoin else Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                                .border(1.dp, if (p2DashReady) GoldCoin else Color.White.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                                 .testTag("badge_p2_dash")
                         ) {
                             Text(
                                 text = if (p2DashReady) "P2 DASH SIAP" else "P2 ${String.format("%.1f", p2DashCd)}d",
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.Bold,
                                 color = if (p2DashReady) GoldCoin else TextMuted
                             )
                         }
@@ -551,9 +551,9 @@ fun BattleScreen(
                     color = GoldCoin,
                     modifier = Modifier
                         .padding(top = 3.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(Color.Black.copy(alpha = 0.62f))
-                        .border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                        .border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                         .testTag("training_dash_air_tip")
                 )
@@ -578,7 +578,7 @@ fun BattleScreen(
                         else -> 50.sp
                     },
                     letterSpacing = if (isKo) 6.sp else 2.sp,
-                    fontWeight = FontWeight.Black
+                    fontWeight = FontWeight.Bold
                 ),
                 color = when {
                     isBerlutut -> EzaMagentaRift
@@ -623,9 +623,9 @@ fun BattleScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(ShadowSurface.copy(alpha = 0.92f))
-                                .border(1.5.dp, SintaCyan.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
+                                .border(1.dp, SintaCyan.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             listOf(1f, 2f, 4f).forEach { spd ->
@@ -636,7 +636,7 @@ fun BattleScreen(
                                         .height(48.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(if (active) SintaCyan else Color.Black.copy(alpha = 0.4f))
-                                        .border(1.dp, SintaCyan, RoundedCornerShape(10.dp))
+                                        .border(1.dp, SintaCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                                         .clickable {
                                             engine.setSpeedMultiplier(spd)
                                             snapshot = engine.getSnapshot()
@@ -644,7 +644,7 @@ fun BattleScreen(
                                         .padding(horizontal = 14.dp)
                                         .testTag("btn_speed_${spd.toInt()}x")
                                 ) {
-                                    Text("${spd.toInt()}x", fontWeight = FontWeight.Black, color = if (active) ShadowDeep else TextWhite)
+                                    Text("${spd.toInt()}x", fontWeight = FontWeight.Bold, color = if (active) ShadowDeep else TextWhite)
                                 }
                             }
                             Box(
@@ -679,7 +679,7 @@ fun BattleScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.FastForward, contentDescription = "Lewati", tint = ShadowDeep, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Lewati", fontWeight = FontWeight.Black, color = ShadowDeep)
+                                        Text("Lewati", fontWeight = FontWeight.Bold, color = ShadowDeep)
                                     }
                                 }
                             }
@@ -769,13 +769,13 @@ fun BattleScreen(
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = 16.dp)
                                 .height(54.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     Brush.horizontalGradient(
                                         listOf(GoldCoin, Color(0xFFF59E0B), EzaPurpleBright)
                                     )
                                 )
-                                .border(2.5.dp, Color.White, RoundedCornerShape(16.dp))
+                                .border(1.dp, Color.White, RoundedCornerShape(14.dp))
                                 .clickable {
                                     sfx.playElementUlt("SHADOW")
                                     engine.requestFusion(0)
@@ -787,10 +787,10 @@ fun BattleScreen(
                             Text(
                                 text = "⚡ FUSION!",
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Black,
+                                    fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.5.sp
                                 ),
-                                color = Color(0xFF0A0F29)
+                                color = Color(0xFF0E1118)
                             )
                         }
                     }
@@ -883,9 +883,9 @@ fun BattleScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .width(280.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(ShadowSurface)
-                        .border(2.dp, EzaPurpleBright, RoundedCornerShape(18.dp))
+                        .border(1.dp, EzaPurpleBright.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                         .padding(20.dp)
                 ) {
                     Text("JEDA", style = MaterialTheme.typography.displayMedium, color = EzaPurpleBright)
@@ -935,7 +935,7 @@ fun BattleScreen(
 private fun TrainingMetric(label: String, value: String, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = TextMuted)
-        Text(value, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Black), color = color)
+        Text(value, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold), color = color)
     }
 }
 
@@ -953,7 +953,7 @@ private fun MiniHudPill(
             .height(48.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(ShadowSurface.copy(alpha = 0.88f))
-            .border(1.5.dp, accent, RoundedCornerShape(10.dp))
+            .border(1.dp, accent, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp)
             .testTag(tag)
@@ -1003,7 +1003,7 @@ private fun CrystalTimerBadge(
             drawPath(
                 diamond,
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFF1F1240), crystalColor.copy(alpha = 0.65f), Color(0xFF0E0824)),
+                    colors = listOf(Color(0xFF171B26), crystalColor.copy(alpha = 0.65f), Color(0xFF0E1118)),
                     start = Offset(c.x - dr, c.y - dr),
                     end = Offset(c.x + dr, c.y + dr)
                 )
@@ -1014,7 +1014,7 @@ private fun CrystalTimerBadge(
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.Black),
+            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
             color = if (isUrgent) Color(0xFFFFD6D6) else GoldCoin
         )
     }
@@ -1031,7 +1031,7 @@ private fun UltimateCutInOverlay(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF05010E).copy(alpha = 0.78f))
+            .background(Color(0xFF07090F).copy(alpha = 0.78f))
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -1049,7 +1049,7 @@ private fun UltimateCutInOverlay(
             drawPath(
                 band,
                 Brush.horizontalGradient(
-                    colors = listOf(Color(0xFF0A0318), ultColor.copy(alpha = 0.65f), Color(0xFF0A0318))
+                    colors = listOf(Color(0xFF07090F), ultColor.copy(alpha = 0.65f), Color(0xFF07090F))
                 )
             )
             drawLine(ultColor, Offset(0f, bandY - bandH * 0.68f), Offset(w, bandY - bandH * 0.36f), strokeWidth = 5f)
@@ -1074,7 +1074,7 @@ private fun UltimateCutInOverlay(
                 quadraticTo(ex + ew * 0.04f, ey + eh * 0.95f, ex - ew * 0.52f, ey + eh * 0.10f)
                 close()
             }
-            drawPath(eyeShape, Color(0xFF0B0418))
+            drawPath(eyeShape, Color(0xFF07090F))
             // Glowing fierce iris & slit pupil
             drawCircle(
                 brush = Brush.radialGradient(
@@ -1108,12 +1108,12 @@ private fun UltimateCutInOverlay(
         ) {
             Text(
                 text = casterName.uppercase(),
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp),
                 color = Color.White.copy(alpha = 0.88f)
             )
             Text(
                 text = ultTitle.uppercase(),
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 36.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp),
                 color = GoldCoin
             )
         }
@@ -1169,7 +1169,7 @@ private fun FighterHudBar(
                 if (!alignRight) {
                     Text(
                         displayName.uppercase(),
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Black),
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Bold),
                         color = Color(0xFFF3E8FF),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1179,7 +1179,7 @@ private fun FighterHudBar(
                     if (showRoundDots) RoundDots(wins = fighter.roundWins, accent = fighter.auraColor)
                     Text(
                         displayName.uppercase(),
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Black),
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Bold),
                         color = Color(0xFFF3E8FF),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1200,7 +1200,7 @@ private fun FighterHudBar(
                         .clip(RoundedCornerShape(4.dp))
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color(0xFF2B1C3D), Color(0xFF140B24))
+                                colors = listOf(Color(0xFF171B26), Color(0xFF0E1118))
                             )
                         )
                         .border(1.4.dp, Color(0xFFC4B5FD).copy(alpha = 0.72f), RoundedCornerShape(4.dp))
@@ -1228,7 +1228,7 @@ private fun FighterHudBar(
                     )
                     Text(
                         text = "${fighter.hp.toInt().coerceAtLeast(0)}/${fighter.maxHp.toInt()}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 8.sp else 10.sp, fontWeight = FontWeight.Black),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 8.sp else 10.sp, fontWeight = FontWeight.Bold),
                         color = TextWhite,
                         modifier = Modifier.align(Alignment.Center)
                     )
@@ -1242,7 +1242,7 @@ private fun FighterHudBar(
                         .fillMaxWidth(0.84f)
                         .height(7.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xFF120A24).copy(alpha = 0.85f))
+                        .background(Color(0xFF0E1118).copy(alpha = 0.85f))
                         .border(1.dp, if (energyRatio >= 1f) EzaMagentaRift else EnergyCyan.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
                 ) {
                     Box(
@@ -1362,9 +1362,9 @@ private fun PauseButton(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(accent.copy(alpha = 0.25f))
-            .border(1.5.dp, accent, RoundedCornerShape(12.dp))
+            .border(1.dp, accent, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .testTag(tag)
     ) {
@@ -1379,15 +1379,15 @@ private fun StatusMiniBadge(text: String, accent: Color) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(Color.Black.copy(alpha = 0.72f))
-            .border(1.2.dp, accent, RoundedCornerShape(8.dp))
+            .border(1.2.dp, accent, RoundedCornerShape(10.dp))
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
             text = text,
             color = accent,
-            fontWeight = FontWeight.Black,
+            fontWeight = FontWeight.Bold,
             fontSize = 10.sp
         )
     }

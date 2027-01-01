@@ -105,7 +105,7 @@ fun GachaScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(Color(0xFF0A0419), Color(0xFF1F0A42), ShadowDeep)))
+            .background(Brush.linearGradient(listOf(Color(0xFF07090F), Color(0xFF171B26), ShadowDeep)))
     ) {
         Column(
             modifier = Modifier
@@ -133,7 +133,7 @@ fun GachaScreen(
                             .height(48.dp)
                             .clip(RoundedCornerShape(50))
                             .background(ShadowSurface)
-                            .border(1.5.dp, EzaPurpleBright, RoundedCornerShape(50))
+                            .border(1.dp, EzaPurpleBright.copy(alpha = 0.45f), RoundedCornerShape(50))
                             .clickable(onClick = onOpenCollection)
                             .padding(horizontal = 12.dp)
                             .testTag("btn_open_collection")
@@ -147,7 +147,7 @@ fun GachaScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(ShadowSurface)
-                            .border(1.5.dp, GoldCoin, RoundedCornerShape(50))
+                            .border(1.dp, GoldCoin.copy(alpha = 0.45f), RoundedCornerShape(50))
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Icon(Icons.Default.MonetizationOn, contentDescription = "Koin", tint = GoldCoin, modifier = Modifier.size(18.dp))
@@ -168,9 +168,9 @@ fun GachaScreen(
                     modifier = Modifier
                         .width(252.dp)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(ShadowSurface.copy(alpha = 0.92f))
-                        .border(2.dp, EzaPurpleBright, RoundedCornerShape(16.dp))
+                        .border(1.dp, EzaPurpleBright.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                         .padding(14.dp)
                 ) {
                     Text("Peluang Drop (${GameData.gachaPool.size} Skin)", style = MaterialTheme.typography.titleMedium, color = EzaPurpleBright)
@@ -187,7 +187,7 @@ fun GachaScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(HpRed.copy(alpha = 0.2f))
-                                .border(1.5.dp, HpRed, RoundedCornerShape(10.dp))
+                                .border(1.dp, HpRed, RoundedCornerShape(10.dp))
                                 .padding(vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -200,9 +200,9 @@ fun GachaScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(lastResult.skin.auraColor.copy(alpha = 0.2f))
-                                .border(2.dp, rarityColor, RoundedCornerShape(12.dp))
+                                .border(1.dp, rarityColor, RoundedCornerShape(14.dp))
                                 .padding(8.dp)
                         ) {
                             Text(lastResult.skin.rarity.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = rarityColor)
@@ -226,12 +226,12 @@ fun GachaScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(
                                 if (canAfford) Brush.horizontalGradient(listOf(EzaPurple, EzaMagentaRift))
-                                else Brush.horizontalGradient(listOf(Color(0xFF423A4F), Color(0xFF2F283B)))
+                                else Brush.horizontalGradient(listOf(Color(0xFF212736), Color(0xFF171B26)))
                             )
-                            .border(1.5.dp, if (canAfford) GoldCoin else HpRed, RoundedCornerShape(12.dp))
+                            .border(1.dp, if (canAfford) GoldCoin else HpRed, RoundedCornerShape(14.dp))
                             .clickable {
                                 if (canAfford) {
                                     shortCoinMsg = false
@@ -288,9 +288,9 @@ fun GachaScreen(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (unlocked) ShadowSurface.copy(alpha = 0.88f) else Color(0xFF0A0614))
-                                    .border(1.5.dp, if (unlocked) rarityColor else Color.Gray.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (unlocked) ShadowSurface.copy(alpha = 0.88f) else Color(0xFF07090F))
+                                    .border(1.dp, if (unlocked) rarityColor else Color.Gray.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
                                     .padding(8.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -313,7 +313,7 @@ fun GachaScreen(
                                     maxLines = 1,
                                     textAlign = TextAlign.Center
                                 )
-                                Text(skin.rarity.label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold), color = rarityColor)
+                                Text(skin.rarity.label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = rarityColor)
                             }
                         }
                     }
@@ -371,9 +371,9 @@ fun GachaScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(22.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .background(ShadowSurface.copy(alpha = 0.95f))
-                            .border(if (isElite) 4.dp else 2.5.dp, rarityColor, RoundedCornerShape(22.dp))
+                            .border(if (isElite) 4.dp else 2.5.dp, rarityColor, RoundedCornerShape(18.dp))
                             .padding(horizontal = 36.dp, vertical = 20.dp)
                     ) {
                         Text(

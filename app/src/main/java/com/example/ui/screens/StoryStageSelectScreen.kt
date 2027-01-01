@@ -67,7 +67,7 @@ fun StoryStageSelectScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF0A0518), Color(0xFF1F0936), ShadowDeep)))
+            .background(Brush.verticalGradient(listOf(Color(0xFF07090F), Color(0xFF171B26), ShadowDeep)))
     ) {
         Column(
             modifier = Modifier
@@ -115,15 +115,15 @@ fun StoryStageSelectScreen(
                         modifier = Modifier
                             .width(214.dp)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(
                                 when {
                                     stage.isBoss -> Brush.verticalGradient(listOf(Color(0xFF3A0716), ShadowSurface))
-                                    stage.isShadowEza -> Brush.verticalGradient(listOf(Color(0xFF1F0838), ShadowSurface))
+                                    stage.isShadowEza -> Brush.verticalGradient(listOf(Color(0xFF171B26), ShadowSurface))
                                     else -> Brush.verticalGradient(listOf(hero.primaryColor.copy(alpha = 0.25f), ShadowSurface))
                                 }
                             )
-                            .border(if (stage.isBoss || stage.isShadowEza) 3.dp else 2.dp, borderCol, RoundedCornerShape(16.dp))
+                            .border(if (stage.isBoss || stage.isShadowEza) 3.dp else 2.dp, borderCol, RoundedCornerShape(14.dp))
                             .clickable(enabled = unlocked) { onSelectStage(stage) }
                             .alpha(if (unlocked) 1f else 0.55f)
                             .padding(14.dp)
