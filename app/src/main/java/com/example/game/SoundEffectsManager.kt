@@ -29,16 +29,12 @@ class SoundEffectsManager(context: Context) {
 
     private val released = AtomicBoolean(false)
     private val executor = ThreadPoolExecutor(
-        2, 3, 30L, TimeUnit.SECONDS,
+        4, 4, 30L, TimeUnit.SECONDS,
         ArrayBlockingQueue(32),
         { runnable -> Thread(runnable, "game-sfx").apply { isDaemon = true } },
         ThreadPoolExecutor.DiscardOldestPolicy()
     )
     private val sampleRate = 22050
-
-    @Volatile private var currentBgm: BgmTrack = BgmTrack.NONE
-    @Volatile private var bgmRunning = false
-    private var bgmThread: Thread? = null
 
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         context.getSystemService(VibratorManager::class.java)?.defaultVibrator
@@ -47,9 +43,10 @@ class SoundEffectsManager(context: Context) {
         context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
-    private val punchPcm = buildNoiseThud(0.11f, 190f, 65f, 0.55f)
-    private val kickPcm = buildNoiseThud(0.18f, 145f, 45f, 0.78f)
-    private val skillHitPcm = buildNoiseThud(0.16f, 240f, 55f, 0.65f)
+    // Tiap pukulan punya 3 variasi supaya tidak terdengar berulang
+    private val punchPcms = List(3) { buildImpact(0.12f, 230f - it * 18f, 70f, 0.55f, 0.55f) }
+    private val kickPcms = List(3) { buildImpact(0.20f, 170f - it * 12f, 45f, 0.35f, 0.65f) }
+    private val skillHitPcms = List(3) { buildImpact(0.24f, 320f - it * 30f, 50f, 0.75f, 0.60f) }
     private val ultHitPcm = buildKoBoom(0.32f)
     private val missPcm = buildWhoosh(0.10f)
     private val blockPcm = buildMetallicClang(0.13f, 540f)
@@ -64,102 +61,22 @@ class SoundEffectsManager(context: Context) {
 
     private val ultDefaultPcm = buildUltimateRoar(0.75f, 110f, 240f, false)
     private val ultEzaPcm = buildUltimateRoar(0.95f, 68f, 145f, true)
-    private val ultLightningPcm = buildNoiseThud(0.55f, 920f, 120f, 0.75f)
-    private val ultIcePcm = buildChime(0.55f, floatArrayOf(1174f, 1568f, 1318f, 1760f))
-    private val ultFirePcm = buildUltimateRoar(0.72f, 140f, 320f, false)
-    private val ultWaterPcm = buildWhoosh(0.65f)
+    private val elements = listOf("LIGHTNING", "FIRE", "WATER", "ICE", "WIND", "EARTH", "NATURE", "POISON", "LIGHT", "SHADOW")
+    private val skillPcms = elements.associateWith { buildElement(it, 0.55f) }
+    private val ultPcms = elements.associateWith { buildElement(it, 1.2f) }
     private val freezeSfx = buildMetallicClang(0.22f, 1280f)
     private val rootSfx = buildNoiseThud(0.22f, 130f, 55f, 0.65f)
     private val burnSfx = buildWhoosh(0.18f)
     private val critSfx = buildChime(0.18f, floatArrayOf(880f, 1318f))
     private val regenSfx = buildChime(0.28f, floatArrayOf(587f, 784f, 987f))
 
-    private val menuLoop by lazy {
-        buildMusicLoop(floatArrayOf(220f, 261.6f, 329.6f, 293.6f, 220f, 246.9f, 293.6f, 261.6f), 0.30f, 110f, false)
-    }
-    private val battleLoop by lazy {
-        buildMusicLoop(floatArrayOf(293.6f, 329.6f, 349.2f, 440f, 329.6f, 293.6f, 261.6f, 293.6f), 0.22f, 146.8f, true)
-    }
-    private val bossLoop by lazy {
-        buildMusicLoop(floatArrayOf(207.6f, 220f, 246.9f, 220f, 196f, 207.6f, 261.6f, 246.9f), 0.19f, 103.8f, true)
-    }
+    // Musik menu dan pertarungan dimatikan, hanya SFX
+    @Suppress("UNUSED_PARAMETER")
+    fun setBgm(track: BgmTrack) = Unit
 
-    @Synchronized
-    fun setBgm(track: BgmTrack) {
-        if (released.get()) return
-        if (currentBgm == track && bgmRunning) return
-        currentBgm = track
-        if (track == BgmTrack.NONE) {
-            bgmRunning = false
-            bgmThread?.interrupt()
-            bgmThread = null
-            return
-        }
-        if (bgmThread?.isAlive != true) {
-            bgmRunning = true
-            bgmThread = Thread({ runBgmLoop() }, "game-bgm").apply {
-                isDaemon = true
-                start()
-            }
-        } else {
-            bgmRunning = true
-        }
-    }
-
-    private fun runBgmLoop() {
-        val minBuf = AudioTrack.getMinBufferSize(
-            sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(4096)
-
-        val track = runCatching {
-            AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setBufferSizeInBytes(minBuf * 2)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
-        }.getOrNull() ?: return
-
-        try {
-            if (track.state != AudioTrack.STATE_INITIALIZED) return
-            track.play()
-            while (bgmRunning && !released.get() && !Thread.currentThread().isInterrupted) {
-                val active = currentBgm
-                if (active == BgmTrack.NONE) break
-                val vol = if (!soundEnabled || isMuted) 0f else musicVolume * 0.28f
-                track.setVolume(vol.coerceIn(0f, 1f))
-                val pcm = when (active) {
-                    BgmTrack.MENU -> menuLoop
-                    BgmTrack.BATTLE -> battleLoop
-                    BgmTrack.BOSS -> bossLoop
-                    BgmTrack.NONE -> break
-                }
-                if (track.write(pcm, 0, pcm.size) < 0) break
-            }
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        } catch (_: Exception) {
-            // Audio can be interrupted by focus changes or device audio errors.
-        } finally {
-            runCatching { if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop() }
-            runCatching { track.release() }
-        }
-    }
-
-    fun playPunch() { playPcm(punchPcm, 0.85f); vibrate(24L, 90) }
-    fun playKick() { playPcm(kickPcm, 0.95f); vibrate(42L, 145) }
-    fun playSkillHit() { playPcm(skillHitPcm, 0.92f); vibrate(36L, 130) }
+    fun playPunch() { playPcm(punchPcms.random(), 0.90f); vibrate(24L, 90) }
+    fun playKick() { playPcm(kickPcms.random(), 1.0f); vibrate(42L, 145) }
+    fun playSkillHit() { playPcm(skillHitPcms.random(), 0.95f); vibrate(36L, 130) }
     fun playUltHit() { playPcm(ultHitPcm, 1.0f); vibrate(75L, 210) }
     fun playMiss() = playPcm(missPcm, 0.35f)
     fun playBlock() { playPcm(blockPcm, 0.72f); vibrate(18L, 70) }
@@ -182,16 +99,11 @@ class SoundEffectsManager(context: Context) {
         vibrate(if (isEza) 230L else 120L, 255)
     }
 
+    fun playElementSkill(element: String) =
+        playPcm(skillPcms[element] ?: skillPcms.getValue("SHADOW"), 0.85f)
+
     fun playElementUlt(element: String) {
-        val pcm = when (element) {
-            "SHADOW" -> ultEzaPcm
-            "LIGHTNING" -> ultLightningPcm
-            "ICE" -> ultIcePcm
-            "FIRE" -> ultFirePcm
-            "WATER" -> ultWaterPcm
-            else -> ultDefaultPcm
-        }
-        playPcm(pcm, 1.0f)
+        playPcm(ultPcms[element] ?: ultPcms.getValue("SHADOW"), 1.0f)
         vibrate(if (element == "SHADOW") 220L else 130L, 240)
     }
 
@@ -260,30 +172,7 @@ class SoundEffectsManager(context: Context) {
 
     fun release() {
         if (!released.compareAndSet(false, true)) return
-        bgmRunning = false
-        bgmThread?.interrupt()
-        bgmThread = null
         executor.shutdownNow()
-    }
-
-    private fun buildMusicLoop(freqs: FloatArray, noteSec: Float, bassHz: Float, aggressive: Boolean): ShortArray {
-        val noteLen = (sampleRate * noteSec).toInt()
-        val count = noteLen * freqs.size
-        val out = ShortArray(count)
-        for (i in 0 until count) {
-            val noteIdx = (i / noteLen).coerceAtMost(freqs.lastIndex)
-            val localT = (i % noteLen).toFloat() / noteLen
-            val sec = i.toFloat() / sampleRate
-            val env = exp(-localT * if (aggressive) 3.5 else 2.2).toFloat()
-            val mel = sin(2.0 * PI * freqs[noteIdx] * sec).toFloat() * 0.42f * env
-            val harm = sin(2.0 * PI * (freqs[noteIdx] * 1.5f) * sec).toFloat() * 0.14f * env
-            val bass = sin(2.0 * PI * bassHz * sec).toFloat() * 0.32f * (if (aggressive && localT < 0.5f) 1f else 0.7f)
-            val kick = if (aggressive && localT < 0.18f) {
-                sin(2.0 * PI * (110f * (1f - localT * 3f).coerceAtLeast(0.35f)) * sec).toFloat() * exp(-localT * 18.0).toFloat() * 0.35f
-            } else 0f
-            out[i] = ((mel + harm + bass + kick).coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
-        }
-        return out
     }
 
     private fun buildNoiseThud(duration: Float, startHz: Float, endHz: Float, noiseMix: Float): ShortArray {
@@ -301,6 +190,80 @@ class SoundEffectsManager(context: Context) {
             out[i] = (sample * Short.MAX_VALUE).toInt().toShort()
         }
         return out
+    }
+
+    // Pukulan = "klik" awal + hantaman kulit + bass yang turun nada
+    private fun buildImpact(duration: Float, startHz: Float, endHz: Float, snap: Float, body: Float): ShortArray {
+        val count = (sampleRate * duration).toInt()
+        val out = ShortArray(count)
+        var phase = 0.0
+        var low = 0f
+        for (i in 0 until count) {
+            val t = i.toFloat() / count
+            val sec = i.toFloat() / sampleRate
+            val noise = Random.nextFloat() * 2f - 1f
+            low += (noise - low) * 0.25f
+            val freq = endHz + (startHz - endHz) * exp(-sec * 35f)
+            phase += 2.0 * PI * freq / sampleRate
+            val click = noise * exp(-sec * 600f) * snap
+            val smack = low * exp(-sec * 55f) * 1.6f * snap
+            val bass = sin(phase).toFloat() * exp(-t * 5f) * body * 1.4f
+            val fade = ((1f - t) * 10f).coerceAtMost(1f)
+            val mix = (click + smack + bass) * 1.5f
+            val sample = mix / (1f + kotlin.math.abs(mix)) * 1.25f * fade
+            out[i] = (sample.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun buildElement(element: String, duration: Float): ShortArray {
+        val count = (sampleRate * duration).toInt()
+        val buf = FloatArray(count)
+        var low = 0f
+        var spark = 0f
+        var phase = 0.0
+        val tau = (2.0 * PI).toFloat()
+        for (i in 0 until count) {
+            val t = i.toFloat() / count
+            val sec = i.toFloat() / sampleRate
+            val z = Random.nextFloat() * 2f - 1f
+            low += (z - low) * 0.08f
+            val hi = z - low
+            spark *= 0.985f
+            if (Random.nextFloat() < 0.004f) spark = 1f
+            val swell = sin(t * tau / 2f)
+            val freq = when (element) {
+                "WATER" -> 420f + 260f * sin(tau * 13f * sec)
+                "POISON" -> 160f + 520f * (sec * 11f % 1f)
+                "EARTH" -> 48f + 40f * (1f - t)
+                "NATURE" -> 300f + 500f * t
+                "LIGHT" -> 880f + 440f * t
+                "LIGHTNING" -> 95f
+                else -> 68f
+            }
+            phase += 2.0 * PI * freq / sampleRate
+            val tone = sin(phase).toFloat()
+            buf[i] = when (element) {
+                "LIGHTNING" -> hi * (1.4f * exp(-sec * 25f) + spark * (1f - t)) +
+                    (if (tone > 0f) 0.22f else -0.22f) * (1f - t) + low * 3f * exp(-sec * 3f)
+                "FIRE" -> low * 3.5f * swell + hi * spark * 0.6f
+                "WATER" -> tone * 0.4f * swell + low * 2f * swell
+                "ICE" -> (sin(tau * 1760f * sec) + sin(tau * 2637f * sec) + sin(tau * 3520f * sec)) *
+                    0.22f * exp(-t * 4f) + hi * spark * 0.5f
+                "WIND" -> (low * 2.5f + hi * 0.25f * swell) * swell * (1f + 0.4f * sin(tau * 5f * sec))
+                "EARTH" -> (tone * 0.8f + low * 3f) * exp(-t * 3f) + hi * spark * 0.3f
+                "NATURE" -> hi * 0.5f * kotlin.math.abs(sin(tau * 9f * sec)) * swell + tone * 0.3f * swell
+                "POISON" -> tone * 0.6f * (1f - sec * 11f % 1f) + low * 0.8f
+                "LIGHT" -> (tone + sin(tau * 1318f * sec) + sin(tau * 1760f * sec)) * 0.22f * swell
+                else -> (tone + sin(tau * 73f * sec)) * 0.4f * swell + low * 2f * t
+            }
+        }
+        var peak = 0.01f
+        for (v in buf) peak = maxOf(peak, kotlin.math.abs(v))
+        return ShortArray(count) { i ->
+            val fade = minOf(1f, i / 100f, (count - i) / (count * 0.15f))
+            (buf[i] / peak * 0.9f * fade * Short.MAX_VALUE).toInt().toShort()
+        }
     }
 
     private fun buildMetallicClang(duration: Float, baseHz: Float): ShortArray {

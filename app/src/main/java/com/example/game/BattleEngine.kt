@@ -895,6 +895,7 @@ class BattleEngine(
                 }
                 val allySlot = if (isDuoMode) when (s) { 0 -> 2; 2 -> 0; 1 -> 3; else -> 1 } else -1
                 val ally = if (allySlot in 0..3) fighters[allySlot] else null
+                sfx?.playElementSkill(GameData.getCharacter(f.characterId).element)
                 val extRes = HeroKitExtensions.handleExtendedSkill(
                     slot = skillSlot, cStart = f.copy(
                         facing = if (target.x >= f.x) 1 else -1,
