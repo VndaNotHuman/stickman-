@@ -127,6 +127,7 @@ class BattleEngine(
 
     // Combat juice timers
     private var hitstopTimer = 0f
+    val isHitstop: Boolean get() = hitstopTimer > 0f
     private var koSlowMoTimer = 0f
 
     // Training DPS tracking
@@ -890,7 +891,7 @@ class BattleEngine(
                 )
                 if (handledNew) {
                     shake = max(shake, 10f)
-                    sfx?.playDash()
+                    sfx?.playElementSkill(GameData.getCharacter(f.characterId).element)
                     continue
                 }
                 val allySlot = if (isDuoMode) when (s) { 0 -> 2; 2 -> 0; 1 -> 3; else -> 1 } else -1
