@@ -3,11 +3,11 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Unified Biru Malam / Ungu Aura Roh / Kuning Tombol Utama palette
-val VoidBlack = Color(0xFF060918)
-val ShadowDeep = Color(0xFF0A0F29)       // Biru Malam base
-val ShadowSurface = Color(0xFF131B42)    // Biru Malam card surface
-val ShadowElevated = Color(0xFF1C275C)   // Biru Malam elevated
-val ShadowBorder = Color(0xFF7B3FE4)     // Ungu Aura border
+val VoidBlack = Color(0xFF07090F)
+val ShadowDeep = Color(0xFF0E1118)       // Biru Malam base
+val ShadowSurface = Color(0xFF171B26)    // Biru Malam card surface
+val ShadowElevated = Color(0xFF212736)   // Biru Malam elevated
+val ShadowBorder = Color(0xFF2E3547)     // Ungu Aura border
 
 // Spirit & Elemental Accents
 val EzaPurple = Color(0xFF9333EA)        // Ungu Aura Roh
@@ -29,4 +29,4 @@ val HpRedDark = Color(0xFF8C0D22)
 val EnergyCyan = Color(0xFF38BDF8)
 val EnergyCyanBright = Color(0xFF93E8FF)
 val TextWhite = Color(0xFFF8FAFF)
-val TextMuted = Color(0xFFB4BEE0)
+val TextMuted = Color(0xFF9AA3B8)
