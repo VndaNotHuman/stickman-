@@ -54,9 +54,11 @@ private val SPRITE_TINTS = mapOf(
 private val PUNCH_TIMING = floatArrayOf(0.08f, 0.18f, 0.34f, 0.42f, 0.52f, 0.72f, 0.86f, 1f)
 private val KICK_TIMING = floatArrayOf(0.08f, 0.22f, 0.30f, 0.48f, 0.62f, 0.76f, 0.88f, 1f)
 
-private fun timedFrame(t: Float, ends: FloatArray): Int {
-    val i = ends.indexOfFirst { t <= it }
-    return if (i < 0) FRAMES - 1 else i
+private fun timedFrame(t: Float, ends: FloatArray, step: Int): Int {
+    val i = ends.indexOfFirst { t <= it }.let { if (it < 0) FRAMES - 1 else it }
+    val start = if (i == 0) 0f else ends[i - 1]
+    val secondHalf = step == 2 && t > (start + ends[i]) / 2f
+    return i * step + if (secondHalf) 1 else 0
 }
 
 private object SpriteSheets {
@@ -87,15 +89,18 @@ fun DrawScope.drawFighterSprite(cx: Float, feetY: Float, u: Float, f: FighterSta
     val t = if (f.actionDuration > 0f) (f.actionTimer / f.actionDuration).coerceIn(0f, 1f) else -1f
 
     // Serangan: ancang-ancang singkat, pukulan cepat, tahan sebentar, lalu balik pelan.
+    // run, jab_combo, ftilt punya 16 frame; sheet lain tetap 8.
+    val count = sheet.width / CELL
+    val step = count / FRAMES
     val frame = when {
-        t >= 0f && name == "jab_combo" -> timedFrame(t, PUNCH_TIMING)
-        t >= 0f && name == "ftilt" -> timedFrame(t, KICK_TIMING)
-        t >= 0f -> (t * FRAMES).toInt().coerceAtMost(FRAMES - 1)
+        t >= 0f && name == "jab_combo" -> timedFrame(t, PUNCH_TIMING, step)
+        t >= 0f && name == "ftilt" -> timedFrame(t, KICK_TIMING, step)
+        t >= 0f -> (t * count).toInt().coerceAtMost(count - 1)
         // Langkah kaki ikut walkPhase supaya tidak terlihat meluncur.
-        f.action == FighterAction.WALK -> (f.walkPhase / (2f * PI.toFloat()) * FRAMES).toInt().mod(FRAMES)
-        f.action == FighterAction.DASH -> (animTime * 16f).toInt() % FRAMES
-        f.action == FighterAction.IDLE -> (animTime * 6f).toInt() % FRAMES
-        else -> (animTime * 10f).toInt() % FRAMES
+        f.action == FighterAction.WALK -> (f.walkPhase / (2f * PI.toFloat()) * count).toInt().mod(count)
+        f.action == FighterAction.DASH -> (animTime * 16f * step).toInt() % count
+        f.action == FighterAction.IDLE -> (animTime * 6f).toInt() % count
+        else -> (animTime * 10f * step).toInt() % count
     }
 
     // Badan maju lalu mundur dan sedikit memanjang saat menyerang.
@@ -137,7 +142,7 @@ fun DrawScope.drawFighterSprite(cx: Float, feetY: Float, u: Float, f: FighterSta
         )
         drawSpriteAccessories(
             f.characterId, name, frame,
-            x - 48 * px, feetY - 84 * px, px, animTime, attacking,
+            x - 48 * px, feetY - 84 * px, px, animTime, attacking, step,
         )
     }
     return true

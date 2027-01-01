@@ -49,14 +49,21 @@ private object AccessoryImages {
 /** left/top = pojok sel sprite di layar, px = ukuran satu piksel sprite. */
 fun DrawScope.drawSpriteAccessories(
     id: CharacterId, sheet: String, frame: Int,
-    left: Float, top: Float, px: Float, animTime: Float, attacking: Boolean,
+    left: Float, top: Float, px: Float, animTime: Float, attacking: Boolean, step: Int = 1,
 ) {
     val heads = HEADS[sheet] ?: return
     val hands = HANDS[sheet] ?: return
-    val hx = heads[frame * 2]
-    val hy = heads[frame * 2 + 1]
-    val gx = hands[frame * 2]
-    val gy = hands[frame * 2 + 1]
+    // Frame sisipan memakai titik tengah antara dua frame asli.
+    val a = frame / step
+    val b = when {
+        frame % step == 0 -> a
+        sheet == "run" -> (a + 1) % 8
+        else -> minOf(a + 1, 7)
+    }
+    val hx = (heads[a * 2] + heads[b * 2]) / 2
+    val hy = (heads[a * 2 + 1] + heads[b * 2 + 1]) / 2
+    val gx = (hands[a * 2] + hands[b * 2]) / 2
+    val gy = (hands[a * 2 + 1] + hands[b * 2 + 1]) / 2
 
     fun at(x: Float, y: Float) = Offset(left + x * px, top + y * px)
     fun shape(color: Color, vararg points: Pair<Int, Int>) {
