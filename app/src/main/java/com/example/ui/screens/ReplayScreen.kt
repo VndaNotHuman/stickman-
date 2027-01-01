@@ -76,6 +76,11 @@ fun ReplayScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
     var activeReplay by remember { mutableStateOf<ReplayRecord?>(null) }
 
     if (activeReplay != null) {

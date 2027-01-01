@@ -1,5 +1,14 @@
 package com.example.ui.screens
 
+import android.content.Context
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.game.InputBuffer
+import com.example.ui.components.RuneSkillButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -198,6 +207,9 @@ fun BattleScreen(
     val p2PunchQueue = remember { booleanArrayOf(false) }
     val p2KickQueue = remember { booleanArrayOf(false) }
     val p2UltQueue = remember { booleanArrayOf(false) }
+    val p2Skill1Queue = remember { booleanArrayOf(false) }
+    val p2Skill2Queue = remember { booleanArrayOf(false) }
+    val p2Skill3Queue = remember { booleanArrayOf(false) }
 
     BackHandler {
         when {
@@ -211,6 +223,43 @@ fun BattleScreen(
                 snapshot = engine.getSnapshot()
             }
         }
+    }
+
+    val p1Buffer = remember(engine) { InputBuffer() }
+    val p2Buffer = remember(engine) { InputBuffer() }
+
+    // Tutorial sekali saja, saat pertama masuk Training
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("stickman_roh_prefs", Context.MODE_PRIVATE) }
+    var tutorialStep by remember(engine) {
+        mutableStateOf(if (mode == GameMode.TRAINING && !prefs.getBoolean("tutorial_done", false)) 0 else -1)
+    }
+    fun finishTutorial() {
+        tutorialStep = -1
+        prefs.edit().putBoolean("tutorial_done", true).apply()
+    }
+    LaunchedEffect(tutorialStep) {
+        if (tutorialStep == tutorialSteps.lastIndex) engine.trainingFillUlt()
+    }
+
+    // Layar tetap nyala selama bertarung
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+
+    // Auto-pause saat keluar aplikasi
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(engine, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE && matchResult == null && !engine.getSnapshot().isPaused) {
+                engine.togglePause()
+                snapshot = engine.getSnapshot()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // 60 FPS fixed-timestep game loop
@@ -231,7 +280,7 @@ fun BattleScreen(
                 accumulator += rawDt
 
                 while (accumulator >= fixedDt) {
-                    val p1In = BattleInput(
+                    val p1Raw = BattleInput(
                         moveX = p1MoveRef[0],
                         jumpPressed = p1JumpQueue[0],
                         crouchHeld = p1CrouchRef[0],
@@ -244,6 +293,11 @@ fun BattleScreen(
                         skill3Pressed = p1Skill3Queue[0],
                         ultimatePressed = p1UltQueue[0]
                     )
+                    val frozen = snapshot.isPaused || snapshot.ultimateCutInTimer > 0f || engine.isHitstop
+                    val p1In = p1Buffer.apply(p1Raw, snapshot.p1, frozen, fixedDt)
+                    if (tutorialStep >= 0 && !frozen && tutorialSteps[tutorialStep].done(p1Raw)) {
+                        if (tutorialStep == tutorialSteps.lastIndex) finishTutorial() else tutorialStep++
+                    }
                     p1JumpQueue[0] = false
                     p1DashQueue[0] = 0
                     p1PunchQueue[0] = false
@@ -261,8 +315,14 @@ fun BattleScreen(
                             blockHeld = p2BlockRef[0],
                             punchPressed = p2PunchQueue[0],
                             kickPressed = p2KickQueue[0],
+                            skill1Pressed = p2Skill1Queue[0],
+                            skill2Pressed = p2Skill2Queue[0],
+                            skill3Pressed = p2Skill3Queue[0],
                             ultimatePressed = p2UltQueue[0]
                         ).also {
+                            p2Skill1Queue[0] = false
+                            p2Skill2Queue[0] = false
+                            p2Skill3Queue[0] = false
                             p2DashQueue[0] = 0
                             p2JumpQueue[0] = false
                             p2PunchQueue[0] = false
@@ -271,7 +331,7 @@ fun BattleScreen(
                         }
                     } else null
 
-                    val next = engine.step(fixedDt, p1In, p2In)
+                    val next = engine.step(fixedDt, p1In, p2In?.let { p2Buffer.apply(it, snapshot.p2, frozen, fixedDt) })
                     snapshot = next
                     if (next.roundPhase == RoundPhase.MATCH_END && matchResult == null) {
                         val res = onMatchFinished(next, engine)
@@ -655,6 +715,26 @@ fun BattleScreen(
                         onP2Block = { p2BlockRef[0] = it },
                         onP2Ult = { p2UltQueue[0] = true }
                     )
+                    // Baris skill untuk kedua pemain, di bawah bar HP
+                    listOf(
+                        Triple(p1CharId, snapshot.p1, listOf(p1Skill1Queue, p1Skill2Queue, p1Skill3Queue)),
+                        Triple(p2CharId, snapshot.p2, listOf(p2Skill1Queue, p2Skill2Queue, p2Skill3Queue))
+                    ).forEachIndexed { player, (charId, fighter, queues) ->
+                        val skills = GameData.getCharacter(charId).skills
+                        val cooldowns = listOf(fighter.skill1Cooldown, fighter.skill2Cooldown, fighter.skill3Cooldown)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .align(if (player == 0) Alignment.TopStart else Alignment.TopEnd)
+                                .padding(top = 88.dp, start = 10.dp, end = 10.dp)
+                        ) {
+                            skills.take(3).forEachIndexed { i, skill ->
+                                RuneSkillButton(charId, i + 1, skill.name, cooldowns[i], 48.dp, "p${player + 1}_skill_${i + 1}") {
+                                    queues[i][0] = true
+                                }
+                            }
+                        }
+                    }
                 } else {
                     val p1Skills = remember(p1CharId) { GameData.getCharacter(p1CharId).skills }
                     CustomBattleControls1P(
@@ -762,6 +842,14 @@ fun BattleScreen(
                 ultTitle = snapshot.ultimateTitle.ifEmpty { "JURUS PAMUNGKAS!" },
                 ultColor = snapshot.ultimateCasterColor,
                 progress = progress
+            )
+        }
+
+        if (tutorialStep >= 0 && matchResult == null) {
+            TutorialOverlay(
+                step = tutorialStep,
+                onSkip = { finishTutorial() },
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 110.dp)
             )
         }
 
