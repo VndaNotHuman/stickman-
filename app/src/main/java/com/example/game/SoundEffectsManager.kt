@@ -8,7 +8,10 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -24,7 +27,13 @@ class SoundEffectsManager(context: Context) {
     @Volatile var sfxVolume: Float = 0.85f
     @Volatile var isMuted: Boolean = false
 
-    private val executor = Executors.newCachedThreadPool()
+    private val released = AtomicBoolean(false)
+    private val executor = ThreadPoolExecutor(
+        2, 3, 30L, TimeUnit.SECONDS,
+        ArrayBlockingQueue(32),
+        { runnable -> Thread(runnable, "game-sfx").apply { isDaemon = true } },
+        ThreadPoolExecutor.DiscardOldestPolicy()
+    )
     private val sampleRate = 22050
 
     @Volatile private var currentBgm: BgmTrack = BgmTrack.NONE
@@ -38,7 +47,6 @@ class SoundEffectsManager(context: Context) {
         context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
-    // Core SFX
     private val punchPcm = buildNoiseThud(0.11f, 190f, 65f, 0.55f)
     private val kickPcm = buildNoiseThud(0.18f, 145f, 45f, 0.78f)
     private val skillHitPcm = buildNoiseThud(0.16f, 240f, 55f, 0.65f)
@@ -54,7 +62,6 @@ class SoundEffectsManager(context: Context) {
     private val loseThemePcm = buildChime(0.65f, floatArrayOf(392f, 349f, 311f, 261f))
     private val uiClickPcm = buildChime(0.06f, floatArrayOf(640f))
 
-    // Element Ultimates & Status SFX
     private val ultDefaultPcm = buildUltimateRoar(0.75f, 110f, 240f, false)
     private val ultEzaPcm = buildUltimateRoar(0.95f, 68f, 145f, true)
     private val ultLightningPcm = buildNoiseThud(0.55f, 920f, 120f, 0.75f)
@@ -67,49 +74,41 @@ class SoundEffectsManager(context: Context) {
     private val critSfx = buildChime(0.18f, floatArrayOf(880f, 1318f))
     private val regenSfx = buildChime(0.28f, floatArrayOf(587f, 784f, 987f))
 
-    // Pre-built short seamless BGM loops (~2.0s–2.4s each)
     private val menuLoop by lazy {
-        buildMusicLoop(
-            freqs = floatArrayOf(220f, 261.6f, 329.6f, 293.6f, 220f, 246.9f, 293.6f, 261.6f),
-            noteSec = 0.30f, bassHz = 110f, aggressive = false
-        )
+        buildMusicLoop(floatArrayOf(220f, 261.6f, 329.6f, 293.6f, 220f, 246.9f, 293.6f, 261.6f), 0.30f, 110f, false)
     }
     private val battleLoop by lazy {
-        buildMusicLoop(
-            freqs = floatArrayOf(293.6f, 329.6f, 349.2f, 440f, 329.6f, 293.6f, 261.6f, 293.6f),
-            noteSec = 0.22f, bassHz = 146.8f, aggressive = true
-        )
+        buildMusicLoop(floatArrayOf(293.6f, 329.6f, 349.2f, 440f, 329.6f, 293.6f, 261.6f, 293.6f), 0.22f, 146.8f, true)
     }
     private val bossLoop by lazy {
-        buildMusicLoop(
-            freqs = floatArrayOf(207.6f, 220f, 246.9f, 220f, 196f, 207.6f, 261.6f, 246.9f),
-            noteSec = 0.19f, bassHz = 103.8f, aggressive = true
-        )
+        buildMusicLoop(floatArrayOf(207.6f, 220f, 246.9f, 220f, 196f, 207.6f, 261.6f, 246.9f), 0.19f, 103.8f, true)
     }
 
+    @Synchronized
     fun setBgm(track: BgmTrack) {
+        if (released.get()) return
         if (currentBgm == track && bgmRunning) return
         currentBgm = track
         if (track == BgmTrack.NONE) {
             bgmRunning = false
+            bgmThread?.interrupt()
+            bgmThread = null
             return
         }
-        if (!bgmRunning) {
+        if (bgmThread?.isAlive != true) {
             bgmRunning = true
-            bgmThread = Thread {
-                runBgmLoop()
-            }.apply {
+            bgmThread = Thread({ runBgmLoop() }, "game-bgm").apply {
                 isDaemon = true
                 start()
             }
+        } else {
+            bgmRunning = true
         }
     }
 
     private fun runBgmLoop() {
         val minBuf = AudioTrack.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_OUT_MONO,
-            AudioFormat.ENCODING_PCM_16BIT
+            sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(4096)
 
         val track = runCatching {
@@ -132,23 +131,30 @@ class SoundEffectsManager(context: Context) {
                 .build()
         }.getOrNull() ?: return
 
-        runCatching {
+        try {
+            if (track.state != AudioTrack.STATE_INITIALIZED) return
             track.play()
-            while (bgmRunning && !Thread.currentThread().isInterrupted) {
+            while (bgmRunning && !released.get() && !Thread.currentThread().isInterrupted) {
                 val active = currentBgm
-                val vol = if (!soundEnabled || isMuted || active == BgmTrack.NONE) 0f else musicVolume * 0.28f
+                if (active == BgmTrack.NONE) break
+                val vol = if (!soundEnabled || isMuted) 0f else musicVolume * 0.28f
                 track.setVolume(vol.coerceIn(0f, 1f))
                 val pcm = when (active) {
                     BgmTrack.MENU -> menuLoop
                     BgmTrack.BATTLE -> battleLoop
                     BgmTrack.BOSS -> bossLoop
-                    BgmTrack.NONE -> ShortArray(2048)
+                    BgmTrack.NONE -> break
                 }
-                track.write(pcm, 0, pcm.size)
+                if (track.write(pcm, 0, pcm.size) < 0) break
             }
-            track.stop()
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } catch (_: Exception) {
+            // Audio can be interrupted by focus changes or device audio errors.
+        } finally {
+            runCatching { if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop() }
+            runCatching { track.release() }
         }
-        runCatching { track.release() }
     }
 
     fun playPunch() { playPcm(punchPcm, 0.85f); vibrate(24L, 90) }
@@ -191,7 +197,7 @@ class SoundEffectsManager(context: Context) {
 
     private fun vibrate(ms: Long, amplitude: Int) {
         val v = vibrator ?: return
-        if (!vibrationEnabled || !v.hasVibrator()) return
+        if (released.get() || !vibrationEnabled || !v.hasVibrator()) return
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 v.vibrate(VibrationEffect.createOneShot(ms, amplitude.coerceIn(1, 255)))
@@ -203,39 +209,60 @@ class SoundEffectsManager(context: Context) {
     }
 
     private fun playPcm(pcm: ShortArray, baseVol: Float) {
-        if (!soundEnabled || isMuted || sfxVolume <= 0.01f) return
+        if (released.get() || !soundEnabled || isMuted || sfxVolume <= 0.01f) return
         val finalVol = (baseVol * sfxVolume).coerceIn(0f, 1f)
-        executor.execute {
-            runCatching {
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(pcm.size * 2)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .build()
-                track.write(pcm, 0, pcm.size)
-                track.setVolume(finalVol)
-                track.play()
-                Thread.sleep((pcm.size * 1000L / sampleRate) + 40L)
-                track.release()
+        try {
+            executor.execute {
+                if (released.get() || !soundEnabled || isMuted) return@execute
+                var track: AudioTrack? = null
+                try {
+                    val created = AudioTrack.Builder()
+                        .setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_GAME)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build()
+                        )
+                        .setAudioFormat(
+                            AudioFormat.Builder()
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setSampleRate(sampleRate)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build()
+                        )
+                        .setBufferSizeInBytes(pcm.size * 2)
+                        .setTransferMode(AudioTrack.MODE_STATIC)
+                        .build()
+                    track = created
+                    if (created.state != AudioTrack.STATE_INITIALIZED) return@execute
+                    val written = created.write(pcm, 0, pcm.size)
+                    if (written < 0 || written != pcm.size) return@execute
+                    created.setVolume(finalVol)
+                    created.play()
+                    Thread.sleep((pcm.size * 1000L / sampleRate) + 40L)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                } catch (_: Exception) {
+                    // Ignore transient AudioTrack failures; cleanup still runs below.
+                } finally {
+                    track?.let { audio ->
+                        runCatching {
+                            if (audio.playState == AudioTrack.PLAYSTATE_PLAYING) audio.stop()
+                        }
+                        runCatching { audio.release() }
+                    }
+                }
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // The bounded queue is full or the manager is shutting down; drop this SFX safely.
         }
     }
 
     fun release() {
+        if (!released.compareAndSet(false, true)) return
         bgmRunning = false
         bgmThread?.interrupt()
+        bgmThread = null
         executor.shutdownNow()
     }
 
